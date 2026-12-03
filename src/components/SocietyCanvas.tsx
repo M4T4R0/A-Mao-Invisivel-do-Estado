@@ -846,6 +846,21 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         t0: number;
         phase: number;
         facingRight: boolean;
+        /** Posição na rota (sem o passeio à toa) */
+        rx: number;
+        ry: number;
+        /** Cada mob sai num momento diferente e anda no próprio ritmo, por um caminho levemente curvo */
+        atraso: number;
+        ritmo: number;
+        curva: number;
+        /** Passeio à toa quando está parado: deslocamento atual, alvo e quando muda de ideia */
+        wx: number;
+        wy: number;
+        wtx: number;
+        wty: number;
+        proximaIdeia: number;
+        /** Velocidade de passo própria (pernas não balançam todas juntas) */
+        cadencia: number;
       }
     >
   >(new Map());
@@ -1020,6 +1035,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         py: number;
         isMoving: boolean;
         facingRight: boolean;
+        cadencia: number;
+        phase: number;
       }
       const renderList: RenderAgent[] = [];
 
@@ -1035,39 +1052,89 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             tx: Number.NaN,
             ty: Number.NaN,
             t0: time,
-            phase: (c.id * 1.37) % (Math.PI * 2),
+            phase: Math.random() * Math.PI * 2,
             facingRight: Math.random() > 0.5,
+            rx: c.x,
+            ry: c.y,
+            atraso: 0,
+            ritmo: 1,
+            curva: 0,
+            wx: 0,
+            wy: 0,
+            wtx: 0,
+            wty: 0,
+            proximaIdeia: time + Math.random() * 4000,
+            cadencia: 120 + Math.random() * 90,
           };
           posMap.set(c.id, p);
         }
 
-        // Novo destino vindo da simulação: caminha do ponto atual até ele durante ~80% do pulso.
+        // Novo destino vindo da simulação. Cada mob decide sozinho quando sair (atraso), em que ritmo
+        // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
         // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
+        const pulso = pulsoMsRef.current;
         if (p.tx !== c.targetX || p.ty !== c.targetY) {
-          p.x0 = p.x;
-          p.y0 = p.y;
+          p.x0 = p.rx;
+          p.y0 = p.ry;
           p.tx = c.targetX;
           p.ty = c.targetY;
           p.t0 = time;
+          p.atraso = Math.random() * 0.35;
+          p.ritmo = 0.55 + Math.random() * 0.45;
+          p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.tx - p.x0) > 0.0015) p.facingRight = p.tx > p.x0;
         }
-        const duracao = Math.max(250, pulsoMsRef.current * 0.8);
-        const k = Math.min(1, Math.max(0, (time - p.t0) / duracao));
+        const janela = Math.max(250, pulso * 0.9);
+        const inicio = p.t0 + janela * p.atraso;
+        const duracao = Math.max(200, janela * (1 - p.atraso) * p.ritmo);
+        const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
-        p.x = p.x0 + (p.tx - p.x0) * suave;
-        p.y = p.y0 + (p.ty - p.y0) * suave;
-        const isMoving = k < 1 && Math.hypot(p.tx - p.x0, p.ty - p.y0) > 0.004;
+        const dx = p.tx - p.x0;
+        const dy = p.ty - p.y0;
+        const dist = Math.hypot(dx, dy);
+        // Desvio perpendicular: o caminho faz um arco em vez de uma linha reta
+        const arco = Math.sin(Math.PI * suave) * p.curva * dist;
+        const nx = dist > 0 ? -dy / dist : 0;
+        const ny = dist > 0 ? dx / dist : 0;
+        p.rx = p.x0 + dx * suave + nx * arco;
+        p.ry = p.y0 + dy * suave + ny * arco;
+        const naRota = k < 1 && dist > 0.004;
 
-        // Balanço leve só na hora de desenhar (não acumula na posição real)
-        const jitterX = isMoving ? 0 : Math.sin(time * 0.0018 + p.phase) * 0.003;
-        const jitterY = isMoving ? 0 : Math.cos(time * 0.0015 + p.phase * 1.3) * 0.003;
+        // Parado, cada um passeia à toa no seu tempo: às vezes dá uns passos, às vezes fica quieto
+        if (time >= p.proximaIdeia) {
+          const ficaQuieto = Math.random() < 0.4;
+          const raio = 0.004 + Math.random() * 0.008;
+          const ang = Math.random() * Math.PI * 2;
+          p.wtx = ficaQuieto ? p.wx : Math.cos(ang) * raio;
+          p.wty = ficaQuieto ? p.wy : Math.sin(ang) * raio * 0.8;
+          p.proximaIdeia = time + 1500 + Math.random() * 5000;
+        }
+        const passo = 0.0000035 * (0.6 + p.cadencia / 210);
+        const faltaX = p.wtx - p.wx;
+        const faltaY = p.wty - p.wy;
+        const faltaD = Math.hypot(faltaX, faltaY);
+        const andandoAtoa = faltaD > 0.0004;
+        if (andandoAtoa) {
+          const mover = Math.min(faltaD, passo * 16);
+          p.wx += (faltaX / faltaD) * mover;
+          p.wy += (faltaY / faltaD) * mover;
+          if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
+        }
+        p.x = p.rx + p.wx;
+        p.y = p.ry + p.wy;
+        const isMoving = naRota || andandoAtoa;
+
+        // Respiração leve, com frequência própria de cada um (só no desenho)
+        const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
 
         renderList.push({
           c,
-          px: (p.x + jitterX) * width,
-          py: (p.y + jitterY) * height,
+          px: p.x * width,
+          py: (p.y + respira) * height,
           isMoving,
           facingRight: p.facingRight,
+          cadencia: p.cadencia,
+          phase: p.phase,
         });
       }
 
@@ -1089,7 +1156,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.restore();
         }
 
-        const walkStep = Math.floor(time / 160 + item.c.id) % 2;
+        const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
         drawPixelCitizen(
           ctx,
           item.px,
