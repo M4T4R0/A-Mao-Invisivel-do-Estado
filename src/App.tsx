@@ -11,6 +11,8 @@ import {
   alterarAlavancagem,
   alterarPrevidencia,
   alterarPoliticaMonetaria,
+  alterarPoliticaLazer,
+  PoliticaLazer,
   inflacaoDoCopom,
   ModoCopom,
   RitmoMonetario,
@@ -34,6 +36,7 @@ import { IndicadoresAvancados } from './components/IndicadoresAvancados';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
+import { LazerPanel } from './components/LazerPanel';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
@@ -226,6 +229,13 @@ export default function App() {
     []
   );
 
+  const handleChangePoliticaLazer = useCallback(
+    (campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }) => {
+      setEstado((prev) => alterarPoliticaLazer(prev, campos));
+    },
+    []
+  );
+
   const handleChangeServicosPublicos = useCallback(
     (campos: {
       previdenciaPct?: number;
@@ -414,6 +424,7 @@ export default function App() {
           }}
           casas={estado.casas}
           ruinas={estado.ruinas}
+          lazerLocais={estado.lazerLocais}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);
@@ -662,6 +673,7 @@ export default function App() {
             <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+            <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
           </GovernmentPanel>
 
           <PublicFinancePanel

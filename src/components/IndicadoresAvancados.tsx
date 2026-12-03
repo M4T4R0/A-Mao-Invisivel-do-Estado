@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, TIPOS_CAPITAL } from '../engine/simulation';
+import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, TIPOS_CAPITAL } from '../engine/simulation';
 
 const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
@@ -104,6 +104,10 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const nAutonomos = cont((c) => c.cargo === 'Autônomo' && c.empresaId === null);
     const nEmpregados = Math.max(0, pea.length - nDonos - nEstado - nDesemp - nAutonomos);
     const pc = (n: number) => (n / nPea) * 100;
+    const adultosL = vivos.filter((c) => c.idadeDias >= 16 * 365);
+    const animoMedio = adultosL.length > 0 ? adultosL.reduce((a, c) => a + (c.lazer ?? 0), 0) / adultosL.length : 0;
+    const lazerAbertos = lazerAtivos(estado).length;
+    const gastoLazerMes = (estado.lazerLocais ?? []).reduce((a, l) => a + l.receitaMes, 0);
 
     // PIB pela ótica da renda do mês: salários + renda dos autônomos + lucro das empresas + folha do Estado
     const salariosPriv = vivos
@@ -118,6 +122,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
 
     return {
       cap3, cap4, emObra, obrasAndando, obrasLongas,
+      animoMedio, lazerAbertos, gastoLazerMes, gastoLazerPct: (gastoLazerMes / Math.max(1, pibMes)) * 100,
       pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
       pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
       inflMensal, infl, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
@@ -267,6 +272,16 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
           </div>
         ))}
       </div>
+      <Card
+        titulo="Lazer e ânimo"
+        valor={`${ind.animoMedio.toFixed(0)}/100`}
+        cor={ind.animoMedio < 25 ? 'text-rose-400' : ind.animoMedio < 45 ? 'text-amber-300' : 'text-pink-300'}
+        linhas={[
+          `${ind.lazerAbertos} casas · ${estado.visitasLazerMes ?? 0} visitas no mês`,
+          `Gasto ${dinheiro(ind.gastoLazerMes)}/mês (${pct(ind.gastoLazerPct, 1)} da renda)`,
+        ]}
+        ajuda="Ânimo médio dos adultos (0 a 100). Cai todo dia e só sobe com taverna e teatro, que dão cada vez menos ânimo a quem já está animado (utilidade marginal decrescente). O gasto mostra quanto do consumo vai para diversão."
+      />
       <Card
         titulo="PIB (renda do mês)"
         valor={dinheiro(ind.pibMes)}

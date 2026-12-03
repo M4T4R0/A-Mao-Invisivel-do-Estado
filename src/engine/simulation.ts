@@ -230,8 +230,40 @@ export interface Casa {
   autoconstruida?: boolean;
 }
 
+export type TipoLazer = 'taverna' | 'teatro';
+export type PoliticaLazer = 'livre' | 'subsidiado' | 'proibido';
+
+/** Taverna ou teatro: bem de consumo vendido por um empreendedor. Ânimo (lazer) tem utilidade marginal decrescente. */
+export interface EstabelecimentoLazer {
+  id: number;
+  tipo: TipoLazer;
+  nome: string;
+  donoId: number | null;
+  x: number;
+  y: number;
+  preco: number;
+  qualidade: number;
+  caixa: number;
+  receitaMes: number;
+  custoMes: number;
+  visitasHoje: number;
+  visitasMes: number;
+  visitasTotal: number;
+  capacidadeDia: number;
+  diaAbertura: number;
+  mesesNoVermelho: number;
+  ativa: boolean;
+  /** Dia em que fechou (para sumir do mapa depois de um tempo). */
+  diaFechamento?: number;
+}
+
 export interface Cidadao {
   id: number;
+  /** Ânimo / lazer de 0 a 100: cai todo dia e sobe com festa, taverna e teatro (cada visita rende menos quanto mais animado). */
+  lazer?: number;
+  /** Para onde foi se divertir hoje (id do estabelecimento) — só visual. */
+  lazerHojeId?: number | null;
+  gastoLazerTotal?: number;
   nome: string;
   sexo: 'F' | 'M';
   profissao: Profissao;
@@ -410,6 +442,16 @@ export interface EstadoSimulacao {
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
+  /** Tavernas e teatros (saves antigos não têm). */
+  lazerLocais?: EstabelecimentoLazer[];
+  nextLazerId?: number;
+  politicaLazer?: PoliticaLazer;
+  /** Imposto extra sobre o lazer, em % do preço (imposto do pecado). */
+  impostoLazerPct?: number;
+  totalImpostoLazer?: number;
+  totalSubsidioLazer?: number;
+  visitasLazerMes?: number;
+  visitasLazerAcum?: number;
   falencias: number;
   totalSubiramTier: number;
   totalCairamTier: number;
@@ -2666,6 +2708,252 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   }
 }
 
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LAZER: o ânimo cai todo dia; quem tem dinheiro sobrando e comida na mesa vai à taverna ou ao teatro.
+// Cada visita rende menos quanto mais animado a pessoa já está (utilidade marginal decrescente).
+// Empreendedores abrem casas de lazer quando há procura sem atendimento; fecham se ficarem no vermelho.
+// O Estado pode deixar livre, subsidiar parte do ingresso, cobrar imposto extra ou proibir.
+// ─────────────────────────────────────────────────────────────────────────────
+const CAPACIDADE_LAZER: Record<TipoLazer, number> = { taverna: 14, teatro: 40 };
+const CUSTO_OBRA_LAZER: Record<TipoLazer, number> = { taverna: 45, teatro: 150 }; // em preços de comida
+const EQUIPE_LAZER: Record<TipoLazer, number> = { taverna: 2, teatro: 5 };
+const NOMES_LAZER: Record<TipoLazer, string[]> = {
+  taverna: ['Taverna do Porto', 'Bar da Esquina', 'Taverna do Javali', 'Casa do Vinho', 'Taverna da Lua', 'Boteco do Zé', 'Taverna do Ouro'],
+  teatro: ['Teatro da Praça', 'Teatro Municipal', 'Palco do Povo', 'Teatro das Máscaras'],
+};
+
+export function lazerAtivos(estado: EstadoSimulacao): EstabelecimentoLazer[] {
+  return (estado.lazerLocais ?? []).filter((l) => l.ativa);
+}
+
+function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: number, taxaImposto: number): void {
+  if (!estado.lazerLocais) {
+    estado.lazerLocais = [];
+    estado.nextLazerId = 1;
+  }
+  const locais = estado.lazerLocais;
+  const politica = estado.politicaLazer ?? 'livre';
+  const impExtra = Math.max(0, estado.impostoLazerPct ?? 0) / 100;
+  const salBase = Math.max(avgPrice * 12, (estado.salarioMedioPrivado || 0) * 0.7);
+
+  // Ânimo: cai um pouco por dia (crianças vivem brincando)
+  for (const c of vivos) {
+    if (c.lazer === undefined) c.lazer = 40 + Math.floor(Math.random() * 40);
+    c.lazerHojeId = null;
+    c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - 1.1);
+  }
+  for (const l of locais) l.visitasHoje = 0;
+
+  // Proibição: tudo fecha. A procura fica sem atendimento e o ânimo do povo despenca.
+  if (politica === 'proibido') {
+    for (const l of locais) {
+      if (l.ativa) {
+        l.ativa = false;
+        l.diaFechamento = estado.dia;
+        adicionarLog(estado, 'construcao', `Dia ${estado.dia}: ${l.nome} foi fechado pela proibição do lazer.`);
+      }
+    }
+    return;
+  }
+
+  const ativos = locais.filter((l) => l.ativa);
+  const folga = avgPrice * 6;
+  const subsidioPct = politica === 'subsidiado' ? 0.4 : 0;
+
+  // 1. Visitas do dia
+  if (ativos.length > 0) {
+    const ordem = vivos.filter((c) => c.idadeDias >= 16 * 365 && (c.lazer ?? 100) < 70).sort(() => Math.random() - 0.5);
+    for (const c of ordem) {
+      if (c.comida < 1.5 || c.diasSemComer > 0) continue;
+      const falta = (100 - (c.lazer ?? 100)) / 100;
+      const impac = (c.preferenciaTemporal ?? 50) / 100;
+      // quem é impaciente gasta mais com diversão
+      if (Math.random() > falta * 0.3 * (0.55 + impac * 0.9)) continue;
+      const disponiveis = ativos.filter((l) => l.visitasHoje < l.capacidadeDia);
+      if (disponiveis.length === 0) break;
+      let alvo: EstabelecimentoLazer | null = null;
+      let melhor = -Infinity;
+      for (const l of disponiveis) {
+        const custoCidadao = l.preco * (1 + impExtra) - (estado.caixaGoverno >= l.preco * subsidioPct * 5 ? l.preco * subsidioPct : 0);
+        if (c.dinheiro < custoCidadao + folga) continue;
+        const dist = Math.hypot(c.homeX - l.x, c.homeY - l.y);
+        const v = (l.qualidade * 60) / Math.max(0.5, custoCidadao / Math.max(0.5, avgPrice)) - dist * 20 + Math.random() * 6;
+        if (v > melhor) {
+          melhor = v;
+          alvo = l;
+        }
+      }
+      if (!alvo) continue;
+      // sem verba no cofre, o ingresso sai pelo preço cheio (o subsídio acaba, a diversão continua)
+      const subsidio = estado.caixaGoverno >= alvo.preco * subsidioPct * 5 ? alvo.preco * subsidioPct : 0;
+      const impostoLazer = alvo.preco * impExtra;
+      const pago = alvo.preco + impostoLazer - subsidio;
+      c.dinheiro -= pago;
+      c.totalGasto += pago;
+      c.gastoLazerTotal = (c.gastoLazerTotal ?? 0) + pago;
+      const impVenda = alvo.preco - alvo.preco / (1 + taxaImposto);
+      alvo.caixa += alvo.preco - impVenda;
+      alvo.receitaMes += alvo.preco - impVenda;
+      estado.caixaGoverno += impVenda + impostoLazer - subsidio;
+      estado.arrecadacaoCiclo += impVenda + impostoLazer;
+      estado.totalImpostoLazer = (estado.totalImpostoLazer ?? 0) + impostoLazer;
+      estado.totalSubsidioLazer = (estado.totalSubsidioLazer ?? 0) + subsidio;
+      alvo.visitasHoje += 1;
+      alvo.visitasMes += 1;
+      alvo.visitasTotal += 1;
+      estado.visitasLazerMes = (estado.visitasLazerMes ?? 0) + 1;
+      estado.visitasLazerAcum = (estado.visitasLazerAcum ?? 0) + 1;
+      const atual = c.lazer ?? 0;
+      // utilidade marginal decrescente: o 1º copo vale muito, o 5º quase nada
+      c.lazer = Math.min(100, atual + (8 + 55 * alvo.qualidade * (1 - atual / 100)));
+      c.lazerHojeId = alvo.id;
+      c.ultimaAcao = `Foi ao ${alvo.nome} ($${pago.toFixed(1)})`;
+    }
+  }
+
+  // 2. Fim do mês: contas, lucro do dono, preço, fechamento
+  if (estado.dia % 30 === 0) {
+    estado.visitasLazerMes = 0;
+    const adultos = vivos.filter((c) => c.idadeDias >= 18 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público');
+    for (const l of ativos) {
+      const dono = l.donoId !== null ? vivos.find((c) => c.id === l.donoId) : undefined;
+      const pool = adultos.filter((c) => c.id !== l.donoId && c.cargo === 'Desempregado');
+      const equipe = EQUIPE_LAZER[l.tipo];
+      const custo = salBase * equipe + (l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6); // folha + manutenção
+      l.custoMes = custo;
+      const pagaveis = Math.min(custo, Math.max(0, l.caixa));
+      l.caixa -= pagaveis;
+      const folha = pagaveis * (salBase * equipe / custo);
+      const manut = pagaveis - folha;
+      for (let k = 0; k < equipe; k++) {
+        const r = (pool.length > 0 ? pick(pool) : adultos.length > 0 ? pick(adultos) : undefined);
+        if (!r) break;
+        r.dinheiro += folha / equipe;
+        r.totalGanho += folha / equipe;
+      }
+      if (manut > 0 && adultos.length > 0) {
+        const art = vivos.filter((c) => c.profissao === 'artesao');
+        const r = art.length > 0 ? pick(art) : pick(adultos);
+        r.dinheiro += manut;
+        r.totalGanho += manut;
+      }
+      const lucro = l.receitaMes - custo;
+      if (lucro < 0) l.mesesNoVermelho += 1;
+      else l.mesesNoVermelho = 0;
+      // O dono saca o excedente (reserva de 2 meses de custo)
+      const excedente = l.caixa - custo * 2;
+      if (excedente > 0 && dono) {
+        dono.dinheiro += excedente * 0.6;
+        dono.totalGanho += excedente * 0.6;
+        l.caixa -= excedente * 0.6;
+      }
+      // Preço acompanha a procura e a inflação
+      const lotacao = l.visitasMes / (l.capacidadeDia * 30);
+      const alvoPreco = avgPrice * (l.tipo === 'teatro' ? 3.2 : 1.4);
+      let novo = l.preco * (lotacao > 0.35 ? 1.06 : lotacao < 0.08 ? 0.94 : 1);
+      novo = limitar(novo, alvoPreco * 0.5, alvoPreco * 2.5);
+      l.preco = Math.round(novo * 100) / 100;
+      l.receitaMes = 0;
+      l.visitasMes = 0;
+      if (l.mesesNoVermelho >= 4 && l.caixa < custo) {
+        l.ativa = false;
+        l.diaFechamento = estado.dia;
+        estado.falencias += 0; // não entra na estatística de empresas
+        if (dono && l.caixa > 0) {
+          dono.dinheiro += l.caixa;
+          l.caixa = 0;
+        }
+        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${l.nome} fechou as portas (4 meses no vermelho).`);
+      }
+    }
+  }
+
+  // 3. Abertura: procura sem atendimento atrai empreendedores
+  if (estado.dia % 30 === 15 && !(estado.modoJogo === 'sobrevivencia' && estado.dia < 360)) {
+    const lotados = ativos.filter((l) => l.visitasMes / Math.max(1, l.capacidadeDia * 15) > 0.3).length;
+    const adultosComPosse = vivos.filter((c) => c.idadeDias >= 16 * 365 && c.comida >= 1.5 && c.dinheiro > folga * 2);
+    const semAnimo = adultosComPosse.filter((c) => (c.lazer ?? 100) < 50).length;
+    const limite = Math.max(1, Math.ceil(vivos.length / 45));
+    const pop = vivos.length;
+    const querAbrir = semAnimo >= 4 && (ativos.length < limite || (lotados === ativos.length && ativos.length < limite * 2));
+    if (querAbrir) {
+      const tipo: TipoLazer =
+        pop >= 120 && ativos.filter((l) => l.tipo === 'taverna').length >= 2 && ativos.filter((l) => l.tipo === 'teatro').length < Math.ceil(pop / 150)
+          ? 'teatro'
+          : 'taverna';
+      const custo = CUSTO_OBRA_LAZER[tipo] * avgPrice;
+      const candidatos = vivos
+        .filter((c) => c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público' && c.comida >= 1.5)
+        .filter((c) => c.dinheiro + (c.poupanca || 0) >= custo + folga * 2)
+        .sort((a, b) => (b.profissao === 'comerciante' ? 1 : 0) - (a.profissao === 'comerciante' ? 1 : 0) || Math.random() - 0.5);
+      const dono = candidatos[0];
+      if (dono) {
+        if (dono.dinheiro < custo + folga) sacarPoupanca(estado, dono, custo + folga - dono.dinheiro);
+        if (dono.dinheiro >= custo) {
+          dono.dinheiro -= custo;
+          dono.totalGasto += custo;
+          const imp = custo - custo / (1 + taxaImposto);
+          estado.caixaGoverno += imp;
+          estado.arrecadacaoCiclo += imp;
+          const operarios = vivos.filter((c) => c.id !== dono.id && c.idadeDias >= 16 * 365 && (c.profissao === 'artesao' || c.profissao === 'garimpeiro'));
+          const alvos = operarios.length > 0 ? Array.from({ length: 3 }, () => pick(operarios)) : [pick(vivos)];
+          for (const o of alvos) {
+            o.dinheiro += (custo - imp) / alvos.length;
+            o.totalGanho += (custo - imp) / alvos.length;
+          }
+          const ang = Math.random() * Math.PI * 2;
+          const raio = 0.19 + Math.random() * 0.08;
+          const ref = { x: 0.5 + Math.cos(ang) * raio * 1.1, y: 0.5 + Math.sin(ang) * raio * 0.92 };
+          const pos = posicaoNovaCasa(estado, ref);
+          const usados = new Set(locais.map((l) => l.nome));
+          const nome = NOMES_LAZER[tipo].find((n) => !usados.has(n)) ?? `${NOMES_LAZER[tipo][0]} ${locais.length + 1}`;
+          const novo: EstabelecimentoLazer = {
+            id: estado.nextLazerId ?? 1,
+            tipo,
+            nome,
+            donoId: dono.id,
+            x: pos.x,
+            y: pos.y,
+            preco: Math.round(avgPrice * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
+            qualidade: tipo === 'teatro' ? 0.95 : 0.6 + Math.random() * 0.2,
+            caixa: avgPrice * 8,
+            receitaMes: 0,
+            custoMes: 0,
+            visitasHoje: 0,
+            visitasMes: 0,
+            visitasTotal: 0,
+            capacidadeDia: CAPACIDADE_LAZER[tipo],
+            diaAbertura: estado.dia,
+            mesesNoVermelho: 0,
+            ativa: true,
+          };
+          estado.nextLazerId = novo.id + 1;
+          locais.push(novo);
+          dono.ultimaAcao = `Abriu ${nome} ($${custo.toFixed(0)})`;
+          adicionarLog(estado, 'construcao', `Dia ${estado.dia}: ${dono.nome} abriu ${tipo === 'teatro' ? 'o teatro' : 'a taverna'} "${nome}".`);
+        }
+      }
+    }
+  }
+  // Locais fechados somem do mapa depois de um ano
+  if (estado.dia % 30 === 0) estado.lazerLocais = locais.filter((l) => l.ativa || (estado.dia - (l.diaFechamento ?? estado.dia)) < 180);
+}
+
+export function alterarPoliticaLazer(
+  estadoAtual: EstadoSimulacao,
+  campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }
+): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  if (campos.politicaLazer && campos.politicaLazer !== (estado.politicaLazer ?? 'livre')) {
+    estado.politicaLazer = campos.politicaLazer;
+    const txt = { livre: 'liberou o lazer', subsidiado: 'passou a subsidiar 40% do ingresso', proibido: 'proibiu tavernas e teatros' }[campos.politicaLazer];
+    adicionarLog(estado, 'politica', `Dia ${estado.dia}: o Estado ${txt}.`);
+  }
+  if (campos.impostoLazerPct !== undefined) estado.impostoLazerPct = limitar(campos.impostoLazerPct, 0, 200);
+  return estado;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SOBREVIVÊNCIA: sem empresas, a comida vem da caça e coleta na natureza (que se esgota com o uso)
@@ -6015,6 +6303,9 @@ function executarUmDiaMutavel(
 
   // 9d. Moradia: herança, aluguel, compra de casas, construtores
   processarMoradia(estado, avgPriceTemp, taxaImposto);
+
+  // 9e. Lazer: ânimo, tavernas e teatros
+  executarLazer(estado, vivos, avgPriceTemp, taxaImposto);
   const casasPorId = new Map<number, Casa>((estado.casas ?? []).map((h) => [h.id, h]));
 
   // 10. House Construction (o dono reforma a própria casa; quem mora de favor ou de aluguel não)
@@ -6557,8 +6848,14 @@ function executarUmDiaMutavel(
 
   // 12. Visual Targets
   const todosVivos = estado.cidadaos.filter((c) => c.vivo);
+  const lazerPorId = new Map<number, EstabelecimentoLazer>((estado.lazerLocais ?? []).map((l) => [l.id, l]));
   for (const c of todosVivos) {
-    if (c.comprouHoje) {
+    const lazerLocal = c.lazerHojeId != null ? lazerPorId.get(c.lazerHojeId) : undefined;
+    if (lazerLocal) {
+      // noite: foi se divertir
+      c.targetX = lazerLocal.x + (Math.random() - 0.5) * 0.03;
+      c.targetY = lazerLocal.y + 0.018 + Math.random() * 0.02;
+    } else if (c.comprouHoje) {
       if (Math.hypot(c.targetX - 0.5, c.targetY - 0.5) > 0.18) {
         const ang = Math.random() * Math.PI * 2;
         const rad = 0.03 + Math.random() * 0.08;
@@ -6790,6 +7087,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     ...estadoAtual,
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
+    lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
       funcionariosIds: [...e.funcionariosIds],

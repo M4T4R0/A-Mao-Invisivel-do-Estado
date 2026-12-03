@@ -9,6 +9,7 @@ import {
   nomeDaCasa,
   Cidadao,
   Empresa,
+  EstabelecimentoLazer,
   EXPECTATIVA_MEDIA_VIDA,
   NivelCasa,
   NOMES_NIVEL_CASA,
@@ -49,6 +50,8 @@ interface SocietyCanvasProps {
   onSelectCasa?: (id: number | null) => void;
   /** Esqueletos de obras abandonadas (malinvestimento) */
   ruinas?: { x: number; y: number; dia: number; nome: string }[];
+  /** Tavernas e teatros */
+  lazerLocais?: EstabelecimentoLazer[];
 }
 
 interface CitizenPanelProps {
@@ -902,6 +905,76 @@ function drawRuina(ctx: CanvasRenderingContext2D, hx: number, hy: number) {
   ctx.fillRect(x - 3, y + 1, 4, 1);
 }
 
+
+/** Taverna (barril, caneca, lanternas) ou teatro (fachada com cortina e frontão). Fechado fica apagado; com gente, toca música. */
+function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l: EstabelecimentoLazer, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  const vivo = l.ativa;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(x - 14, y + 6, 29, 4);
+  if (l.tipo === 'taverna') {
+    ctx.fillStyle = vivo ? '#7C4A21' : '#57534E';
+    ctx.fillRect(x - 12, y - 12, 24, 19);
+    ctx.fillStyle = vivo ? '#9A5B2B' : '#78716C';
+    ctx.fillRect(x - 12, y - 12, 24, 3);
+    ctx.fillStyle = vivo ? '#991B1B' : '#44403C';
+    ctx.fillRect(x - 14, y - 17, 28, 6);
+    ctx.fillStyle = vivo ? '#B91C1C' : '#57534E';
+    ctx.fillRect(x - 14, y - 17, 28, 2);
+    ctx.fillStyle = vivo ? '#FDE68A' : '#292524';
+    ctx.fillRect(x - 8, y - 5, 5, 5);
+    ctx.fillRect(x + 4, y - 5, 5, 5);
+    ctx.fillStyle = '#1C1917';
+    ctx.fillRect(x - 2, y - 4, 4, 11);
+    // placa com caneca
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x + 12, y - 9, 6, 5);
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x + 13, y - 8, 3, 3);
+    // barris
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 19, y - 1, 5, 7);
+    ctx.fillRect(x - 19, y + 1, 5, 1);
+  } else {
+    ctx.fillStyle = vivo ? '#E7E5E4' : '#78716C';
+    ctx.fillRect(x - 15, y - 14, 30, 21);
+    ctx.fillStyle = vivo ? '#B45309' : '#57534E';
+    ctx.fillRect(x - 17, y - 19, 34, 5);
+    ctx.fillRect(x - 11, y - 23, 22, 4);
+    ctx.fillStyle = vivo ? '#7F1D1D' : '#44403C';
+    ctx.fillRect(x - 7, y - 8, 14, 15);
+    ctx.fillStyle = vivo ? '#B91C1C' : '#57534E';
+    ctx.fillRect(x - 7, y - 8, 4, 15);
+    ctx.fillRect(x + 3, y - 8, 4, 15);
+    ctx.fillStyle = vivo ? '#FACC15' : '#44403C';
+    for (let k = -1; k <= 1; k += 2) ctx.fillRect(x + k * 11 - 1, y - 10, 3, 3);
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x - 2, y - 22, 5, 2);
+  }
+  if (vivo) {
+    // lanternas piscando
+    const piscar = Math.floor(time / 400) % 2 === 0;
+    ctx.fillStyle = piscar ? '#FEF08A' : '#FDE047';
+    ctx.fillRect(x - 15, y - 9, 2, 2);
+    ctx.fillRect(x + 14, y - 9, 2, 2);
+    // música quando há público: notas subindo
+    if (l.visitasHoje > 0) {
+      ctx.fillStyle = '#F9A8D4';
+      for (let k = 0; k < 3; k++) {
+        const t = ((time / 900 + k / 3) % 1);
+        const nx = x - 8 + k * 9 + Math.sin(time / 300 + k) * 2;
+        const ny = y - 26 - t * 14;
+        ctx.globalAlpha = 1 - t;
+        ctx.fillRect(Math.floor(nx), Math.floor(ny), 2, 4);
+        ctx.fillRect(Math.floor(nx) + 2, Math.floor(ny), 2, 1);
+        ctx.fillRect(Math.floor(nx) - 1, Math.floor(ny) + 3, 3, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
 /** Prédio de apartamentos: 3 andares, janelas acesas conforme a ocupação. */
 function drawPixelPredio(ctx: CanvasRenderingContext2D, hx: number, hy: number, ocupacao: number, time: number) {
   const x = Math.floor(hx);
@@ -1306,6 +1379,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   onSelectEmpresa,
   casas,
   ruinas = [],
+  lazerLocais,
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1334,6 +1408,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaHoverRef.current = hoveredEmpresaId;
   const ruinasRef = useRef(ruinas);
   ruinasRef.current = ruinas;
+  const lazerRef = useRef<EstabelecimentoLazer[] | undefined>(lazerLocais);
+  lazerRef.current = lazerLocais;
   const casasRef = useRef<Casa[] | undefined>(casas);
   casasRef.current = casas;
   const casaSelRef = useRef<number | null>(selectedCasaId);
@@ -1652,6 +1728,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
           ctx.setLineDash([]);
         }
+      }
+
+      // Tavernas e teatros
+      for (const l of [...(lazerRef.current ?? [])].sort((a, b) => a.y - b.y)) {
+        const p = paraTerra(mapaTerra, l.x, l.y);
+        drawPixelLazer(ctx, p.x * width, p.y * height, l, time);
       }
 
       // Esqueletos de obras abandonadas: o malinvestimento fica visível no mapa por alguns meses
@@ -2676,6 +2758,19 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                       <div className="h-full bg-violet-400" style={{ width: `${impaciencia(selectedAgent)}%` }} />
                     </div>
                     <span className="text-slate-200 w-10 text-right">{impaciencia(selectedAgent)}</span>
+                  </div>
+                  <div
+                    className="flex items-center justify-between gap-2"
+                    title={`Ânimo ${Math.round(selectedAgent.lazer ?? 0)}/100. Cai todo dia; taverna e teatro devolvem ânimo, mas cada visita rende menos quanto mais animado. Gasto total com lazer: $${(selectedAgent.gastoLazerTotal ?? 0).toFixed(0)}.`}
+                  >
+                    <span className="text-slate-300">Ânimo (lazer)</span>
+                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${(selectedAgent.lazer ?? 0) < 25 ? 'bg-rose-400' : 'bg-pink-400'}`}
+                        style={{ width: `${Math.round(selectedAgent.lazer ?? 0)}%` }}
+                      />
+                    </div>
+                    <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.lazer ?? 0)}</span>
                   </div>
                 </div>
               </div>
