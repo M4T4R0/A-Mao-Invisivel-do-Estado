@@ -26,6 +26,9 @@ export type ModoProgramaSocial = 'desligado' | 'focalizado' | 'rbu';
 
 export type ModoPrevidencia = 'nenhuma' | 'estatal' | 'privada' | 'ambas';
 
+/** Quem decide a Selic: o jogador (manual) ou o Copom seguindo a meta de inflação (automático). */
+export type ModoCopom = 'manual' | 'automatico';
+
 export interface OrcamentoMensal {
   diaReferencia: number;
   arrecadacao: number;
@@ -225,6 +228,9 @@ export interface PontoHistorico {
   jurosEmprestimoAnualPct?: number;
   precoMercadoNegro?: number;
   depositoTesouro?: number;
+  selicAnualPct?: number;
+  inflacao12mPct?: number;
+  metaInflacaoPct?: number;
 }
 
 export interface EstadoSimulacao {
@@ -267,6 +273,21 @@ export interface EstadoSimulacao {
   jurosEmprestimoMes: number;
   /** Juro pago à poupança, ao mês. */
   jurosPoupancaMes: number;
+  /**
+   * Taxa Selic (ao ano, %): juro básico do Banco Central. É o piso do juro dos bancos, remunera a
+   * dívida pública e puxa o rendimento da poupança. Selic alta = crédito caro e mais poupança = menos consumo.
+   */
+  selicAnualPct: number;
+  modoCopom: ModoCopom;
+  /** Meta de inflação ao ano (%) que o Copom persegue no modo automático. */
+  metaInflacaoPct: number;
+  /** Inflação acumulada em 12 meses (%), medida pelo preço médio mensal da comida (nosso IPCA). */
+  inflacao12mPct: number;
+  /** Preço médio da comida em cada um dos últimos meses (até 15), para medir a inflação. */
+  precosMensais: number[];
+  somaPrecoMes: number;
+  diasPrecoMes: number;
+  ultimoDiaCopom: number;
   ultimoDiaCorridaBancaria: number;
   /** Superávit do governo aplicado no banco (vira crédito para as empresas e rende juros ao Tesouro). */
   depositoTesouro: number;
@@ -430,6 +451,17 @@ export const ALAVANCAGEM_BANCOS_PADRAO = 10;
 export const ALAVANCAGEM_BANCOS_MIN = 1;
 export const ALAVANCAGEM_BANCOS_MAX = 50;
 const JUROS_EMPRESTIMO_INICIAL_MES = 0.02;
+export const SELIC_INICIAL_PCT = 7.5;
+export const META_INFLACAO_PADRAO_PCT = 3;
+export const SELIC_MIN_PCT = 0;
+export const SELIC_MAX_PCT = 40;
+/** Juro real neutro (% a.a.): a Selic que nem acelera nem freia a economia, descontada a inflação. */
+const JURO_REAL_NEUTRO_PCT = 4.5;
+
+/** Converte a Selic anual (%) em taxa ao mês (fração). */
+export function selicMensal(selicAnualPct: number): number {
+  return Math.pow(1 + Math.max(0, selicAnualPct) / 100, 1 / 12) - 1;
+}
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -1242,6 +1274,14 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     alavancagemBancos: ALAVANCAGEM_BANCOS_PADRAO,
     jurosEmprestimoMes: JUROS_EMPRESTIMO_INICIAL_MES,
     jurosPoupancaMes: JUROS_EMPRESTIMO_INICIAL_MES * 0.5,
+    selicAnualPct: SELIC_INICIAL_PCT,
+    modoCopom: 'automatico',
+    metaInflacaoPct: META_INFLACAO_PADRAO_PCT,
+    inflacao12mPct: 0,
+    precosMensais: [],
+    somaPrecoMes: 0,
+    diasPrecoMes: 0,
+    ultimoDiaCopom: 0,
     ultimoDiaCorridaBancaria: -999,
     depositoTesouro: 0,
     modoPrevidencia: 'estatal',
@@ -1558,6 +1598,71 @@ function aplicarAjusteExpectativaSaude(estado: EstadoSimulacao, c: Cidadao): voi
   c.expectativaVidaAnos = Number((c.expectativaBaseAnos * bonusSaude).toFixed(1));
 }
 
+/**
+ * IPCA do simulador: preço médio da comida no mês. A inflação em 12 meses compara o mês atual com o
+ * mesmo mês do ano anterior (antes de completar 1 ano, anualiza o que já existe).
+ * Copom: no modo automático, reúne-se a cada 45 dias e ajusta a Selic pela regra de Taylor:
+ * Selic = juro real neutro + inflação + (inflação − meta), em passos de 0,25 p.p. (no máximo 1,5 p.p.).
+ */
+function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): void {
+  estado.somaPrecoMes = (estado.somaPrecoMes || 0) + precoDia;
+  estado.diasPrecoMes = (estado.diasPrecoMes || 0) + 1;
+  if (!Array.isArray(estado.precosMensais)) estado.precosMensais = [];
+
+  // Os 2 primeiros meses são a economia se acomodando (preços iniciais arbitrários): não entram no IPCA
+  if (estado.dia % 30 === 0 && estado.dia <= 60) {
+    estado.somaPrecoMes = 0;
+    estado.diasPrecoMes = 0;
+  } else if (estado.dia % 30 === 0 && estado.diasPrecoMes > 0) {
+    const mediaMes = estado.somaPrecoMes / estado.diasPrecoMes;
+    estado.precosMensais.push(Number(mediaMes.toFixed(4)));
+    if (estado.precosMensais.length > 15) estado.precosMensais.shift();
+    estado.somaPrecoMes = 0;
+    estado.diasPrecoMes = 0;
+    // Compara médias de 3 meses (o preço da comida oscila muito de um mês para o outro)
+    const pm = estado.precosMensais;
+    const n = pm.length;
+    const media3 = (ini: number) => (pm[ini] + pm[ini + 1] + pm[ini + 2]) / 3;
+    if (n >= 15) {
+      estado.inflacao12mPct = Number(((media3(n - 3) / Math.max(0.01, media3(n - 15)) - 1) * 100).toFixed(1));
+    } else if (n >= 8) {
+      const meses = n - 3;
+      const acumulada = media3(n - 3) / Math.max(0.01, media3(0));
+      estado.inflacao12mPct = Number(((Math.pow(acumulada, 12 / meses) - 1) * 100).toFixed(1));
+    }
+  }
+
+  if (
+    estado.modoCopom === 'automatico' &&
+    estado.dia - (estado.ultimoDiaCopom || 0) >= 45 &&
+    (estado.precosMensais?.length ?? 0) >= 8
+  ) {
+    estado.ultimoDiaCopom = estado.dia;
+    const inflacao = limitar(estado.inflacao12mPct, -20, 200);
+    const alvo = limitar(
+      JURO_REAL_NEUTRO_PCT + inflacao + (inflacao - estado.metaInflacaoPct),
+      2,
+      SELIC_MAX_PCT
+    );
+    const passo = limitar(Math.round((alvo - estado.selicAnualPct) * 4) / 4, -1.5, 1.5);
+    if (passo !== 0) {
+      const anterior = estado.selicAnualPct;
+      estado.selicAnualPct = Number(limitar(anterior + passo, SELIC_MIN_PCT, SELIC_MAX_PCT).toFixed(2));
+      adicionarLog(
+        estado,
+        'politica',
+        `Dia ${estado.dia}: Copom ${passo > 0 ? 'elevou' : 'cortou'} a Selic em ${Math.abs(passo).toFixed(2).replace('.', ',')} p.p., para ${estado.selicAnualPct.toFixed(2).replace('.', ',')}% a.a. (inflação ${inflacao.toFixed(1).replace('.', ',')}% · meta ${estado.metaInflacaoPct.toFixed(1).replace('.', ',')}%).`
+      );
+    } else {
+      adicionarLog(
+        estado,
+        'politica',
+        `Dia ${estado.dia}: Copom manteve a Selic em ${estado.selicAnualPct.toFixed(2).replace('.', ',')}% a.a. (inflação ${inflacao.toFixed(1).replace('.', ',')}%).`
+      );
+    }
+  }
+}
+
 function executarUmDiaMutavel(
   estado: EstadoSimulacao,
   registrarPontoHistorico: boolean,
@@ -1586,8 +1691,10 @@ function executarUmDiaMutavel(
     }
   }
 
-  // Índice monetário usa o dinheiro total das pessoas (em mãos + no banco), como o M2 de um país
-  const dinheiroTotalInicioPre = vivos.reduce((acc, x) => acc + x.dinheiro + (x.poupanca || 0), 0);
+  // Índice monetário: o dinheiro que está circulando (em mãos) mais uma parte pequena da poupança.
+  // Dinheiro parado no banco não disputa comida na prateleira: é assim que a Selic alta segura os preços
+  // (as pessoas guardam em vez de gastar). Imprimir dinheiro faz o contrário.
+  const dinheiroTotalInicioPre = vivos.reduce((acc, x) => acc + x.dinheiro + (x.poupanca || 0) * 0.25, 0);
   const dinheiroPerCapitaPre = dinheiroTotalInicioPre / Math.max(1, vivos.length);
   const indiceMonetario = Math.max(
     0.85,
@@ -3140,8 +3247,9 @@ function executarUmDiaMutavel(
     estado.arrecadacaoPrevidenciaMes = Number(estado.arrecadacaoPrevidenciaCiclo.toFixed(2));
     estado.arrecadacaoPrevidenciaCiclo = 0;
 
-    // A dívida pública paga o juro de mercado (o mesmo do crédito bancário)
-    const jurosDividaMes = estado.dividaPublica > 0 ? estado.dividaPublica * estado.jurosEmprestimoMes : 0;
+    // A dívida pública paga a Selic (os títulos do Tesouro rendem a taxa básica)
+    const jurosDividaMes =
+      estado.dividaPublica > 0 ? estado.dividaPublica * selicMensal(estado.selicAnualPct) : 0;
     const dinheiroCircAtual = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
     const tetoDivida =
       estado.arrecadacaoUltimoMes > 0
@@ -4208,10 +4316,13 @@ function executarUmDiaMutavel(
     if (estado.depositoTesouro > 0 && estado.jurosPoupancaMes > 0) {
       estado.depositoTesouro += estado.depositoTesouro * estado.jurosPoupancaMes;
     }
-    // (b) Decisão de poupar: guarda parte do que sobra além de ~1 mês de comida.
+    // (b) Decisão de poupar: guarda parte do que sobra além da reserva de comida em mãos.
     //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
-    const reservaConsumo = Math.max(60, avgPriceTemp * 45);
-    const propensaoPoupar = limitar(0.03 + estado.jurosPoupancaMes * 12, 0.02, 0.7);
+    // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
+    // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
+    const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
+    const reservaConsumo = Math.max(30, avgPriceTemp * diasEmMaos);
+    const propensaoPoupar = limitar(0.03 + estado.jurosPoupancaMes * 25, 0.02, 0.8);
     for (const c of vivos) {
       if (c.idadeDias < 16 * 365) continue;
       const excesso = c.dinheiro - reservaConsumo;
@@ -4231,18 +4342,27 @@ function executarUmDiaMutavel(
       .reduce((acc, e) => acc + e.dividaBanco, 0);
     const livreParaEmprestar = capacidadeEmprestimo(estado);
     const utilizacao = estado.creditoBancarioTotal / Math.max(1, estado.creditoBancarioTotal + livreParaEmprestar);
-    // Inflação medida contra uma média móvel do preço (o preço diário da comida é muito ruidoso)
-    const precoRef = estado.precoComidaMesAnterior > 0 ? estado.precoComidaMesAnterior : avgPriceTemp;
-    const inflacaoMes = limitar(estado.precoMedioComida / precoRef - 1, -0.1, 0.1);
-    estado.precoComidaMesAnterior = Number((precoRef * 0.6 + estado.precoMedioComida * 0.4).toFixed(3));
-    // Só inflação acima de ~0,5% a.m. pesa no juro (oscilação normal do preço da comida não conta)
-    const jurosAlvo = 0.006 + 0.05 * utilizacao * utilizacao + Math.max(0, inflacaoMes - 0.005) * 0.3;
-    estado.jurosEmprestimoMes = Number(
-      limitar(estado.jurosEmprestimoMes * 0.7 + jurosAlvo * 0.3, 0.003, 0.15).toFixed(4)
+    // Inflação do mês: preço médio deste mês contra o do mês anterior (registrado no IPCA logo abaixo)
+    estado.precoComidaMesAnterior = Number(
+      ((estado.precoComidaMesAnterior > 0 ? estado.precoComidaMesAnterior : avgPriceTemp) * 0.6 +
+        estado.precoMedioComida * 0.4).toFixed(3)
     );
-    // Banco repassa à poupança parte do juro que recebe, na proporção do que consegue emprestar
+    // Juro do banco = Selic (custo do dinheiro) + spread. O spread sobe quando o banco já emprestou
+    // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
+    const selicMes = selicMensal(estado.selicAnualPct);
+    const jurosAlvo = selicMes + 0.003 + 0.05 * utilizacao * utilizacao;
+    estado.jurosEmprestimoMes = Number(
+      limitar(estado.jurosEmprestimoMes * 0.7 + jurosAlvo * 0.3, Math.max(0.001, selicMes), 0.15).toFixed(4)
+    );
+    // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
+    // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
     const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
-    estado.jurosPoupancaMes = Number((estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada).toFixed(4));
+    estado.jurosPoupancaMes = Number(
+      Math.min(
+        estado.jurosEmprestimoMes * 0.9,
+        Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
+      ).toFixed(4)
+    );
   }
 
   // 10. House Construction
@@ -4891,6 +5011,7 @@ function executarUmDiaMutavel(
   );
   estado.precoMedioComida = Number(avgPrice.toFixed(2));
   estado.volumeComidaNegociada = totalUnidadesNegociadas;
+  atualizarInflacaoECopom(estado, avgPrice);
   estado.escassezUltimaRodada = compradoresSemComida;
   estado.compradoresUltimaRodada = compradores.length;
 
@@ -4924,6 +5045,9 @@ function executarUmDiaMutavel(
       jurosEmprestimoAnualPct: Number(((Math.pow(1 + estado.jurosEmprestimoMes, 12) - 1) * 100).toFixed(1)),
       precoMercadoNegro: estado.precoMercadoNegro,
       depositoTesouro: Number(estado.depositoTesouro.toFixed(2)),
+      selicAnualPct: estado.selicAnualPct,
+      inflacao12mPct: estado.precosMensais.length >= 8 ? estado.inflacao12mPct : undefined,
+      metaInflacaoPct: estado.metaInflacaoPct,
     });
     if (estado.historico.length > 240) {
       estado.historico.shift();
@@ -5189,6 +5313,38 @@ export function alterarAlavancagem(estadoAtual: EstadoSimulacao, novaAlavancagem
     'politica',
     `Dia ${estado.dia}: Banco Central fixou a alavancagem máxima dos bancos em ${alav}x (reserva mínima de ${(100 / alav).toFixed(alav >= 10 ? 0 : 1)}% dos depósitos).`
   );
+  return estado;
+}
+
+export function alterarPoliticaMonetaria(
+  estadoAtual: EstadoSimulacao,
+  campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct'>>
+): EstadoSimulacao {
+  const modoCopom = campos.modoCopom ?? estadoAtual.modoCopom ?? 'automatico';
+  const selicAnualPct = Number(
+    limitar(campos.selicAnualPct ?? estadoAtual.selicAnualPct ?? SELIC_INICIAL_PCT, SELIC_MIN_PCT, SELIC_MAX_PCT).toFixed(2)
+  );
+  const metaInflacaoPct = Number(
+    limitar(campos.metaInflacaoPct ?? estadoAtual.metaInflacaoPct ?? META_INFLACAO_PADRAO_PCT, 0, 15).toFixed(1)
+  );
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    modoCopom,
+    selicAnualPct,
+    metaInflacaoPct,
+    logs: [...estadoAtual.logs],
+  };
+  if (modoCopom !== estadoAtual.modoCopom) {
+    adicionarLog(
+      estado,
+      'politica',
+      modoCopom === 'automatico'
+        ? `Dia ${estado.dia}: Banco Central independente — o Copom passa a definir a Selic pela meta de inflação de ${metaInflacaoPct.toFixed(1).replace('.', ',')}%.`
+        : `Dia ${estado.dia}: O Presidente assumiu o controle da Selic (fim da autonomia do Banco Central).`
+    );
+  } else if (modoCopom === 'manual' && selicAnualPct !== estadoAtual.selicAnualPct && campos.selicAnualPct !== undefined) {
+    estado.ultimoDiaCopom = estado.dia;
+  }
   return estado;
 }
 
