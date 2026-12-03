@@ -133,7 +133,7 @@ export const AJUDA: Record<string, TextoAjuda> = {
   selic: {
     titulo: 'Taxa Selic',
     texto:
-      'Juro básico ao ano. O empréstimo dos bancos custa a Selic mais um spread; a poupança paga pelo menos 70% da Selic; a dívida pública rende a Selic. Com a Selic alta, as pessoas deixam menos dinheiro na carteira (só uns 15 dias de comida) e mandam o resto para o banco.',
+      'Juro básico ao ano, de 0% a 1000% (a régua acelera depois de 40%, que já é juro de crise; a Argentina chegou a 133% em 2023). O empréstimo dos bancos custa a Selic mais um spread; a poupança paga pelo menos 70% da Selic; a dívida pública rende a Selic. Com a Selic alta, as pessoas deixam menos dinheiro na carteira (só uns 15 dias de comida) e mandam o resto para o banco.',
   },
   ritmoMonetario: {
     titulo: 'Velocidade dos efeitos',

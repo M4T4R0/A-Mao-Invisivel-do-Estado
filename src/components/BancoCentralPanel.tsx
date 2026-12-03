@@ -32,6 +32,26 @@ const RITMOS: { valor: RitmoMonetario; label: string }[] = [
 
 const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
 
+/**
+ * Régua da Selic não linear: os primeiros 60% do curso vão de 0 a 40% (faixa de país normal, passo 0,25);
+ * o resto sobe exponencialmente até 1000% (faixa de hiperinflação).
+ */
+const CURSO = 1000;
+const JOELHO = 600;
+const SELIC_JOELHO = 40;
+function selicDaPosicao(pos: number): number {
+  if (pos <= JOELHO) return Math.round(((pos / JOELHO) * SELIC_JOELHO) * 4) / 4;
+  const v = SELIC_JOELHO * Math.pow(SELIC_MAX_PCT / SELIC_JOELHO, (pos - JOELHO) / (CURSO - JOELHO));
+  return Math.min(SELIC_MAX_PCT, v < 100 ? Math.round(v) : Math.round(v / 5) * 5);
+}
+function posicaoDaSelic(selic: number): number {
+  if (selic <= SELIC_JOELHO) return (selic / SELIC_JOELHO) * JOELHO;
+  return (
+    JOELHO +
+    ((CURSO - JOELHO) * Math.log(selic / SELIC_JOELHO)) / Math.log(SELIC_MAX_PCT / SELIC_JOELHO)
+  );
+}
+
 /** Banco Central: taxa Selic e meta de inflação. */
 export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, onChange }) => {
   const modo = estado.modoCopom ?? 'automatico';
@@ -118,16 +138,19 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
           <input
             id="selic-slider"
             type="range"
-            min={SELIC_MIN_PCT}
-            max={SELIC_MAX_PCT}
-            step={0.25}
-            value={selic}
-            onChange={(e) => onChange({ selicAnualPct: Number(e.target.value) })}
+            min={0}
+            max={CURSO}
+            step={1}
+            value={Math.round(posicaoDaSelic(selic))}
+            onChange={(e) => onChange({ selicAnualPct: selicDaPosicao(Number(e.target.value)) })}
             className="econ-slider"
           />
-          <div className="flex justify-between text-[11px] text-slate-500 font-mono-tabular">
-            <span>{SELIC_MIN_PCT}% (dinheiro barato)</span>
-            <span>{SELIC_MAX_PCT}%</span>
+          <div className="relative h-4 text-[11px] text-slate-500 font-mono-tabular">
+            <span className="absolute left-0">{SELIC_MIN_PCT}%</span>
+            <span className="absolute -translate-x-1/2" style={{ left: `${(JOELHO / CURSO) * 100}%` }}>
+              {SELIC_JOELHO}%
+            </span>
+            <span className="absolute right-0">{SELIC_MAX_PCT}%</span>
           </div>
         </div>
       ) : (

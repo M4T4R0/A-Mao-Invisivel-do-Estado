@@ -491,7 +491,8 @@ const JUROS_EMPRESTIMO_INICIAL_MES = 0.02;
 export const SELIC_INICIAL_PCT = 7.5;
 export const META_INFLACAO_PADRAO_PCT = 3;
 export const SELIC_MIN_PCT = 0;
-export const SELIC_MAX_PCT = 40;
+/** Teto da Selic: em hiperinflação o juro básico vai a centenas de % (Argentina chegou a 133% em 2023). */
+export const SELIC_MAX_PCT = 1000;
 /** Juro real neutro (% a.a.): a Selic que nem acelera nem freia a economia, descontada a inflação. */
 const JURO_REAL_NEUTRO_PCT = 4.5;
 
@@ -1808,7 +1809,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
     estado.precoMediaLonga += (precoDia - estado.precoMediaLonga) / 180;
     // A média de 30 dias está ~2,5 meses "à frente" da de 180 dias: anualiza essa diferença
     const razao = estado.precoMediaCurta / Math.max(0.01, estado.precoMediaLonga);
-    estado.inflacaoCurtaPct = Number(limitar((Math.pow(razao, 12 / 2.5) - 1) * 100, -60, 500).toFixed(1));
+    estado.inflacaoCurtaPct = Number(limitar((Math.pow(razao, 12 / 2.5) - 1) * 100, -60, 5000).toFixed(1));
   }
 
   // Os 2 primeiros meses são a economia se acomodando (preços iniciais arbitrários): não entram no IPCA
@@ -1842,7 +1843,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
     referencia.medida
   ) {
     estado.ultimoDiaCopom = estado.dia;
-    const inflacao = limitar(referencia.valor, -20, 200);
+    const inflacao = limitar(referencia.valor, -20, 2000);
     const alvo = limitar(
       JURO_REAL_NEUTRO_PCT + inflacao + ritmo.pesoDesvioMeta * (inflacao - estado.metaInflacaoPct),
       2,
@@ -1938,7 +1939,8 @@ function executarMercadoBancario(
     limitar(
       estado.jurosEmprestimoMes * (1 - ritmo.suavizacaoJuros) + jurosAlvo * ritmo.suavizacaoJuros,
       Math.max(0.001, selicMes),
-      0.15
+      // Teto do juro do banco: 15% a.m. ou a Selic + 5 p.p. ao mês, o que for maior
+      Math.max(0.15, selicMes + 0.05)
     ).toFixed(4)
   );
   // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
