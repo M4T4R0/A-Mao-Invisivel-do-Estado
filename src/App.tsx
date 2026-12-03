@@ -269,7 +269,7 @@ export default function App() {
         {/* Barra superior translúcida: marca, mundos e indicadores */}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3">
           <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-4 py-2 backdrop-blur">
-            <span className="text-base font-bold tracking-tight whitespace-nowrap">Brasil Simulator</span>
+            <span className="min-w-0 truncate text-[13px] sm:text-base font-bold tracking-tight">A Mão Invisível do Estado Simulator</span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"

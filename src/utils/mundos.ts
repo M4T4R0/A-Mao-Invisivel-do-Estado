@@ -129,7 +129,7 @@ export async function lerArquivoMundo(arquivo: File): Promise<{ nome: string; es
   const texto = await arquivo.text();
   const json = JSON.parse(texto) as Partial<ArquivoMundo>;
   if (json.formato !== 'brasil-simulator-mundo' || !json.estado) {
-    throw new Error('Esse arquivo não é um mundo do Brasil Simulator.');
+    throw new Error('Esse arquivo não é um mundo do A Mão Invisível do Estado Simulator.');
   }
   return { nome: json.nome ?? arquivo.name, estado: normalizarEstado(json.estado) };
 }
