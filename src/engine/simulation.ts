@@ -320,6 +320,8 @@ export interface EstadoSimulacao {
   /** Sobrevivência: fartura de caça e coleta na natureza (cai com o uso, volta devagar). */
   selvagem?: number;
   selvagemMax?: number;
+  /** Sobrevivência: dia em que a primeira loja/padaria abriu. Antes disso o preço é o da feira, e a troca de regime não é inflação. */
+  diaInicioVarejo?: number;
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
@@ -1925,7 +1927,13 @@ export function inflacaoDoCopom(estado: EstadoSimulacao): { valor: number; medid
       rotulo: 'Inflação 12 meses',
     };
   }
-  return { valor: estado.inflacaoCurtaPct ?? 0, medida: estado.dia >= 120, rotulo: 'Inflação anualizada' };
+  const idade =
+    estado.modoJogo === 'sobrevivencia'
+      ? estado.diaInicioVarejo === undefined
+        ? 0
+        : estado.dia - estado.diaInicioVarejo
+      : estado.dia;
+  return { valor: estado.inflacaoCurtaPct ?? 0, medida: idade >= 120, rotulo: 'Inflação anualizada' };
 }
 
 /**
@@ -1935,12 +1943,26 @@ export function inflacaoDoCopom(estado: EstadoSimulacao): { valor: number; medid
  * Selic = juro real neutro + inflação + (inflação − meta), em passos de 0,25 p.p. (no máximo 1,5 p.p.).
  */
 function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): void {
+  // Sobrevivência: o preço da feira (grão direto do produtor) dá lugar ao preço do varejo quando as
+  // primeiras empresas abrem. Esse salto é mudança de regime, não inflação: a medição recomeça dali.
+  const sobrev = estado.modoJogo === 'sobrevivencia';
+  if (sobrev && estado.diaInicioVarejo === undefined && estado.empresas.some((e) => e.ativa && (e.setor === 'padaria' || e.setor === 'mercado'))) {
+    estado.diaInicioVarejo = estado.dia;
+    estado.precosMensais = [];
+    estado.precoMediaCurta = 0;
+    estado.precoMediaLonga = 0;
+    estado.inflacaoCurtaPct = 0;
+    estado.inflacao12mPct = 0;
+    estado.somaPrecoMes = 0;
+    estado.diasPrecoMes = 0;
+  }
+  const idadeEconomia = sobrev ? (estado.diaInicioVarejo === undefined ? 0 : estado.dia - estado.diaInicioVarejo) : estado.dia;
   estado.somaPrecoMes = (estado.somaPrecoMes || 0) + precoDia;
   estado.diasPrecoMes = (estado.diasPrecoMes || 0) + 1;
   if (!Array.isArray(estado.precosMensais)) estado.precosMensais = [];
 
   // Médias móveis para a inflação de curto prazo (começam depois que a economia se acomoda)
-  if (estado.dia > 60) {
+  if (idadeEconomia > 60) {
     if (!(estado.precoMediaCurta > 0) || !(estado.precoMediaLonga > 0)) {
       estado.precoMediaCurta = precoDia;
       estado.precoMediaLonga = precoDia;
@@ -1953,7 +1975,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
   }
 
   // Os 2 primeiros meses são a economia se acomodando (preços iniciais arbitrários): não entram no IPCA
-  if (estado.dia % 30 === 0 && estado.dia <= 60) {
+  if (estado.dia % 30 === 0 && idadeEconomia <= 60) {
     estado.somaPrecoMes = 0;
     estado.diasPrecoMes = 0;
   } else if (estado.dia % 30 === 0 && estado.diasPrecoMes > 0) {
