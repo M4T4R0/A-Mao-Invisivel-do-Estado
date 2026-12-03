@@ -507,6 +507,9 @@ export default function App() {
             politicosVivos={resumo.politicosVivos}
             servidoresVivos={resumo.servidoresVivos}
             precoMercadoNegro={estado.congelamentoAtivo ? estado.precoMercadoNegro : 0}
+            impressaoPendente={estado.impressaoPendente ?? 0}
+            diasImpressaoRestantes={estado.diasImpressaoRestantes ?? 0}
+            impressaoPorCanal={estado.impressaoPorCanal}
           >
             <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />

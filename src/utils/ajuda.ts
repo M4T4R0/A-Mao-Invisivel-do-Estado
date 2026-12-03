@@ -98,7 +98,12 @@ export const AJUDA: Record<string, TextoAjuda> = {
   imprimir: {
     titulo: 'Imprimir dinheiro',
     texto:
-      'Cria +30% da base monetária e distribui igualmente entre os cidadãos. Todo mundo fica mais rico no papel, os lances sobem e os custos de produção acompanham: é inflação.',
+      'Cria +30% da base monetária, mas ninguém recebe de uma vez: o dinheiro vai para o Tesouro, que o gasta aos poucos (60 dias no modo jogo, 150 no realista). Chega primeiro a políticos e servidores, a quem recebe benefício e às empresas com contrato ou crédito do governo. Os preços só sobem conforme esse dinheiro circula: é inflação, mas com quem ganha e quem perde.',
+  },
+  cantillon: {
+    titulo: 'Efeito Cantillon',
+    texto:
+      'Quem recebe o dinheiro novo primeiro gasta com os preços ainda antigos e sai ganhando. Depois o dinheiro passa de mão em mão, a procura sobe e os preços acompanham. Quem recebe por último, como o assalariado do setor privado, só pega a alta de preços sem ter ganhado nada a mais. A ideia é do economista Richard Cantillon, do século 18. A barra mostra por onde o dinheiro impresso entrou na economia.',
   },
   auxilio: {
     titulo: 'Auxílio emergencial com títulos',

@@ -124,6 +124,22 @@ export interface Empresa {
   margemLucro: number;
   vendasDia: number;
   encalheDias: number;
+  /** Empréstimo subsidiado do governo (pago com dinheiro impresso), com juro abaixo da Selic. */
+  dividaGoverno?: number;
+}
+
+/** Por onde o dinheiro impresso entrou na economia (efeito Cantillon). */
+export interface CanaisImpressao {
+  /** Bônus e reajustes de políticos e servidores. */
+  politica: number;
+  /** Reforço de programas sociais e aposentadorias. */
+  social: number;
+  /** Contratos públicos pagos às empresas mais ligadas ao governo. */
+  contratos: number;
+  /** Crédito subsidiado do governo às empresas. */
+  credito: number;
+  /** Sem Estado montado: o dinheiro sai em obras pagas a quem estiver disponível. */
+  obras: number;
 }
 
 export interface Cidadao {
@@ -356,6 +372,14 @@ export interface EstadoSimulacao {
   logs: EventoLog[];
   nextLogId: number;
   ultimoDiaImpressao: number;
+  /**
+   * Dinheiro impresso que o Tesouro ainda vai gastar. Ele não cai no bolso de todo mundo de uma vez:
+   * entra aos poucos pelo gasto público, primeiro para quem está perto do governo.
+   */
+  impressaoPendente?: number;
+  diasImpressaoRestantes?: number;
+  /** Quanto do dinheiro impresso já chegou a cada grupo (desde o começo do mundo). */
+  impressaoPorCanal?: CanaisImpressao;
 }
 
 const PRIMEIROS_NOMES = [
@@ -1373,6 +1397,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     ],
     nextLogId: 2,
     ultimoDiaImpressao: -999,
+    impressaoPendente: 0,
+    diasImpressaoRestantes: 0,
+    impressaoPorCanal: { politica: 0, social: 0, contratos: 0, credito: 0, obras: 0 },
   };
 
   const dist = recalcularTiersEDistribuicao(estado, false);
@@ -1621,12 +1648,131 @@ interface ParametrosRitmo {
   pesoDesvioMeta: number;
   intervaloBancoDias: number;
   suavizacaoJuros: number;
+  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
+  diasGastoImpressao: number;
 }
 
 function parametrosRitmo(estado: EstadoSimulacao): ParametrosRitmo {
   return estado.ritmoMonetario === 'realista'
-    ? { intervaloCopomDias: 45, passoMaximo: 1.5, pesoDesvioMeta: 1.0, intervaloBancoDias: 30, suavizacaoJuros: 0.3 }
-    : { intervaloCopomDias: 15, passoMaximo: 5, pesoDesvioMeta: 2, intervaloBancoDias: 10, suavizacaoJuros: 0.6 };
+    ? {
+        intervaloCopomDias: 45,
+        passoMaximo: 1.5,
+        pesoDesvioMeta: 1.0,
+        intervaloBancoDias: 30,
+        suavizacaoJuros: 0.3,
+        diasGastoImpressao: 150,
+      }
+    : {
+        intervaloCopomDias: 15,
+        passoMaximo: 5,
+        pesoDesvioMeta: 2,
+        intervaloBancoDias: 10,
+        suavizacaoJuros: 0.6,
+        diasGastoImpressao: 60,
+      };
+}
+
+/** Pesos de cada porta de entrada do dinheiro impresso (renormalizados se alguma não existir). */
+const PESOS_CANAIS_IMPRESSAO = { politica: 0.3, social: 0.3, contratos: 0.2, credito: 0.2 };
+
+/**
+ * Efeito Cantillon: o dinheiro impresso entra pelo gasto do governo, um pouco por dia. Quem recebe primeiro
+ * (políticos, servidores, beneficiários, empresas com contrato ou crédito público) gasta com os preços ainda
+ * antigos; os preços sobem depois, conforme esse dinheiro circula, e quem recebe por último (assalariado
+ * privado, autônomo) só sente a alta.
+ */
+function gastarDinheiroImpresso(estado: EstadoSimulacao, vivos: Cidadao[], empresasAtivas: Empresa[]): void {
+  const pendente = estado.impressaoPendente ?? 0;
+  const dias = estado.diasImpressaoRestantes ?? 0;
+  if (pendente < 0.01 || dias <= 0) {
+    estado.impressaoPendente = 0;
+    estado.diasImpressaoRestantes = 0;
+    return;
+  }
+  const hoje = pendente / dias;
+  estado.impressaoPendente = pendente - hoje;
+  estado.diasImpressaoRestantes = dias - 1;
+  if (!estado.impressaoPorCanal) {
+    estado.impressaoPorCanal = { politica: 0, social: 0, contratos: 0, credito: 0, obras: 0 };
+  }
+  const canais = estado.impressaoPorCanal;
+
+  const politicos = vivos.filter((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
+  const beneficiarios = vivos.filter((c) => c.beneficioSocialMes > 0 || c.beneficioPrevidenciaMes > 0);
+  // Empresas "amigas do governo": as maiores do país (é com elas que o governo contrata e para quem empresta)
+  const amigas = [...empresasAtivas]
+    .filter((e) => e.ativa)
+    .sort((a, b) => b.valorMercado - a.valorMercado)
+    .slice(0, Math.max(1, Math.ceil(empresasAtivas.length * 0.4)));
+  const aptasCredito = amigas.filter((e) => e.ciclosPrejuizo < 2);
+
+  const pesos = {
+    politica: politicos.length > 0 ? PESOS_CANAIS_IMPRESSAO.politica : 0,
+    social: beneficiarios.length > 0 ? PESOS_CANAIS_IMPRESSAO.social : 0,
+    contratos: amigas.length > 0 ? PESOS_CANAIS_IMPRESSAO.contratos : 0,
+    credito: aptasCredito.length > 0 ? PESOS_CANAIS_IMPRESSAO.credito : 0,
+  };
+  const somaPesos = pesos.politica + pesos.social + pesos.contratos + pesos.credito;
+
+  if (somaPesos <= 0) {
+    // Sem Estado nem empresas: o governo paga obras a quem estiver mais disponível
+    const contratados = [...vivos]
+      .filter((c) => c.idadeDias >= 16 * 365)
+      .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
+      .slice(0, Math.max(1, Math.round(15 * escalaMundo(estado))));
+    const cota = hoje / Math.max(1, contratados.length);
+    for (const c of contratados) {
+      c.dinheiro += cota;
+      c.totalGanho += cota;
+    }
+    canais.obras += hoje;
+    return;
+  }
+
+  // 1. Políticos (peso 3) e servidores (peso 1): bônus, verbas e reajustes
+  const valorPolitica = (hoje * pesos.politica) / somaPesos;
+  if (valorPolitica > 0) {
+    const pesoTotal = politicos.reduce((s, c) => s + (c.cargo === 'Político' ? 3 : 1), 0);
+    for (const c of politicos) {
+      const v = (valorPolitica * (c.cargo === 'Político' ? 3 : 1)) / pesoTotal;
+      c.dinheiro += v;
+      c.totalGanho += v;
+    }
+    canais.politica += valorPolitica;
+  }
+
+  // 2. Beneficiários de programas sociais e aposentados
+  const valorSocial = (hoje * pesos.social) / somaPesos;
+  if (valorSocial > 0) {
+    const cota = valorSocial / beneficiarios.length;
+    for (const c of beneficiarios) {
+      c.dinheiro += cota;
+      c.totalGanho += cota;
+    }
+    canais.social += valorSocial;
+  }
+
+  // 3. Contratos públicos: viram faturamento das empresas ligadas ao governo
+  const valorContratos = (hoje * pesos.contratos) / somaPesos;
+  if (valorContratos > 0) {
+    const cota = valorContratos / amigas.length;
+    for (const e of amigas) {
+      e.caixa += cota;
+      e.receitaCiclo += cota;
+    }
+    canais.contratos += valorContratos;
+  }
+
+  // 4. Crédito subsidiado do governo (tipo BNDES): a empresa recebe agora e paga depois, com juro baixo
+  const valorCredito = (hoje * pesos.credito) / somaPesos;
+  if (valorCredito > 0) {
+    const cota = valorCredito / aptasCredito.length;
+    for (const e of aptasCredito) {
+      e.caixa += cota;
+      e.dividaGoverno = (e.dividaGoverno ?? 0) + cota;
+    }
+    canais.credito += valorCredito;
+  }
 }
 
 /** A inflação que o Copom usa: 12 meses no modo realista, curto prazo (anualizada) no modo jogo. */
@@ -1833,6 +1979,9 @@ function executarUmDiaMutavel(
       sacarPoupanca(estado, c, Math.max(10, estado.precoMedioComida * 7));
     }
   }
+
+  // Dinheiro impresso entrando pelo gasto do governo (efeito Cantillon)
+  gastarDinheiroImpresso(estado, vivos, empresasAtivas);
 
   // Índice monetário: o dinheiro que está circulando (em mãos) mais uma parte pequena da poupança.
   // Dinheiro parado no banco não disputa comida na prateleira: é assim que a Selic alta segura os preços
@@ -3571,14 +3720,9 @@ function executarUmDiaMutavel(
       }
     }
 
-    // Inflationary bid adjustment when deficit/interest exceeded the debt cap and currency was printed
+    // Déficit acima do teto da dívida: o Banco Central imprime para pagar. Esse dinheiro já saiu acima, na
+    // folha e nos benefícios, então os preços sobem sozinhos quando ele circula (sem salto artificial nos lances).
     if (moedaImpressaJurosMes > 0 && vivos.length > 0) {
-      const porCid = moedaImpressaJurosMes / vivos.length;
-      for (const c of vivos) {
-        const antes = Math.max(10, c.dinheiro);
-        const fator = Math.min(1.38, 1 + (porCid / antes) * 0.68);
-        c.preco_aceitavel = Number(Math.min(50000, c.preco_aceitavel * fator).toFixed(2));
-      }
       adicionarLog(
         estado,
         'inflacao',
@@ -3705,6 +3849,20 @@ function executarUmDiaMutavel(
         } else {
           emp.ciclosPrejuizo += 1;
         }
+      }
+
+      // Crédito do governo: juro de meia Selic, parcela pequena e cobrança frouxa (se não der, rola a dívida)
+      if ((emp.dividaGoverno ?? 0) > 0) {
+        const dividaGov = emp.dividaGoverno ?? 0;
+        const jurosGov = dividaGov * selicMensal(estado.selicAnualPct) * 0.5;
+        const parcela = Math.min(dividaGov + jurosGov, jurosGov + dividaGov * 0.05);
+        const pagoGov = emp.caixa >= parcela * 2 ? parcela : 0;
+        emp.dividaGoverno = Math.max(0, dividaGov + jurosGov - pagoGov);
+        if (pagoGov > 0) {
+          emp.caixa -= pagoGov;
+          estado.caixaGoverno += pagoGov;
+        }
+        if (emp.dividaGoverno < 0.5) emp.dividaGoverno = 0;
       }
 
       const folhaPre = emp.funcionariosIds.reduce((acc, fid) => {
@@ -5235,33 +5393,21 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
   // Base: todo o dinheiro das pessoas (em mãos + poupança no banco)
   const dinheiroTotal = vivos.reduce((acc, c) => acc + c.dinheiro + (c.poupanca || 0), 0);
   const valorInjetado = Math.max(300, dinheiroTotal * PERCENTUAL_IMPRESSAO_MOEDA);
-  const porCidadao = valorInjetado / vivos.length;
 
-  const indiceMonetarioPosPrint = Math.max(
-    1.0,
-    (dinheiroTotal + valorInjetado) / Math.max(1, vivos.length * estado.dinheiroPerCapitaBase)
-  );
-  const tetoLancePosPrint = Math.max(
-    12 * indiceMonetarioPosPrint * Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3),
-    porCidadao * 0.9
-  );
-  for (const c of vivos) {
-    const antes = Math.max(10, c.dinheiro);
-    c.dinheiro += porCidadao;
-    c.totalGanho += porCidadao;
-    // Buyers raise their reservation bids proportionally to the new money supply, then stabilize at the new plateau
-    const fatorLance = Math.min(1.45, 1 + (porCidadao / antes) * 0.85);
-    c.preco_aceitavel = Number(
-      Math.min(tetoLancePosPrint, Math.max(c.preco_aceitavel * 1.15, c.preco_aceitavel * fatorLance)).toFixed(2)
-    );
-  }
+  // O dinheiro novo vai para o Tesouro, que o gasta aos poucos (ver gastarDinheiroImpresso).
+  // Ninguém recebe nada hoje e os preços não pulam: eles sobem conforme o dinheiro circula.
+  const duracao = parametrosRitmo(estado).diasGastoImpressao;
+  estado.impressaoPendente = (estado.impressaoPendente ?? 0) + valorInjetado;
+  estado.diasImpressaoRestantes = Math.max(estado.diasImpressaoRestantes ?? 0, duracao);
+  estado.impressaoPorCanal = estado.impressaoPorCanal
+    ? { ...estado.impressaoPorCanal }
+    : { politica: 0, social: 0, contratos: 0, credito: 0, obras: 0 };
 
   estado.ultimoDiaImpressao = estado.dia;
-  recalcularTiersEDistribuicao(estado, false);
   adicionarLog(
     estado,
     'inflacao',
-    `Dia ${estado.dia}: Banco Central imprimiu +30% da base monetária (+$${valorInjetado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} · +$${porCidadao.toFixed(2)}/cidadão), elevando lances dos compradores.`
+    `Dia ${estado.dia}: Banco Central imprimiu +30% da base monetária ($${valorInjetado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}). O governo vai gastar esse dinheiro nos próximos ${duracao} dias: primeiro chegam políticos, servidores, beneficiários e empresas com contrato ou crédito público.`
   );
   return estado;
 }

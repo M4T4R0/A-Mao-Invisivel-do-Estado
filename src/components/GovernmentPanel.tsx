@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  CanaisImpressao,
   ModoProgramaSocial,
   PERCENTUAL_IMPRESSAO_MOEDA,
   VALOR_PROGRAMA_SOCIAL,
@@ -61,7 +62,20 @@ interface GovernmentPanelProps {
   }) => void;
   politicosVivos: number;
   servidoresVivos: number;
+  /** Dinheiro impresso que o governo ainda vai gastar e em quantos dias. */
+  impressaoPendente?: number;
+  diasImpressaoRestantes?: number;
+  /** Para onde já foi o dinheiro impresso. */
+  impressaoPorCanal?: CanaisImpressao;
 }
+
+const NOMES_CANAIS: { chave: keyof CanaisImpressao; nome: string; cor: string }[] = [
+  { chave: 'politica', nome: 'Políticos e servidores', cor: 'bg-violet-400' },
+  { chave: 'social', nome: 'Benefícios', cor: 'bg-amber-400' },
+  { chave: 'contratos', nome: 'Contratos públicos', cor: 'bg-sky-400' },
+  { chave: 'credito', nome: 'Crédito do governo', cor: 'bg-emerald-400' },
+  { chave: 'obras', nome: 'Obras', cor: 'bg-slate-400' },
+];
 
 const MODOS_PROGRAMA_SOCIAL: { valor: ModoProgramaSocial; label: string }[] = [
   { valor: 'desligado', label: 'Desligado' },
@@ -102,10 +116,14 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   servidoresVivos,
   precoMercadoNegro = 0,
   children,
+  impressaoPendente = 0,
+  diasImpressaoRestantes = 0,
+  impressaoPorCanal,
 }) => {
   const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * PERCENTUAL_IMPRESSAO_MOEDA);
-  const porCidadaoImpressao =
-    populacaoViva > 0 ? valorImpressaoAtual / populacaoViva : 0;
+  const totalImpressoGasto = impressaoPorCanal
+    ? Object.values(impressaoPorCanal).reduce((s, v) => s + v, 0)
+    : 0;
   const fatorCascata = Math.pow(1 + aliquotaImposto / 100, 3);
   const tetoDividaAtual =
     arrecadacaoUltimoMes > 0
@@ -463,8 +481,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-medium text-slate-100">Imprimir Dinheiro (+30%)</div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  +${valorImpressaoAtual.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} (+$
-                  {porCidadaoImpressao.toFixed(2)}/cidadão)
+                  {impressaoPendente >= 1
+                    ? `$${impressaoPendente.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} ainda a gastar · ${diasImpressaoRestantes}d`
+                    : `+$${valorImpressaoAtual.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} via gasto do governo`}
                 </div>
               </div>
             </div>
@@ -472,6 +491,38 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </button>
           <InfoTip ajuda="imprimir" soIcone alinhar="direita" />
           </div>
+
+          {totalImpressoGasto >= 1 && impressaoPorCanal && (
+            <div className="flex flex-col gap-1.5 rounded-lg border border-slate-800/80 bg-[#0B0F17] px-3.5 py-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <InfoTip ajuda="cantillon" className="text-slate-300">
+                  Quem recebeu o dinheiro novo primeiro
+                </InfoTip>
+                <span className="font-mono-tabular text-slate-400">
+                  ${totalImpressoGasto.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                </span>
+              </div>
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-slate-800">
+                {NOMES_CANAIS.map((k) =>
+                  impressaoPorCanal[k.chave] > 0 ? (
+                    <div
+                      key={k.chave}
+                      className={k.cor}
+                      style={{ width: `${(impressaoPorCanal[k.chave] / totalImpressoGasto) * 100}%` }}
+                    />
+                  ) : null
+                )}
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                {NOMES_CANAIS.filter((k) => impressaoPorCanal[k.chave] > 0).map((k) => (
+                  <span key={k.chave} className="inline-flex items-center gap-1">
+                    <span className={`h-1.5 w-1.5 rounded-full ${k.cor}`} />
+                    {k.nome} {Math.round((impressaoPorCanal[k.chave] / totalImpressoGasto) * 100)}%
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-1">
           <button
