@@ -123,12 +123,17 @@ export const AJUDA: Record<string, TextoAjuda> = {
   copom: {
     titulo: 'Quem define a Selic',
     texto:
-      'Copom (meta): o Banco Central é independente. A cada 45 dias ele olha a inflação dos últimos 12 meses e ajusta a Selic para levá-la à meta (sobe quando a inflação passa da meta, corta quando fica abaixo), em passos de 0,25 até 1,5 ponto. Presidente decide: você fixa a Selic na mão, inclusive em valores que nenhum Banco Central sério escolheria.',
+      'Copom (meta): o Banco Central é independente. A cada reunião ele olha a inflação e ajusta a Selic para levá-la à meta (sobe quando a inflação passa da meta, corta quando fica abaixo). Presidente decide: você fixa a Selic na mão, inclusive em valores que nenhum Banco Central sério escolheria.',
   },
   selic: {
     titulo: 'Taxa Selic',
     texto:
       'Juro básico ao ano. O empréstimo dos bancos custa a Selic mais um spread; a poupança paga pelo menos 70% da Selic; a dívida pública rende a Selic. Com a Selic alta, as pessoas deixam menos dinheiro na carteira (só uns 15 dias de comida) e mandam o resto para o banco.',
+  },
+  ritmoMonetario: {
+    titulo: 'Velocidade dos efeitos',
+    texto:
+      'Rápido (jogo): o Copom se reúne a cada 15 dias, olha a inflação do último mês (anualizada), pode mexer até 5 pontos de uma vez, e bancos e poupadores reagem a cada 10 dias. Bom para ver causa e efeito em poucos minutos. Realista: reunião a cada 45 dias, inflação de 12 meses, passos de até 1,5 ponto e bancos reagindo uma vez por mês. É como no Brasil: a Selic leva de 6 a 12 meses para segurar os preços.',
   },
   metaInflacao: {
     titulo: 'Meta de inflação',

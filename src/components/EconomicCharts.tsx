@@ -339,7 +339,7 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
             stepped: true,
           },
           {
-            label: 'Inflação 12 meses (%)',
+            label: 'Inflação anual (%)',
             data: [],
             borderColor: '#F43F5E',
             borderWidth: 2,
@@ -536,7 +536,7 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
           <div>
             <h3 className="text-base font-semibold text-slate-100">5. Selic, Inflação e Juros</h3>
             <p className="text-xs text-slate-400">
-              Juro básico do Banco Central contra a inflação de 12 meses e a meta
+              Juro básico do Banco Central contra a inflação que o Copom acompanha e a meta
             </p>
           </div>
           <div className="font-mono-tabular text-xs text-slate-300 whitespace-nowrap">

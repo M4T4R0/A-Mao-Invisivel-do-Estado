@@ -11,7 +11,9 @@ import {
   alterarAlavancagem,
   alterarPrevidencia,
   alterarPoliticaMonetaria,
+  inflacaoDoCopom,
   ModoCopom,
+  RitmoMonetario,
   ModoPrevidencia,
   aplicarProgramaSocial,
   avancarDias,
@@ -189,7 +191,12 @@ export default function App() {
   );
 
   const handleChangePoliticaMonetaria = useCallback(
-    (campos: { modoCopom?: ModoCopom; selicAnualPct?: number; metaInflacaoPct?: number }) => {
+    (campos: {
+      modoCopom?: ModoCopom;
+      selicAnualPct?: number;
+      metaInflacaoPct?: number;
+      ritmoMonetario?: RitmoMonetario;
+    }) => {
       setEstado((prev) => alterarPoliticaMonetaria(prev, campos));
     },
     []
@@ -344,8 +351,8 @@ export default function App() {
                   ${estado.precoMedioComida.toFixed(2)}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
-                  {(estado.precosMensais?.length ?? 0) >= 8
-                    ? `Infl. ${(estado.inflacao12mPct ?? 0).toFixed(1).replace('.', ',')}%`
+                  {inflacaoDoCopom(estado).medida
+                    ? `Infl. ${inflacaoDoCopom(estado).valor.toFixed(1).replace('.', ',')}%`
                     : `${estado.estoqueTotalLojas} em estoque`}{' '}
                   · Selic {(estado.selicAnualPct ?? 0).toFixed(2).replace('.', ',')}%
                 </div>
