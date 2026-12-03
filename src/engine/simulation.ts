@@ -2330,14 +2330,15 @@ function novaCasa(
   return casa;
 }
 
-function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }): { x: number; y: number } {
+function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }, denso = false): { x: number; y: number } {
   const casas = estado.casas ?? [];
   const base = ref ?? (casas.length > 0 ? pick(casas) : { x: 0.5, y: 0.5 });
   let melhor = { x: base.x, y: base.y };
   let melhorD = -1;
+  const f = denso ? 0.3 : 1; // favela: barracos colados uns nos outros
   for (let t = 0; t < 10; t++) {
-    const x = limitar(base.x + (Math.random() - 0.5) * 0.12, 0.1, 0.9);
-    const y = limitar(base.y + (Math.random() - 0.5) * 0.1, 0.1, 0.9);
+    const x = limitar(base.x + (Math.random() - 0.5) * 0.12 * f, 0.1, 0.9);
+    const y = limitar(base.y + (Math.random() - 0.5) * 0.1 * f, 0.1, 0.9);
     let d = Math.hypot(x - 0.5, (y - 0.5) * 1.2) < 0.08 ? 0 : 1; // praça central livre
     for (const o of casas) d = Math.min(d, Math.hypot(x - o.x, y - o.y));
     for (const e of estado.empresas) if (e.ativa) d = Math.min(d, Math.hypot(x - e.x, y - e.y) * 0.8);
@@ -2522,10 +2523,33 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       c.homeY = atual.y;
       c.nivelCasa = atual.nivel;
     }
+    // Casa dos pais lotada ou adulto que não sai de casa: depois de um tempo ergue um barraco (favela) ou aluga apartamento
+    const deFavor = !!atual && !atual.predio && atual.donoId !== c.id;
+    const lotada = deFavor && atual!.moradoresIds.length >= 4;
+    if (deFavor) {
+      c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
+      const espera = lotada ? 20 : c.idadeDias >= 24 * 365 ? 90 : 100000;
+      const apto2 = casas.find((h) => h.predio && h.moradoresIds.length < h.capacidade && disp >= h.aluguel * 3);
+      if (c.diasSemCasa >= espera && apto2 && Math.random() < 0.5) {
+        mudarPara(c, apto2, porId);
+        c.ultimaAcao = `Saiu da casa dos pais e alugou um apartamento ($${apto2.aluguel}/mês)`;
+        continue;
+      }
+      if (c.diasSemCasa >= espera) {
+        const barracos = casas.filter((h) => !h.predio && h.nivel === 0 && h.autoconstruida);
+        const ref = barracos.length >= 3 && Math.random() < 0.7 ? pick(barracos) : { x: atual!.x, y: atual!.y };
+        const pos = posicaoNovaCasa(estado, ref, true);
+        const barraco = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
+        porId.set(barraco.id, barraco);
+        mudarPara(c, barraco, porId);
+        c.ultimaAcao = lotada ? 'Casa lotada: ergueu um barraco perto da família' : 'Saiu da casa dos pais e ergueu um barraco';
+        continue;
+      }
+    }
     if (!querMudar || Math.random() > 0.35) {
       if (!atual) c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       if (!atual && (c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
-        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
+        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY }, true);
         const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(tenda.id, tenda);
         mudarPara(c, tenda, porId);
@@ -2562,7 +2586,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       }
       c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       if ((c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
-        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
+        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY }, true);
         const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(tenda.id, tenda);
         mudarPara(c, tenda, porId);
