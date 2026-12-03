@@ -8,6 +8,7 @@ import {
   alterarImposto,
   alterarProgramaSocialConfig,
   alterarServicosPublicos,
+  alterarAlavancagem,
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
@@ -21,6 +22,7 @@ import {
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { GovernmentPanel } from './components/GovernmentPanel';
+import { BankPanel } from './components/BankPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
@@ -164,6 +166,10 @@ export default function App() {
     []
   );
 
+  const handleChangeAlavancagem = useCallback((alav: number) => {
+    setEstado((prev) => alterarAlavancagem(prev, alav));
+  }, []);
+
   const handleChangeServicosPublicos = useCallback(
     (campos: {
       previdenciaPct?: number;
@@ -198,7 +204,8 @@ export default function App() {
         : estado.modoProgramaSocial === 'rbu'
           ? vivos.length
           : vivos.filter((c) => c.tier === 'Base da Pirâmide').length;
-    const dinheiroCirculacao = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
+    // Dinheiro total das pessoas: em mãos + guardado no banco
+    const dinheiroCirculacao = vivos.reduce((acc, c) => acc + c.dinheiro + (c.poupanca || 0), 0);
     const ultimoPonto = estado.historico[estado.historico.length - 1];
     return {
       populacaoViva: vivos.length,
@@ -334,12 +341,12 @@ export default function App() {
                 </div>
               </div>
               <div className="hidden lg:block px-3 py-2">
-                <div className="text-[11px] text-slate-400">Dinheiro em circulação</div>
+                <div className="text-[11px] text-slate-400">Dinheiro total</div>
                 <div className="text-base font-semibold font-mono-tabular text-amber-400">
                   ${resumo.dinheiroCirculacao.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular">
-                  Dívida ${estado.dividaPublica.toFixed(0)}
+                  No banco ${(estado.depositosBanco || 0).toFixed(0)} · Dívida ${estado.dividaPublica.toFixed(0)}
                 </div>
               </div>
             </section>
@@ -464,7 +471,9 @@ export default function App() {
             onChangeServicosPublicos={handleChangeServicosPublicos}
             politicosVivos={resumo.politicosVivos}
             servidoresVivos={resumo.servidoresVivos}
-          />
+          >
+            <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+          </GovernmentPanel>
 
           <PublicFinancePanel
             orcamento={estado.ultimoOrcamento}

@@ -49,6 +49,8 @@ interface GovernmentPanelProps {
   investimentoSaudePct: number;
   investimentoEducacaoPct: number;
   investimentoInfraPct: number;
+  /** Seções extras renderizadas no fim da grade (ex.: painel dos bancos) */
+  children?: React.ReactNode;
   onChangeServicosPublicos: (campos: {
     previdenciaPct?: number;
     investimentoSaudePct?: number;
@@ -97,6 +99,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   onChangeServicosPublicos,
   politicosVivos,
   servidoresVivos,
+  children,
 }) => {
   const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * PERCENTUAL_IMPRESSAO_MOEDA);
   const porCidadaoImpressao =
@@ -558,6 +561,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
+        {children}
       </div>
     </aside>
   );

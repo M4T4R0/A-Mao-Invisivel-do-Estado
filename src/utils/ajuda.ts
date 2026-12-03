@@ -93,7 +93,17 @@ export const AJUDA: Record<string, TextoAjuda> = {
   congelamento: {
     titulo: 'Congelamento de preços',
     texto:
-      'Trava o preço máximo da comida no varejo no valor médio de agora. Se o custo de produzir ficar acima do teto (por inflação ou imposto), os produtores reduzem a produção e a comida some das lojas aos poucos.',
+      'Trava o preço máximo da comida no varejo no valor médio de agora. Se o custo real de repor a comida na prateleira passar do teto (por inflação ou imposto), os comerciantes param de repor aos poucos; sem pedidos, padarias e fazendas encalham e produzem menos. Com inflação forte, vira fome.',
+  },
+  bancos: {
+    titulo: 'Bancos e juros',
+    texto:
+      'Os cidadãos guardam no banco o dinheiro que sobra. O banco empresta esse dinheiro a empresários, e quem depositou continua com o saldo: o crédito cria dinheiro novo. O juro é de mercado: sobe quando o banco já emprestou quase tudo ou quando há inflação, e cai quando sobra dinheiro parado. Juro alto faz as pessoas pouparem mais e as empresas tomarem menos crédito; juro baixo faz o contrário.',
+  },
+  alavancagem: {
+    titulo: 'Alavancagem dos bancos',
+    texto:
+      'Quanto o banco pode emprestar em relação ao dinheiro que guarda. 10x (o padrão, típico de bancos comerciais) = precisa manter 10% dos depósitos no cofre. 1x = não cria dinheiro novo. Alavancagem alta cria mais crédito e mais dinheiro, mas se muita gente sacar ao mesmo tempo o cofre fica vazio: corrida bancária.',
   },
   tempo: {
     titulo: 'Controle do tempo',

@@ -50,9 +50,17 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     throw new Error('Arquivo de mundo inválido.');
   }
   const padrao = criarEstadoInicial({ mapaSeed: r.mapaSeed });
+  const vivos = r.cidadaos.filter((c) => c && c.vivo).length;
   return {
     ...padrao,
     ...(r as EstadoSimulacao),
+    // Saves antigos não tinham poupança nem tamanho de referência do mundo
+    cidadaos: r.cidadaos.map((c) => ({ ...c, poupanca: typeof c.poupanca === 'number' ? c.poupanca : 0 })),
+    populacaoReferencia:
+      typeof r.populacaoReferencia === 'number'
+        ? r.populacaoReferencia
+        : Math.max(40, Math.min(300, Math.round(vivos || 60))),
+    reservaBanco: typeof r.reservaBanco === 'number' ? r.reservaBanco : padrao.reservaBanco,
     historico: Array.isArray(r.historico) ? r.historico : padrao.historico,
     logs: Array.isArray(r.logs) ? r.logs : padrao.logs,
     rotasComerciais: [],
