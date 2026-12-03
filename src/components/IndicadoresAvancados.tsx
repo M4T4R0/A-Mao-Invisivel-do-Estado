@@ -247,13 +247,26 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
         linhas={[`Impresso: ${dinheiro(ind.impresso)} (${pct(ind.impressoPct, 0)} da base)`, 'Dinheiro total, últimos 12m']}
         ajuda="Quanto o dinheiro total das pessoas cresceu em 12 meses e quanto dele foi impresso pelo Estado."
       />
-      <Card
-        titulo="Autônomos · Empregados · Empresários"
-        valor={`${pct(ind.pAut, 0)} · ${pct(ind.pEmp, 0)} · ${pct(ind.pDono, 0)}`}
-        cor="text-sky-300"
-        linhas={[`Desempregados ${pct(ind.pDes)} · Estado ${pct(ind.pEst)}`, 'Fatia da população de 16 a 64 anos']}
-        ajuda="Como a força de trabalho se divide: autônomos (sem empresa), empregados (com carteira numa empresa) e empresários (donos). O resto é desemprego e Estado."
-      />
+      <div
+        className="px-3 py-2.5"
+        title="Como a força de trabalho (16 a 64 anos) se divide: autônomos (sem empresa), empregados (com carteira numa empresa), empresários (donos), funcionários públicos (servidores e políticos) e desempregados. A soma dá 100%."
+      >
+        <div className="text-[11px] text-slate-400">Ocupação (16 a 64 anos)</div>
+        {(
+          [
+            ['Empregados', ind.pEmp, 'text-sky-300'],
+            ['Autônomos', ind.pAut, 'text-emerald-300'],
+            ['Empresários', ind.pDono, 'text-violet-300'],
+            ['Func. públicos', ind.pEst, 'text-amber-300'],
+            ['Desempregados', ind.pDes, ind.pDes > 10 ? 'text-rose-400' : 'text-slate-200'],
+          ] as const
+        ).map(([nome, v, cor]) => (
+          <div key={nome} className="flex items-baseline justify-between text-[11px] font-mono-tabular">
+            <span className="text-slate-400">{nome}</span>
+            <span className={`font-semibold ${cor}`}>{pct(v, 1)}</span>
+          </div>
+        ))}
+      </div>
       <Card
         titulo="PIB (renda do mês)"
         valor={dinheiro(ind.pibMes)}
