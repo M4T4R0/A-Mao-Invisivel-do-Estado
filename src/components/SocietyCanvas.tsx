@@ -34,6 +34,8 @@ interface SocietyCanvasProps {
   onAdicionarMob: (x: number, y: number) => void;
   /** Duração do pulso da simulação em ms — define a velocidade da caminhada */
   pulsoMs: number;
+  /** Esconde os botões de zoom (modo só o mapa) */
+  ocultarControles?: boolean;
 }
 
 interface CitizenPanelProps {
@@ -894,6 +896,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   modoAdicionar,
   onAdicionarMob,
   pulsoMs,
+  ocultarControles = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -912,6 +915,56 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const [aviso, setAviso] = useState<string | null>(null);
   const pulsoMsRef = useRef<number>(pulsoMs);
   pulsoMsRef.current = pulsoMs;
+
+  // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
+  const ZOOM_MAX = 6;
+  const viewRef = useRef({ z: 1, x: 0, y: 0 });
+  const tamanhoRef = useRef({ w: 800, h: 460 });
+  const [zoomUi, setZoomUi] = useState(1);
+  const ponteirosRef = useRef(new Map<number, { x: number; y: number }>());
+  const arrasteRef = useRef({ moveu: false, iniX: 0, iniY: 0, distPinca: 0 });
+
+  const limitarVisao = () => {
+    const v = viewRef.current;
+    const { w, h } = tamanhoRef.current;
+    v.z = Math.min(ZOOM_MAX, Math.max(1, v.z));
+    v.x = Math.min(0, Math.max(w * (1 - v.z), v.x));
+    v.y = Math.min(0, Math.max(h * (1 - v.z), v.y));
+    setZoomUi(v.z);
+  };
+  /** Muda o zoom mantendo o ponto (cx, cy) da tela parado embaixo do cursor */
+  const zoomEm = (fator: number, cx: number, cy: number) => {
+    const v = viewRef.current;
+    const nz = Math.min(ZOOM_MAX, Math.max(1, v.z * fator));
+    const wx = (cx - v.x) / v.z;
+    const wy = (cy - v.y) / v.z;
+    v.z = nz;
+    v.x = cx - wx * nz;
+    v.y = cy - wy * nz;
+    limitarVisao();
+  };
+  const zoomCentro = (fator: number) => {
+    const { w, h } = tamanhoRef.current;
+    zoomEm(fator, w / 2, h / 2);
+  };
+  const resetarVisao = () => {
+    viewRef.current = { z: 1, x: 0, y: 0 };
+    setZoomUi(1);
+  };
+
+  // Roda do mouse dá zoom (listener nativo para poder impedir a rolagem da página)
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const aoRolar = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      zoomEm(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    };
+    cv.addEventListener('wheel', aoRolar, { passive: false });
+    return () => cv.removeEventListener('wheel', aoRolar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const posMapRef = useRef<
     Map<
@@ -1001,6 +1054,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       terrainCacheRef.current = null;
+      tamanhoRef.current = { w: width, h: height };
+      const v = viewRef.current;
+      v.x = Math.min(0, Math.max(width * (1 - v.z), v.x));
+      v.y = Math.min(0, Math.max(height * (1 - v.z), v.y));
     };
 
     resize();
@@ -1023,6 +1080,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           mapaTerra: mundo.mapaTerra,
         };
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#163D5C';
+      ctx.fillRect(0, 0, width, height);
+      const visao = viewRef.current;
+      ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
       // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
       const mapaTerra = terrainCacheRef.current!.mapaTerra;
@@ -1314,8 +1377,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     for (const c of cidadaos) {
       if (!c.vivo) continue;
       const p = posMapRef.current.get(c.id);
-      const px = (p ? p.x : c.x) * rect.width;
-      const py = (p ? p.y : c.y) * rect.height;
+      const v = viewRef.current;
+      const px = (p ? p.x : c.x) * rect.width * v.z + v.x;
+      const py = (p ? p.y : c.y) * rect.height * v.z + v.y;
       const dist = Math.hypot(mx - px, my - py);
       if (dist < closestDist) {
         closestDist = dist;
@@ -1336,7 +1400,54 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     return d[2] > d[0] + 40 && d[2] > d[1];
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const ps = ponteirosRef.current;
+    ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const a = arrasteRef.current;
+    if (ps.size === 1) {
+      a.moveu = false;
+      a.iniX = e.clientX;
+      a.iniY = e.clientY;
+    } else if (ps.size === 2) {
+      const [p1, p2] = [...ps.values()];
+      a.distPinca = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    ponteirosRef.current.delete(e.pointerId);
+    if (ponteirosRef.current.size < 2) arrasteRef.current.distPinca = 0;
+  };
+
+  const handleMouseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const ps = ponteirosRef.current;
+    const anterior = ps.get(e.pointerId);
+    if (anterior) {
+      const a = arrasteRef.current;
+      const rect = e.currentTarget.getBoundingClientRect();
+      ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ps.size === 2 && a.distPinca > 0) {
+        // Pinça com dois dedos: zoom
+        const [p1, p2] = [...ps.values()];
+        const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        zoomEm(dist / a.distPinca, (p1.x + p2.x) / 2 - rect.left, (p1.y + p2.y) / 2 - rect.top);
+        a.distPinca = dist;
+        a.moveu = true;
+        return;
+      }
+      if (ps.size === 1 && (a.moveu || Math.hypot(e.clientX - a.iniX, e.clientY - a.iniY) > 5)) {
+        // Arrastar: navega pelo mapa
+        a.moveu = true;
+        const v = viewRef.current;
+        v.x += e.clientX - anterior.x;
+        v.y += e.clientY - anterior.y;
+        limitarVisao();
+        setHoveredId(null);
+        setTooltipPos(null);
+        return;
+      }
+    }
     if (modoAdicionar) {
       const rect = e.currentTarget.getBoundingClientRect();
       setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
@@ -1352,10 +1463,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Fim de um arrasto não conta como clique
+    if (arrasteRef.current.moveu) {
+      arrasteRef.current.moveu = false;
+      return;
+    }
     if (modoAdicionar) {
       const rect = e.currentTarget.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
+      const v = viewRef.current;
+      const mx = (e.clientX - rect.left - v.x) / v.z;
+      const my = (e.clientY - rect.top - v.y) / v.z;
       if (ehAgua(mx, my)) {
         setAviso('Só dá para colocar mobs em terra firme.');
         window.setTimeout(() => setAviso(null), 1800);
@@ -1377,18 +1494,50 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-[#163D5C]">
       <canvas
         ref={canvasRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={() => {
+        onPointerDown={handlePointerDown}
+        onPointerMove={handleMouseMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onPointerLeave={() => {
           setHoveredId(null);
           setTooltipPos(null);
           setCursorPos(null);
         }}
         onClick={handleClick}
-        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : 'cursor-pointer'}`}
-        style={{ imageRendering: 'pixelated' }}
+        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
+        style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       />
 
-      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
+      {!ocultarControles && (
+        <div className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 p-1 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => zoomCentro(1.4)}
+            title="Aproximar (roda do mouse)"
+            className="h-8 w-8 rounded-lg text-lg leading-none text-slate-200 hover:bg-slate-800/80"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={resetarVisao}
+            title="Voltar ao mapa inteiro"
+            className="w-8 rounded-lg py-1 text-[10px] font-mono-tabular text-slate-400 hover:bg-slate-800/80 hover:text-slate-100"
+          >
+            {Math.round(zoomUi * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomCentro(1 / 1.4)}
+            title="Afastar (roda do mouse)"
+            className="h-8 w-8 rounded-lg text-lg leading-none text-slate-200 hover:bg-slate-800/80"
+          >
+            −
+          </button>
+        </div>
+      )}
+
+      <div className={`pointer-events-none absolute bottom-3 left-3 flex-col items-start gap-1.5 ${ocultarControles ? 'hidden' : 'flex'}`}>
         {congelamentoAtivo && (
           <div className="px-3 py-1.5 rounded-md bg-[#0B0F17]/90 border border-sky-500/50 text-xs text-sky-200 font-medium">
             Congelamento ativo · Teto da comida:{' '}

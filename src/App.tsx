@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Download, FolderOpen, Globe2, UserPlus, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, ChevronDown, Download, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, UserPlus, X } from 'lucide-react';
 import {
   adicionarCidadao,
   alternarCongelamento,
@@ -258,68 +258,40 @@ export default function App() {
   const anoAtual = Math.floor(estado.dia / 365) + 1;
   const preparando = fase === 'preparando';
 
-  return (
-    <div className="min-h-screen bg-[#0B0F17] text-slate-100">
-      {/* ================= Tela 1: só o mapa ================= */}
-      <section id="mapa-praca" className="relative h-[100svh] w-full overflow-hidden">
-        <SocietyCanvas
-          mapaSeed={estado.mapaSeed}
-          cidadaos={estado.cidadaos}
-          empresas={estado.empresas}
-          rotasComerciais={estado.rotasComerciais}
-          aliquotaImposto={estado.aliquotaImposto}
-          dia={estado.dia}
-          congelamentoAtivo={estado.congelamentoAtivo}
-          precoTeto={estado.precoTeto}
-          investimentoInfraPct={estado.investimentoInfraPct}
-          investimentoSaudePct={estado.investimentoSaudePct}
-          investimentoEducacaoPct={estado.investimentoEducacaoPct}
-          tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
-          metaFuncionalismoPct={estado.metaFuncionalismoPct}
-          selectedId={selectedId}
-          onSelectCidadao={setSelectedId}
-          modoAdicionar={preparando ? null : modoAdicionar}
-          onAdicionarMob={handleAdicionarMob}
-          pulsoMs={pulsoMs}
-        />
+  // Só o mapa: esconde toda a interface sobre ele. Tela cheia do navegador liga esse modo sozinha.
+  const secaoMapaRef = useRef<HTMLElement | null>(null);
+  const [soMapa, setSoMapa] = useState(false);
+  const [mostrarIndicadores, setMostrarIndicadores] = useState(false);
+  const [telaCheia, setTelaCheia] = useState(false);
+  useEffect(() => {
+    const aoMudar = () => {
+      const cheia = !!document.fullscreenElement;
+      setTelaCheia(cheia);
+      setSoMapa(cheia);
+    };
+    document.addEventListener('fullscreenchange', aoMudar);
+    return () => document.removeEventListener('fullscreenchange', aoMudar);
+  }, []);
+  useEffect(() => {
+    if (!soMapa) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSoMapa(false);
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [soMapa]);
+  const alternarTelaCheia = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void secaoMapaRef.current?.requestFullscreen?.().catch(() => setSoMapa((v) => !v));
+    }
+  };
 
-        {/* Barra superior translúcida: marca, mundos e indicadores */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3">
-          <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-4 py-2 backdrop-blur">
-            <span className="min-w-0 truncate text-[13px] sm:text-base font-bold tracking-tight">A Mão Invisível do Estado Simulator</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMundosAberto(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Salvar / Abrir</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleNovoMundo}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
-              >
-                <Globe2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Novo mundo</span>
-              </button>
-              <button
-                type="button"
-                onClick={baixarSimuladorHtml}
-                title="Baixa a versão HTML offline antiga (sem os recursos novos)"
-                className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:bg-slate-800/80"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>HTML offline</span>
-              </button>
-            </div>
-          </div>
-
-          {!preparando && (
+  const painelIndicadores = (classe: string) => (
             <section
               aria-label="Indicadores econômicos em tempo real"
-              className="pointer-events-auto grid grid-cols-3 lg:grid-cols-6 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/80 backdrop-blur divide-x divide-slate-800/80"
+              className={`${classe} grid grid-cols-3 lg:grid-cols-6 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur divide-x divide-slate-800/80`}
             >
               <div className="px-3 py-2">
                 <div className="text-[11px] text-slate-400">Tempo</div>
@@ -385,11 +357,120 @@ export default function App() {
                 </div>
               </div>
             </section>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#0B0F17] text-slate-100">
+      {/* ================= Tela 1: só o mapa ================= */}
+      <section ref={secaoMapaRef} id="mapa-praca" className="relative h-[100svh] w-full overflow-hidden bg-[#163D5C]">
+        <SocietyCanvas
+          mapaSeed={estado.mapaSeed}
+          cidadaos={estado.cidadaos}
+          empresas={estado.empresas}
+          rotasComerciais={estado.rotasComerciais}
+          aliquotaImposto={estado.aliquotaImposto}
+          dia={estado.dia}
+          congelamentoAtivo={estado.congelamentoAtivo}
+          precoTeto={estado.precoTeto}
+          investimentoInfraPct={estado.investimentoInfraPct}
+          investimentoSaudePct={estado.investimentoSaudePct}
+          investimentoEducacaoPct={estado.investimentoEducacaoPct}
+          tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
+          metaFuncionalismoPct={estado.metaFuncionalismoPct}
+          selectedId={selectedId}
+          onSelectCidadao={setSelectedId}
+          modoAdicionar={preparando ? null : modoAdicionar}
+          onAdicionarMob={handleAdicionarMob}
+          pulsoMs={pulsoMs}
+          ocultarControles={soMapa}
+        />
+
+        {soMapa && !preparando && (
+          <button
+            type="button"
+            onClick={() => setSoMapa(false)}
+            title="Mostrar a interface (Esc)"
+            className="absolute right-3 top-3 z-10 rounded-lg border border-slate-800/60 bg-[#0B0F17]/50 p-2 text-slate-300 opacity-40 backdrop-blur transition-opacity hover:opacity-100"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+        )}
+
+        {/* Barra superior translúcida: marca, mundos e indicadores */}
+        <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex-col gap-2 p-3 ${soMapa ? 'hidden' : 'flex'}`}>
+          <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-4 py-2 backdrop-blur">
+            <span className="min-w-0 truncate text-[13px] sm:text-base font-bold tracking-tight">A Mão Invisível do Estado Simulator</span>
+            <div className="flex items-center gap-1.5">
+              {!preparando && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarIndicadores((v) => !v)}
+                    title="Mostrar ou esconder os indicadores sobre o mapa"
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-slate-800/80 ${
+                      mostrarIndicadores ? 'bg-slate-800/80 text-sky-300' : 'text-slate-200'
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Indicadores</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoMapa(true)}
+                    title="Esconder a interface e ver só o mapa (Esc volta)"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Só o mapa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={alternarTelaCheia}
+                    title={telaCheia ? 'Sair da tela cheia' : 'Tela cheia (só o mapa)'}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+                  >
+                    {telaCheia ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">Tela cheia</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setMundosAberto(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Salvar / Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNovoMundo}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <Globe2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Novo mundo</span>
+              </button>
+              <button
+                type="button"
+                onClick={baixarSimuladorHtml}
+                title="Baixa a versão HTML offline antiga (sem os recursos novos)"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:bg-slate-800/80"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>HTML offline</span>
+              </button>
+            </div>
+          </div>
+
+          {!preparando && mostrarIndicadores && (
+            <div className="pointer-events-auto">
+              {painelIndicadores('')}
+            </div>
           )}
         </div>
 
         {/* Paleta estilo WorldBox: escolher profissão e clicar no mapa */}
-        {!preparando && (
+        {!preparando && !soMapa && (
           <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2 flex flex-col gap-1 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 p-1.5 backdrop-blur">
             <div className="flex items-center justify-center gap-0.5 px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
               <UserPlus className="h-3 w-3" />
@@ -428,7 +509,7 @@ export default function App() {
         )}
 
         {/* Controle do tempo, flutuando sobre o mapa */}
-        {!preparando && (
+        {!preparando && !soMapa && (
           <div className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 sm:bottom-3">
             <TimeControls
               periodo={periodo}
@@ -440,7 +521,7 @@ export default function App() {
           </div>
         )}
 
-        {!preparando && (
+        {!preparando && !soMapa && (
           <a
             href="#politica-fiscal"
             className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-3 py-2 text-xs font-medium text-slate-200 backdrop-blur hover:text-sky-300"
@@ -465,6 +546,7 @@ export default function App() {
       {/* ================= Abaixo da dobra: controles ================= */}
       {!preparando && (
         <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
+          {painelIndicadores('')}
           <CitizenPanel
             cidadaos={estado.cidadaos}
             empresas={estado.empresas}
