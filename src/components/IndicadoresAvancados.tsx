@@ -81,7 +81,31 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const empreend = (donos / Math.max(1, adultos.length)) * 100;
     const empreendTotal = ((donos + autonomos) / Math.max(1, adultos.length)) * 100;
 
+    // Composição da força de trabalho (16 a 64 anos)
+    const pea = vivos.filter((c) => c.idadeDias >= 16 * 365 && c.idadeDias < 65 * 365);
+    const nPea = Math.max(1, pea.length);
+    const cont = (f: (c: (typeof pea)[number]) => boolean) => pea.filter(f).length;
+    const nDonos = cont((c) => c.cargo === 'Dono / CEO');
+    const nEstado = cont((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
+    const nDesemp = cont((c) => c.cargo === 'Desempregado');
+    const nAutonomos = cont((c) => c.cargo === 'Autônomo' && c.empresaId === null);
+    const nEmpregados = Math.max(0, pea.length - nDonos - nEstado - nDesemp - nAutonomos);
+    const pc = (n: number) => (n / nPea) * 100;
+
+    // PIB pela ótica da renda do mês: salários + renda dos autônomos + lucro das empresas + folha do Estado
+    const salariosPriv = vivos
+      .filter((c) => c.empresaId !== null && c.cargo !== 'Dono / CEO' && c.cargo !== 'Político' && c.cargo !== 'Servidor Público')
+      .reduce((s, c) => s + c.salarioMensal, 0);
+    const rendaAutonomos = vivos
+      .filter((c) => c.empresaId === null && c.cargo === 'Autônomo')
+      .reduce((s, c) => s + (c.rendaAutonomaUltimoMes || 0), 0);
+    const proLabores = ativas.reduce((s, e) => s + e.proLabore, 0);
+    const lucros = ativas.reduce((s, e) => s + Math.max(0, e.lucroUltimoCiclo), 0);
+    const pibMes = salariosPriv + rendaAutonomos + proLabores + lucros + massaEstatal;
+
     return {
+      pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
+      pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
       inflMensal, infl, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
       massaEstatal, transferencias, pesoEstado, estatais: estatais.length, razaoProdutivos,
       expansao12m, impresso, impressoPct, donos, autonomos, selfMade, empreend, empreendTotal,
@@ -94,7 +118,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
   return (
     <section
       aria-label="Indicadores econômicos avançados"
-      className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4"
+      className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4 lg:grid-cols-5"
     >
       <Card
         titulo="Inflação mensal"
@@ -152,6 +176,20 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
         cor={ind.expansao12m === null ? 'text-slate-400' : ind.expansao12m > 25 ? 'text-rose-400' : 'text-slate-100'}
         linhas={[`Impresso: ${dinheiro(ind.impresso)} (${pct(ind.impressoPct, 0)} da base)`, 'Dinheiro total, últimos 12m']}
         ajuda="Quanto o dinheiro total das pessoas cresceu em 12 meses e quanto dele foi impresso pelo Estado."
+      />
+      <Card
+        titulo="Autônomos · Empregados · Empresários"
+        valor={`${pct(ind.pAut, 0)} · ${pct(ind.pEmp, 0)} · ${pct(ind.pDono, 0)}`}
+        cor="text-sky-300"
+        linhas={[`Desempregados ${pct(ind.pDes)} · Estado ${pct(ind.pEst)}`, 'Fatia da população de 16 a 64 anos']}
+        ajuda="Como a força de trabalho se divide: autônomos (sem empresa), empregados (com carteira numa empresa) e empresários (donos). O resto é desemprego e Estado."
+      />
+      <Card
+        titulo="PIB (renda do mês)"
+        valor={dinheiro(ind.pibMes)}
+        cor="text-amber-300"
+        linhas={[`Por habitante ${dinheiro(ind.pibPerCapita)}`, `Estado = ${pct(ind.pibEstadoPct, 0)} do PIB`]}
+        ajuda="PIB pela ótica da renda: salários, renda dos autônomos, pró-labore, lucros das empresas e folha do Estado em um mês."
       />
       <Card
         titulo="Mobilidade e empreendedorismo"
