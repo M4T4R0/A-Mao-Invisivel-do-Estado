@@ -249,6 +249,8 @@ export interface EstadoSimulacao {
   creditoBancarioTotal: number;
   congelamentoAtivo: boolean;
   precoTeto: number;
+  /** 0..1 — fração da produção de comida que ainda compensa sob congelamento (1 = normal) */
+  viabilidadeProducao: number;
   // Phase 2: Estado & Políticas Públicas (0 / 'desligado' = Estado de Natureza)
   tamanhoClassePoliticaPct: number;
   salarioPoliticoRelativoPct: number;
@@ -859,12 +861,30 @@ function recalcularTiersEDistribuicao(
   };
 }
 
-export function criarEstadoInicial(): EstadoSimulacao {
-  const mapaSeed = Math.floor(Math.random() * 900000) + 100000;
-  const totalFazendeiros = 20;
-  const totalArtesaos = 25;
-  const totalComerciantes = 12;
-  const totalGarimpeiros = 3;
+export const POPULACAO_INICIAL_PADRAO = 60;
+export const POPULACAO_INICIAL_MIN = 40;
+export const POPULACAO_INICIAL_MAX = 300;
+
+export interface OpcoesMundoInicial {
+  populacao?: number;
+  mapaSeed?: number;
+}
+
+export function sortearMapaSeed(): number {
+  return Math.floor(Math.random() * 900000) + 100000;
+}
+
+export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimulacao {
+  const mapaSeed = opcoes.mapaSeed ?? sortearMapaSeed();
+  const populacao = Math.max(
+    POPULACAO_INICIAL_MIN,
+    Math.min(POPULACAO_INICIAL_MAX, Math.round(opcoes.populacao ?? POPULACAO_INICIAL_PADRAO))
+  );
+  // Com 60 habitantes isso reproduz a divisão original (20 faz · 25 art · 12 com · 3 gar)
+  const totalGarimpeiros = Math.max(3, Math.round(populacao * 0.05));
+  const totalComerciantes = Math.max(6, Math.round(populacao * 0.2));
+  const totalFazendeiros = Math.round(populacao / 3);
+  const totalArtesaos = populacao - totalFazendeiros - totalComerciantes - totalGarimpeiros;
   const cidadaos: Cidadao[] = [];
   const nomesUsados = new Set<string>();
   let nextId = 1;
@@ -905,8 +925,13 @@ export function criarEstadoInicial(): EstadoSimulacao {
     'mercado',
   ];
 
+  // Mundos maiores começam com mais empresas, senão a cadeia de comida não alimenta ninguém
+  const fatorEmpresas = Math.max(1, Math.round(populacao / 60));
+  const setoresDoMundo: SetorEmpresa[] = [];
+  for (let r = 0; r < fatorEmpresas; r++) setoresDoMundo.push(...setoresIniciais);
+
   let lojaIdx = 0;
-  for (const setor of setoresIniciais) {
+  for (const setor of setoresDoMundo) {
     const profPreferida: Profissao =
       setor === 'fazenda_avancada'
         ? 'fazendeiro'
@@ -1024,6 +1049,7 @@ export function criarEstadoInicial(): EstadoSimulacao {
     creditoBancarioTotal: empresas.reduce((s, e) => s + e.dividaBanco, 0),
     congelamentoAtivo: false,
     precoTeto: PRECO_TETO_CONGELAMENTO,
+    viabilidadeProducao: 1,
     tamanhoClassePoliticaPct: 0,
     salarioPoliticoRelativoPct: 0,
     metaFuncionalismoPct: 0,
@@ -1190,6 +1216,25 @@ function calcularTaxaFecundidadeTotal(
   return Number((somaMetas / grupo.length).toFixed(2));
 }
 
+// Arredondamento probabilístico: 2,4 vira 2 (60%) ou 3 (40%), evitando que produções pequenas travem em 0
+function sorteioProducao(x: number): number {
+  return Math.max(0, Math.floor(x + Math.random()));
+}
+
+/**
+ * Quanto da produção de comida ainda compensa sob o Congelamento de Preços.
+ * 1 = teto >= 80% do custo de reposição (produção normal); 0 = teto <= 30% do custo (ninguém produz).
+ * O valor diário é suavizado (estado.viabilidadeProducao) para a produção cair e voltar aos poucos.
+ */
+function calcularViabilidadeCongelamento(
+  estado: EstadoSimulacao,
+  custoReposicaoComida: number
+): number {
+  if (!estado.congelamentoAtivo) return 1;
+  const razao = estado.precoTeto / Math.max(0.01, custoReposicaoComida);
+  return Math.max(0, Math.min(1, (razao - 0.3) / 0.5));
+}
+
 function adicionarLog(
   estado: EstadoSimulacao,
   tipo: LogTipo,
@@ -1337,6 +1382,13 @@ function executarUmDiaMutavel(
   const fatorCascataAtual = Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
   const precoEquilibrioComida = 4.4 * indiceMonetario * fatorCascataAtual;
   const sinalAltaPreco = estado.precoMedioComida > precoEquilibrioComida * 1.20;
+  const viabilidadeAlvo = calcularViabilidadeCongelamento(estado, precoEquilibrioComida);
+  const viabilidadeAnterior = estado.viabilidadeProducao ?? 1;
+  // ~5% ao dia em direção ao alvo: produtores desistem (e voltam) gradualmente, não de uma hora para outra
+  estado.viabilidadeProducao = Number(
+    (viabilidadeAnterior + (viabilidadeAlvo - viabilidadeAnterior) * 0.05).toFixed(4)
+  );
+  const viabilidadeCongelamento = estado.viabilidadeProducao;
 
   // Infrastructure productivity multiplier for all private firms (0% = 1.0x, 100% = 1.45x)
   const infraFator = 1 + 0.45 * (estado.investimentoInfraPct / 100);
@@ -1705,7 +1757,9 @@ function executarUmDiaMutavel(
     2.45 * indiceMonetario,
     Math.max(1.55 * indiceMonetario, ((salPrivRefDia || 195) / 30) * 0.30)
   );
-  const multUrgenciaOferta = sinalAltaPreco || escassezReal ? 1.28 : 1.0;
+  // Sob congelamento o sinal de preço não chega aos produtores: sem "urgência" de produzir mais
+  const multUrgenciaOferta =
+    !estado.congelamentoAtivo && (sinalAltaPreco || escassezReal) ? 1.28 : 1.0;
 
   for (const c of vivos) {
     c.comprouHoje = false;
@@ -1740,10 +1794,12 @@ function executarUmDiaMutavel(
     ) {
       c.custoUnitario = Number((custoTrabalhoElo1 * (1.05 - (c.habilidade / 100) * 0.25)).toFixed(2));
       const fatorEstoque = c.graos >= 30 ? 0.45 : c.graos >= 18 ? 0.85 : 1.15;
-      const rendimento = Math.max(
+      const rendimentoBase = Math.max(
         4,
         Math.round((4.5 + (c.esforco / 100) * 2.5) * fatorEstoque * multUrgenciaOferta)
       );
+      // Congelamento abaixo do custo: o fazendeiro planta menos (ou nada)
+      const rendimento = sorteioProducao(rendimentoBase * viabilidadeCongelamento);
       c.graos = Math.min(42, c.graos + rendimento);
     } else if (
       c.empresaId === null &&
@@ -1795,7 +1851,10 @@ function executarUmDiaMutavel(
       prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta;
       const capFazenda = Math.max(54, Math.round(membros.length * 14 * infraFator));
       const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
-      const graosGerados = Math.min(espacoLivre, Math.max(6, Math.round(prodTotal * 6.5)));
+      const graosGerados = Math.min(
+        espacoLivre,
+        sorteioProducao(Math.max(6, Math.round(prodTotal * 6.5)) * viabilidadeCongelamento)
+      );
       if (graosGerados > 0) {
         const folhaDiaria =
           (emp.proLabore +
@@ -1991,7 +2050,9 @@ function executarUmDiaMutavel(
       0,
       Math.round(Math.max(28, membros.length * 11) * infraFator) - emp.estoqueProduto
     );
-    const qtdTransformar = Math.min(espacoArmazem, capProd, Math.floor(emp.estoqueInsumo));
+    const capProdEfetivo =
+      emp.setor === 'padaria' ? sorteioProducao(capProd * viabilidadeCongelamento) : capProd;
+    const qtdTransformar = Math.min(espacoArmazem, capProdEfetivo, Math.floor(emp.estoqueInsumo));
 
     if (qtdTransformar >= 1) {
       const folhaDiaria =
@@ -2070,7 +2131,13 @@ function executarUmDiaMutavel(
       for (let k = 0; k < precisaComida; k++) {
         const of = ofertasPadarias.find((o) => {
           if (o.estoqueRestante < 1 || loja.caixa < o.precoVenda) return false;
-          if (estado.congelamentoAtivo && o.precoVenda > estado.precoTeto) return false;
+          // Acima do teto a loja vende no prejuízo: só compra enquanto tiver reserva de caixa (some aos poucos)
+          if (
+            estado.congelamentoAtivo &&
+            o.precoVenda > estado.precoTeto &&
+            loja.caixa < o.precoVenda * 5
+          )
+            return false;
           return true;
         });
         if (!of) break;
@@ -2145,7 +2212,12 @@ function executarUmDiaMutavel(
     for (let k = 0; k < precisa; k++) {
       const of = ofertasPadarias.find((o) => {
         if (o.estoqueRestante < 1 || com.dinheiro < o.precoVenda + estado.precoMedioComida) return false;
-        if (estado.congelamentoAtivo && o.precoVenda > estado.precoTeto) return false;
+        if (
+          estado.congelamentoAtivo &&
+          o.precoVenda > estado.precoTeto &&
+          com.dinheiro < o.precoVenda * 5
+        )
+          return false;
         return true;
       });
       if (!of) break;
@@ -4316,6 +4388,16 @@ function executarUmDiaMutavel(
     );
   }
 
+  if (estado.congelamentoAtivo && estado.viabilidadeProducao < 0.6 && estado.dia % 15 === 0) {
+    adicionarLog(
+      estado,
+      'mercado',
+      estado.viabilidadeProducao <= 0.02
+        ? `Dia ${estado.dia}: Produtores pararam — o teto de $${estado.precoTeto.toFixed(2)} está muito abaixo do custo de produzir comida.`
+        : `Dia ${estado.dia}: Produtores reduzem a produção (${Math.round(estado.viabilidadeProducao * 100)}% do normal) — o teto de $${estado.precoTeto.toFixed(2)} não cobre os custos.`
+    );
+  }
+
   if (estado.congelamentoAtivo && escassezPct >= 30 && estado.dia % 4 === 0) {
     adicionarLog(
       estado,
@@ -4442,11 +4524,77 @@ export function aplicarProgramaSocial(estadoAtual: EstadoSimulacao): EstadoSimul
   return estado;
 }
 
+export const NOMES_PROFISSAO: Record<Profissao, string> = {
+  fazendeiro: 'Fazendeiro',
+  artesao: 'Artesão',
+  garimpeiro: 'Garimpeiro',
+  comerciante: 'Comerciante',
+};
+
+/** Coloca um novo cidadão adulto no mapa (posição normalizada 0..1), como no "spawn" do WorldBox. */
+export function adicionarCidadao(
+  estadoAtual: EstadoSimulacao,
+  profissao: Profissao,
+  x: number,
+  y: number
+): EstadoSimulacao {
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
+    empresas: estadoAtual.empresas.map((e) => ({ ...e, funcionariosIds: [...e.funcionariosIds] })),
+    rotasComerciais: [...estadoAtual.rotasComerciais],
+    logs: [...estadoAtual.logs],
+  };
+
+  const px = Math.max(0.03, Math.min(0.97, x));
+  const py = Math.max(0.05, Math.min(0.95, y));
+  const nomesUsados = new Set(estado.cidadaos.map((c) => c.nome));
+  const novo = criarCidadao(
+    estado.nextId++,
+    profissao,
+    0,
+    1,
+    estado.mapaSeed,
+    nomesUsados,
+    18 + Math.floor(Math.random() * 12),
+    Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),
+    2.5,
+    estado.precoMedioComida,
+    {
+      esforco: 35 + Math.floor(Math.random() * 55),
+      habilidade: 30 + Math.floor(Math.random() * 55),
+      ambicao: Math.floor(Math.random() * 101),
+      altruismo: Math.floor(Math.random() * 101),
+      paiId: null,
+      maeId: null,
+      sexo: Math.random() < 0.5 ? 'F' : 'M',
+      tierNascimento: 'Classe Trabalhadora',
+    }
+  );
+  novo.x = novo.homeX = novo.targetX = px;
+  novo.y = novo.homeY = novo.targetY = py;
+  novo.ultimaAcao = 'Foi colocado no mapa pelo Presidente';
+  aplicarAjusteExpectativaSaude(estado, novo);
+  estado.cidadaos.push(novo);
+
+  recalcularTiersEDistribuicao(estado, false);
+  adicionarLog(
+    estado,
+    'demografia',
+    `Dia ${estado.dia}: ${novo.nome} (${NOMES_PROFISSAO[profissao]}) apareceu no mapa por decreto presidencial.`
+  );
+  return estado;
+}
+
 export function alternarCongelamento(estadoAtual: EstadoSimulacao): EstadoSimulacao {
   const novoStatus = !estadoAtual.congelamentoAtivo;
   const estado: EstadoSimulacao = {
     ...estadoAtual,
     congelamentoAtivo: novoStatus,
+    // Ao ligar, o teto passa a ser o preço médio da comida NESTE momento (não mais fixo em $6)
+    precoTeto: novoStatus
+      ? Number(Math.max(0.5, estadoAtual.precoMedioComida).toFixed(2))
+      : estadoAtual.precoTeto,
     logs: [...estadoAtual.logs],
   };
 
