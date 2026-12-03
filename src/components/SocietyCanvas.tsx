@@ -921,6 +921,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const viewRef = useRef({ z: 1, x: 0, y: 0 });
   const tamanhoRef = useRef({ w: 800, h: 460 });
   const [zoomUi, setZoomUi] = useState(1);
+  const zoomMostradoRef = useRef(1);
+  // Rótulos de nome: sempre no cidadão selecionado e no que está sob o cursor; "Nomes" mostra todos
+  const [mostrarNomes, setMostrarNomes] = useState(false);
+  const mostrarNomesRef = useRef(false);
+  mostrarNomesRef.current = mostrarNomes;
+  // Câmera que acompanha o cidadão selecionado durante a vida dele
+  const [seguir, setSeguir] = useState(false);
+  const seguirRef = useRef(false);
+  seguirRef.current = seguir;
   const ponteirosRef = useRef(new Map<number, { x: number; y: number }>());
   const arrasteRef = useRef({ moveu: false, iniX: 0, iniY: 0, distPinca: 0 });
 
@@ -1086,6 +1095,23 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       ctx.fillStyle = '#163D5C';
       ctx.fillRect(0, 0, width, height);
       const visao = viewRef.current;
+      if (seguirRef.current && selectedIdRef.current !== null) {
+        const alvo = posMapRef.current.get(selectedIdRef.current);
+        if (alvo) {
+          // Segue o cidadão com suavidade, aproximando um pouco se o zoom estiver no mapa inteiro
+          if (visao.z < 2.5) visao.z += (2.5 - visao.z) * 0.1;
+          const ax = width / 2 - alvo.x * width * visao.z;
+          const ay = height / 2 - alvo.y * height * visao.z;
+          visao.x += (ax - visao.x) * 0.12;
+          visao.y += (ay - visao.y) * 0.12;
+          visao.x = Math.min(0, Math.max(width * (1 - visao.z), visao.x));
+          visao.y = Math.min(0, Math.max(height * (1 - visao.z), visao.y));
+          if (Math.abs(visao.z - zoomMostradoRef.current) > 0.02) {
+            zoomMostradoRef.current = visao.z;
+            setZoomUi(visao.z);
+          }
+        }
+      }
       ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
@@ -1343,6 +1369,41 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         );
       }
 
+      // Nomes: no selecionado e no que está sob o cursor (sempre), em todos com o botão "Nomes" ou com zoom alto.
+      // O texto tem tamanho fixo na tela, qualquer que seja o zoom.
+      {
+        const todos = mostrarNomesRef.current || visao.z >= 3;
+        const z = visao.z;
+        ctx.font = `600 ${11 / z}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const desenhar = (item: RenderAgent, destaque: boolean) => {
+          const nome = item.c.nome;
+          const texto = destaque ? `${nome} · ${item.c.cargo}` : nome;
+          const larg = ctx.measureText(texto).width + 8 / z;
+          const alt = 15 / z;
+          const x = item.px;
+          const y = item.py - 34;
+          ctx.fillStyle = destaque ? 'rgba(15, 23, 42, 0.95)' : 'rgba(11, 15, 23, 0.72)';
+          ctx.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+          if (destaque) {
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+            ctx.lineWidth = 1 / z;
+            ctx.strokeRect(x - larg / 2, y - alt / 2, larg, alt);
+          }
+          ctx.fillStyle = destaque ? '#FDE68A' : '#E2E8F0';
+          ctx.fillText(texto, x, y + 0.5 / z);
+        };
+        for (const item of renderList) {
+          const destaque = selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id;
+          if (todos && !destaque) desenhar(item, false);
+        }
+        for (const item of renderList) {
+          if (selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id) desenhar(item, true);
+        }
+        ctx.textBaseline = 'alphabetic';
+      }
+
       for (const id of posMap.keys()) {
         if (!activeIds.has(id)) {
           posMap.delete(id);
@@ -1445,6 +1506,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       if (ps.size === 1 && (a.moveu || Math.hypot(e.clientX - a.iniX, e.clientY - a.iniY) > 5)) {
         // Arrastar: navega pelo mapa
         a.moveu = true;
+        if (seguirRef.current) setSeguir(false);
         const v = viewRef.current;
         v.x += e.clientX - anterior.x;
         v.y += e.clientY - anterior.y;
@@ -1539,6 +1601,28 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             className="h-8 w-8 rounded-lg text-lg leading-none text-slate-200 hover:bg-slate-800/80"
           >
             −
+          </button>
+          <div className="my-0.5 h-px w-6 bg-slate-800" />
+          <button
+            type="button"
+            onClick={() => setMostrarNomes((v) => !v)}
+            title="Mostrar o nome de todos os cidadãos"
+            className={`h-8 w-8 rounded-lg text-[11px] font-semibold hover:bg-slate-800/80 ${
+              mostrarNomes ? 'bg-sky-400/20 text-sky-300' : 'text-slate-300'
+            }`}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            disabled={selectedId === null}
+            onClick={() => setSeguir((v) => !v)}
+            title={selectedId === null ? 'Clique em um cidadão para acompanhá-lo' : 'Seguir o cidadão selecionado'}
+            className={`h-8 w-8 rounded-lg text-base leading-none hover:bg-slate-800/80 disabled:opacity-30 ${
+              seguir ? 'bg-amber-400/20 text-amber-300' : 'text-slate-300'
+            }`}
+          >
+            ◎
           </button>
         </div>
       )}
