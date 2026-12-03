@@ -83,12 +83,82 @@ function fbmNoise(x: number, y: number, seed: number): number {
   );
 }
 
-function buildWorldMapCanvas(seed: number, width: number, height: number): HTMLCanvasElement {
+/**
+ * Mapa de terra firme: para cada ladrilho, qual é o ladrilho de terra firme (grama ou praça) mais próximo.
+ * Na terra firme ele aponta para si mesmo; na água e na areia aponta para a terra mais perto.
+ */
+export interface MapaTerra {
+  cols: number;
+  rows: number;
+  tile: number;
+  width: number;
+  height: number;
+  alvo: Int32Array;
+}
+
+/** Busca em largura a partir de toda a terra firme: dá o ladrilho de terra mais perto de cada ponto do mapa. */
+function calcularMapaTerra(firme: Uint8Array, cols: number, rows: number, tile: number, width: number, height: number): MapaTerra {
+  const alvo = new Int32Array(cols * rows).fill(-1);
+  const fila = new Int32Array(cols * rows);
+  let ini = 0;
+  let fim = 0;
+  for (let i = 0; i < firme.length; i++) {
+    if (firme[i]) {
+      alvo[i] = i;
+      fila[fim++] = i;
+    }
+  }
+  while (ini < fim) {
+    const i = fila[ini++];
+    const tx = i % cols;
+    const ty = (i - tx) / cols;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        if (ox === 0 && oy === 0) continue;
+        const nx = tx + ox;
+        const ny = ty + oy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const j = ny * cols + nx;
+        if (alvo[j] !== -1) continue;
+        alvo[j] = alvo[i];
+        fila[fim++] = j;
+      }
+    }
+  }
+  return { cols, rows, tile, width, height, alvo };
+}
+
+/**
+ * Leva um ponto (0..1) para a terra firme mais próxima. Quem já está em terra não se mexe.
+ * Mantém a posição dentro do ladrilho para que vários mobs empurrados da água não fiquem empilhados.
+ */
+export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: number): { x: number; y: number } {
+  if (!mapa) return { x, y };
+  const fx = Math.max(0, Math.min(mapa.width - 1, x * mapa.width)) / mapa.tile;
+  const fy = Math.max(0, Math.min(mapa.height - 1, y * mapa.height)) / mapa.tile;
+  const tx = Math.min(mapa.cols - 1, Math.floor(fx));
+  const ty = Math.min(mapa.rows - 1, Math.floor(fy));
+  const i = ty * mapa.cols + tx;
+  const destino = mapa.alvo[i];
+  if (destino === i || destino < 0) return { x, y };
+  const dtx = destino % mapa.cols;
+  const dty = (destino - dtx) / mapa.cols;
+  // Centro do ladrilho de terra, com um leve desvio conforme a posição original
+  const nx = (dtx + 0.25 + (fx - tx) * 0.5) * mapa.tile;
+  const ny = (dty + 0.25 + (fy - ty) * 0.5) * mapa.tile;
+  return { x: nx / mapa.width, y: ny / mapa.height };
+}
+
+function buildWorldMapCanvas(
+  seed: number,
+  width: number,
+  height: number
+): { canvas: HTMLCanvasElement; mapaTerra: MapaTerra | null } {
   const off = document.createElement('canvas');
   off.width = width;
   off.height = height;
   const ctx = off.getContext('2d');
-  if (!ctx) return off;
+  if (!ctx) return { canvas: off, mapaTerra: null };
 
   ctx.imageSmoothingEnabled = false;
   const tile = 8;
@@ -101,6 +171,8 @@ function buildWorldMapCanvas(seed: number, width: number, height: number): HTMLC
 
   const trees: { tx: number; ty: number; kind: number }[] = [];
   const crops: { tx: number; ty: number }[] = [];
+  // Terra firme = grama, plantação, estrada ou praça (água e areia da praia ficam de fora)
+  const firme = new Uint8Array(cols * rows);
 
   for (let ty = 0; ty < rows; ty++) {
     for (let tx = 0; tx < cols; tx++) {
@@ -115,6 +187,8 @@ function buildWorldMapCanvas(seed: number, width: number, height: number): HTMLC
       const rand = hash2d(tx, ty, seed + 99);
 
       let color = '#4C913A';
+
+      if (distPlaza <= plazaR || elev >= 0.34) firme[ty * cols + tx] = 1;
 
       if (distPlaza <= plazaR) {
         const cobble = (tx + ty) % 2 === 0;
@@ -231,7 +305,7 @@ function buildWorldMapCanvas(seed: number, width: number, height: number): HTMLC
     }
   }
 
-  return off;
+  return { canvas: off, mapaTerra: calcularMapaTerra(firme, cols, rows, tile, width, height) };
 }
 
 function drawPixelCompany(
@@ -823,7 +897,13 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const terrainCacheRef = useRef<{ seed: number; w: number; h: number; canvas: HTMLCanvasElement } | null>(null);
+  const terrainCacheRef = useRef<{
+    seed: number;
+    w: number;
+    h: number;
+    canvas: HTMLCanvasElement;
+    mapaTerra: MapaTerra | null;
+  } | null>(null);
 
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -843,6 +923,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         y0: number;
         tx: number;
         ty: number;
+        /** Destino real na tela, já puxado para a terra firme */
+        dx: number;
+        dy: number;
         t0: number;
         phase: number;
         facingRight: boolean;
@@ -931,14 +1014,19 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
       const cache = terrainCacheRef.current;
       if (!cache || cache.seed !== seedRef.current || cache.w !== width || cache.h !== height) {
+        const mundo = buildWorldMapCanvas(seedRef.current, width, height);
         terrainCacheRef.current = {
           seed: seedRef.current,
           w: width,
           h: height,
-          canvas: buildWorldMapCanvas(seedRef.current, width, height),
+          canvas: mundo.canvas,
+          mapaTerra: mundo.mapaTerra,
         };
       }
       ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
+      // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
+      const mapaTerra = terrainCacheRef.current!.mapaTerra;
+      const casaEmTerra = (c: Cidadao) => paraTerra(mapaTerra, c.homeX, c.homeY);
 
       const shimmerTick = Math.floor(time / 550) % 2;
       if (shimmerTick === 0) {
@@ -978,12 +1066,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       // 1. Draw Houses & Active Companies sorted by Y
       const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
       for (const c of sortedHomes) {
-        drawPixelHouse(ctx, c.homeX * width, c.homeY * height, c.nivelCasa, c.tier, c.profissao, time);
+        const casa = casaEmTerra(c);
+        drawPixelHouse(ctx, casa.x * width, casa.y * height, c.nivelCasa, c.tier, c.profissao, time);
       }
 
       const activeCompanies = empresasRef.current.filter((e) => e.ativa);
       for (const emp of activeCompanies) {
-        drawPixelCompany(ctx, emp.x * width, emp.y * height, emp, time);
+        const sede = paraTerra(mapaTerra, emp.x, emp.y);
+        drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
       }
 
       // 1.5 Draw Live Supply-Chain Trade Flows (Elo 1 -> Elo 2 -> Elo 3 Stores -> Citizens)
@@ -992,10 +1082,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const pulse = (time * 0.0014) % 1;
         for (let idx = 0; idx < rotas.length; idx++) {
           const r = rotas[idx];
-          const x1 = r.fromX * width;
-          const y1 = r.fromY * height;
-          const x2 = r.toX * width;
-          const y2 = r.toY * height;
+          const de = paraTerra(mapaTerra, r.fromX, r.fromY);
+          const para = paraTerra(mapaTerra, r.toX, r.toY);
+          const x1 = de.x * width;
+          const y1 = de.y * height;
+          const x2 = para.x * width;
+          const y2 = para.y * height;
 
           ctx.save();
           ctx.beginPath();
@@ -1044,18 +1136,21 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         activeIds.add(c.id);
         let p = posMap.get(c.id);
         if (!p) {
+          const inicio = paraTerra(mapaTerra, c.x, c.y);
           p = {
-            x: c.x,
-            y: c.y,
-            x0: c.x,
-            y0: c.y,
+            x: inicio.x,
+            y: inicio.y,
+            x0: inicio.x,
+            y0: inicio.y,
             tx: Number.NaN,
             ty: Number.NaN,
+            dx: inicio.x,
+            dy: inicio.y,
             t0: time,
             phase: Math.random() * Math.PI * 2,
             facingRight: Math.random() > 0.5,
-            rx: c.x,
-            ry: c.y,
+            rx: inicio.x,
+            ry: inicio.y,
             atraso: 0,
             ritmo: 1,
             curva: 0,
@@ -1078,19 +1173,23 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.y0 = p.ry;
           p.tx = c.targetX;
           p.ty = c.targetY;
+          // Destino sempre em terra firme
+          const destino = paraTerra(mapaTerra, c.targetX, c.targetY);
+          p.dx = destino.x;
+          p.dy = destino.y;
           p.t0 = time;
           p.atraso = Math.random() * 0.35;
           p.ritmo = 0.55 + Math.random() * 0.45;
           p.curva = (Math.random() - 0.5) * 0.5;
-          if (Math.abs(p.tx - p.x0) > 0.0015) p.facingRight = p.tx > p.x0;
+          if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
         const janela = Math.max(250, pulso * 0.9);
         const inicio = p.t0 + janela * p.atraso;
         const duracao = Math.max(200, janela * (1 - p.atraso) * p.ritmo);
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
-        const dx = p.tx - p.x0;
-        const dy = p.ty - p.y0;
+        const dx = p.dx - p.x0;
+        const dy = p.dy - p.y0;
         const dist = Math.hypot(dx, dy);
         // Desvio perpendicular: o caminho faz um arco em vez de uma linha reta
         const arco = Math.sin(Math.PI * suave) * p.curva * dist;
@@ -1120,8 +1219,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.wy += (faltaY / faltaD) * mover;
           if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
         }
-        p.x = p.rx + p.wx;
-        p.y = p.ry + p.wy;
+        // O passeio à toa e a curva do caminho também não entram na água
+        const pe = paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
+        p.x = pe.x;
+        p.y = pe.y;
         const isMoving = naRota || andandoAtoa;
 
         // Respiração leve, com frequência própria de cada um (só no desenho)
@@ -1148,7 +1249,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.save();
           ctx.beginPath();
           ctx.setLineDash([3, 3]);
-          ctx.moveTo(item.c.homeX * width, item.c.homeY * height);
+          const casa = casaEmTerra(item.c);
+          ctx.moveTo(casa.x * width, casa.y * height);
           ctx.lineTo(item.px, item.py);
           ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
           ctx.lineWidth = 1;
