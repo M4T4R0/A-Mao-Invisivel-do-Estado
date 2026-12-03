@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, ChevronDown, Download, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, UserPlus, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, UserPlus, X } from 'lucide-react';
 import {
   adicionarCidadao,
   alternarCongelamento,
@@ -45,7 +45,6 @@ import { INTERVALO_PULSO_MS, PeriodoVelocidade, TimeControls } from './component
 import { NovoMundoDialog } from './components/NovoMundoDialog';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
-import { baixarSimuladorHtml } from './utils/exportStandaloneHtml';
 
 type Fase = 'preparando' | 'rodando';
 
@@ -520,15 +519,6 @@ export default function App() {
               >
                 <Globe2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Novo mundo</span>
-              </button>
-              <button
-                type="button"
-                onClick={baixarSimuladorHtml}
-                title="Baixa a versão HTML offline antiga (sem os recursos novos)"
-                className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:bg-slate-800/80"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>HTML offline</span>
               </button>
             </div>
           </div>

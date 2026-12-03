@@ -1397,6 +1397,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
   const ZOOM_MAX = 6;
+  const ZOOM_MIN = 0.6;
   const viewRef = useRef({ z: 1, x: 0, y: 0 });
   const tamanhoRef = useRef({ w: 800, h: 460 });
   const [zoomUi, setZoomUi] = useState(1);
@@ -1431,15 +1432,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const limitarVisao = () => {
     const v = viewRef.current;
     const { w, h } = tamanhoRef.current;
-    v.z = Math.min(ZOOM_MAX, Math.max(1, v.z));
-    v.x = Math.min(0, Math.max(w * (1 - v.z), v.x));
-    v.y = Math.min(0, Math.max(h * (1 - v.z), v.y));
+    v.z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z));
+    // O mar em volta é navegável: a borda do mundo pode chegar até o centro da tela
+    v.x = Math.min(w * 0.5, Math.max(w * (1 - v.z) - w * 0.5, v.x));
+    v.y = Math.min(h * 0.5, Math.max(h * (1 - v.z) - h * 0.5, v.y));
     setZoomUi(v.z);
   };
   /** Muda o zoom mantendo o ponto (cx, cy) da tela parado embaixo do cursor */
   const zoomEm = (fator: number, cx: number, cy: number) => {
     const v = viewRef.current;
-    const nz = Math.min(ZOOM_MAX, Math.max(1, v.z * fator));
+    const nz = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z * fator));
     const wx = (cx - v.x) / v.z;
     const wy = (cy - v.y) / v.z;
     v.z = nz;
@@ -1599,11 +1601,34 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const ay = height / 2 - alvo.y * height * visao.z;
           visao.x += (ax - visao.x) * 0.12;
           visao.y += (ay - visao.y) * 0.12;
-          visao.x = Math.min(0, Math.max(width * (1 - visao.z), visao.x));
-          visao.y = Math.min(0, Math.max(height * (1 - visao.z), visao.y));
+          visao.x = Math.min(width * 0.5, Math.max(width * (1 - visao.z) - width * 0.5, visao.x));
+          visao.y = Math.min(height * 0.5, Math.max(height * (1 - visao.z) - height * 0.5, visao.y));
           if (Math.abs(visao.z - zoomMostradoRef.current) > 0.02) {
             zoomMostradoRef.current = visao.z;
             setZoomUi(visao.z);
+          }
+        }
+      }
+      // Mar aberto em volta do mapa: ondas esparsas que acompanham a vista
+      {
+        ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
+        const passo = 34;
+        const x0 = Math.floor(-visao.x / visao.z / passo) - 1;
+        const x1 = Math.ceil((width - visao.x) / visao.z / passo) + 1;
+        const y0 = Math.floor(-visao.y / visao.z / passo) - 1;
+        const y1 = Math.ceil((height - visao.y) / visao.z / passo) + 1;
+        for (let gx = x0; gx <= x1; gx++) {
+          for (let gy = y0; gy <= y1; gy++) {
+            const wx = gx * passo;
+            const wy = gy * passo;
+            if (wx > -6 && wx < width + 6 && wy > -6 && wy < height + 6) continue; // dentro do mapa: só o terreno
+            const h = Math.abs(Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453) % 1;
+            if (h < 0.55) continue;
+            const fase = Math.floor(time / 700 + h * 10) % 2;
+            ctx.fillStyle = fase === 0 ? 'rgba(125,190,230,0.22)' : 'rgba(125,190,230,0.12)';
+            const ox = Math.floor(h * 20);
+            ctx.fillRect(wx + ox, wy + Math.floor(h * 14), 8, 1);
+            ctx.fillRect(wx + ox + 2, wy + Math.floor(h * 14) + 2, 5, 1);
           }
         }
       }
@@ -1962,6 +1987,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
         if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);
         const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
+        if (item.barco) {
+          // No mar só o barco aparece; o selecionado ganha um anel na água
+          if (isHighlighted) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 2]);
+            ctx.strokeRect(Math.floor(item.px) - 13, Math.floor(item.py) - 19, 26, 30);
+            ctx.restore();
+          }
+          continue;
+        }
         drawPixelCitizen(
           ctx,
           item.px,
@@ -2268,7 +2305,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           setCursorPos(null);
         }}
         onClick={handleClick}
-        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : (hoveredEmpresaId !== null || hoveredCasaId !== null) ? 'cursor-pointer' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
+        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : (hoveredEmpresaId !== null || hoveredCasaId !== null) ? 'cursor-pointer' : 'cursor-grab'}`}
         style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       />
 
