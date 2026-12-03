@@ -1188,7 +1188,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ocultarControles = false,
   selectedEmpresaId = null,
   onSelectEmpresa,
-  casas = [],
+  casas,
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1215,7 +1215,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaSelRef.current = selectedEmpresaId;
   const empresaHoverRef = useRef<number | null>(null);
   empresaHoverRef.current = hoveredEmpresaId;
-  const casasRef = useRef<Casa[]>(casas);
+  const casasRef = useRef<Casa[] | undefined>(casas);
   casasRef.current = casas;
   const casaSelRef = useRef<number | null>(selectedCasaId);
   casaSelRef.current = selectedCasaId;
@@ -1458,7 +1458,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
       // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
       const casasLista = casasRef.current;
-      if (casasLista.length > 0) {
+      if (casasLista) {
         const porIdC = new Map(list.map((c) => [c.id, c]));
         const ordenadas = [...casasLista].sort((a, b) => a.y - b.y);
         for (const h of ordenadas) {
@@ -1900,7 +1900,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     const wy = (clientY - rect.top - v.y) / v.z;
     let melhor: number | null = null;
     let melhorD = Infinity;
-    for (const h of casas) {
+    for (const h of casas ?? []) {
       const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
       const dx = wx - pos.x * rect.width;
       const dy = wy - pos.y * rect.height;

@@ -1,0 +1,168 @@
+import React, { useMemo } from 'react';
+import { EstadoSimulacao, inflacaoDoCopom } from '../engine/simulation';
+
+const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
+const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
+const dinheiro = (v: number) => `$${Math.round(v).toLocaleString('pt-BR')}`;
+
+const Card: React.FC<{
+  titulo: string;
+  valor: string;
+  cor: string;
+  linhas: string[];
+  ajuda: string;
+}> = ({ titulo, valor, cor, linhas, ajuda }) => (
+  <div className="px-3 py-2.5" title={ajuda}>
+    <div className="text-[11px] text-slate-400">{titulo}</div>
+    <div className={`text-base font-semibold font-mono-tabular ${cor}`}>{valor}</div>
+    {linhas.map((l) => (
+      <div key={l} className="truncate text-[11px] text-slate-400 font-mono-tabular">
+        {l}
+      </div>
+    ))}
+  </div>
+);
+
+/** Indicadores econômicos de segunda camada: preços, poder de compra, capital, peso do Estado, base monetária, mobilidade. */
+export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ estado }) => {
+  const ind = useMemo(() => {
+    const vivos = estado.cidadaos.filter((c) => c.vivo);
+    const adultos = vivos.filter((c) => c.idadeDias >= 16 * 365 && c.idadeDias < 65 * 365);
+    const pm = estado.precosMensais ?? [];
+    const inflMensal =
+      pm.length >= 2 ? (pm[pm.length - 1] / Math.max(0.01, pm[pm.length - 2]) - 1) * 100 : null;
+    const infl = inflacaoDoCopom(estado);
+
+    // Poder de compra real: cestas de comida que o salário médio compra, comparado ao início do jogo
+    const hist = estado.historico;
+    const base = hist.find((h) => h.salarioMedioMensal > 0 && h.precoMedio > 0);
+    const salNow = estado.salarioMedioMensal;
+    const cestasHoje = salNow > 0 ? salNow / Math.max(0.01, estado.precoMedioComida) : 0;
+    const cestasBase = base ? base.salarioMedioMensal / base.precoMedio : 0;
+    const poderCompraIdx = cestasBase > 0 && cestasHoje > 0 ? (cestasHoje / cestasBase) * 100 : null;
+
+    // Poupança e capital produtivo
+    const liquido = vivos.reduce((s, c) => s + c.dinheiro, 0);
+    const poupado = vivos.reduce((s, c) => s + (c.poupanca || 0) + (c.fundoPrevidencia || 0), 0);
+    const riqueza = Math.max(1, liquido + poupado);
+    const ativas = estado.empresas.filter((e) => e.ativa);
+    const capitalProd = ativas.reduce((s, e) => s + e.valorMercado, 0);
+    const bensSuperiores = ativas.reduce((s, e) => s + e.estoqueBens + e.estoqueInsumo, 0);
+
+    // Peso do Estado: quem consome sem produzir para o mercado vs. massa de renda privada
+    const estatais = vivos.filter((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
+    const massaEstatal = estatais.reduce((s, c) => s + c.salarioMensal, 0);
+    const transferencias = vivos.reduce((s, c) => s + (c.beneficioSocialMes || 0) + (c.beneficioPrevidenciaMes || 0), 0);
+    const massaPrivada = vivos
+      .filter((c) => c.cargo !== 'Político' && c.cargo !== 'Servidor Público')
+      .reduce((s, c) => s + (c.empresaId !== null ? c.salarioMensal : c.rendaAutonomaUltimoMes || 0), 0);
+    const consumoEstado = massaEstatal + transferencias;
+    const pesoEstado = (consumoEstado / Math.max(1, consumoEstado + massaPrivada)) * 100;
+    const razaoProdutivos = estatais.length / Math.max(1, vivos.length - estatais.length);
+
+    // Expansão da base monetária: dinheiro total hoje vs. 12 meses atrás (e quanto veio de impressão)
+    const dinheiroHoje = liquido + vivos.reduce((s, c) => s + (c.poupanca || 0), 0);
+    const alvoDia = estado.dia - 365;
+    const ref = alvoDia > 0 ? [...hist].reverse().find((h) => h.dia <= alvoDia) : hist[0];
+    const expansao12m =
+      ref && ref.dinheiroCirculacao > 0 && estado.dia - ref.dia >= 60
+        ? (dinheiroHoje / ref.dinheiroCirculacao - 1) * 100
+        : null;
+    const canais = estado.impressaoPorCanal;
+    const impresso = canais ? canais.politica + canais.social + canais.contratos + canais.credito + canais.obras : 0;
+    const impressoPct = (impresso / Math.max(1, dinheiroHoje)) * 100;
+
+    // Mobilidade social e empreendedorismo
+    const donos = vivos.filter((c) => c.cargo === 'Dono / CEO').length;
+    const autonomos = adultos.filter((c) => c.cargo === 'Autônomo' && c.empresaId === null).length;
+    const selfMade = vivos.filter(
+      (c) => c.tierNascimento === 'Base da Pirâmide' && (c.tier === 'Elite' || c.tier === 'Magnatas')
+    ).length;
+    const empreend = (donos / Math.max(1, adultos.length)) * 100;
+    const empreendTotal = ((donos + autonomos) / Math.max(1, adultos.length)) * 100;
+
+    return {
+      inflMensal, infl, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
+      massaEstatal, transferencias, pesoEstado, estatais: estatais.length, razaoProdutivos,
+      expansao12m, impresso, impressoPct, donos, autonomos, selfMade, empreend, empreendTotal,
+      txPoupanca: (poupado / riqueza) * 100,
+    };
+  }, [estado]);
+
+  const corInfl = (v: number) => (v > 8 ? 'text-rose-400' : v > 4 ? 'text-amber-300' : v < 0 ? 'text-sky-300' : 'text-emerald-400');
+
+  return (
+    <section
+      aria-label="Indicadores econômicos avançados"
+      className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4"
+    >
+      <Card
+        titulo="Inflação mensal"
+        valor={ind.inflMensal === null ? '—' : sinal(ind.inflMensal, 2)}
+        cor={ind.inflMensal === null ? 'text-slate-400' : corInfl(ind.inflMensal * 12)}
+        linhas={[`Preço da comida $${estado.precoMedioComida.toFixed(2)}`]}
+        ajuda="Variação do preço médio da comida de um mês para o outro."
+      />
+      <Card
+        titulo={ind.infl.rotulo === 'Inflação 12 meses' ? 'Inflação anual (12m)' : 'Inflação anualizada'}
+        valor={ind.infl.medida ? sinal(ind.infl.valor) : '—'}
+        cor={ind.infl.medida ? corInfl(ind.infl.valor) : 'text-slate-400'}
+        linhas={[`Meta ${pct(estado.metaInflacaoPct ?? 0)} · Selic ${pct(estado.selicAnualPct ?? 0)}`]}
+        ajuda="Inflação que o Banco Central usa para decidir a Selic."
+      />
+      <Card
+        titulo="Poder de compra real"
+        valor={ind.poderCompraIdx === null ? '—' : `${ind.poderCompraIdx.toFixed(0)}`}
+        cor={ind.poderCompraIdx === null ? 'text-slate-400' : ind.poderCompraIdx >= 100 ? 'text-emerald-400' : 'text-rose-400'}
+        linhas={[`Salário médio = ${ind.cestasHoje.toFixed(0)} unid. de comida`, 'Índice: início do jogo = 100']}
+        ajuda="Quantas unidades de comida o salário médio compra, comparado ao começo da simulação. Cai quando preços sobem mais que salários."
+      />
+      <Card
+        titulo="Índice de poupança"
+        valor={pct(ind.txPoupanca)}
+        cor="text-emerald-400"
+        linhas={[`Guardado ${dinheiro(ind.poupado)}`, `Em mãos ${dinheiro(ind.liquido)}`]}
+        ajuda="Parcela da riqueza das pessoas que está guardada (banco e previdência) em vez de circulando."
+      />
+      <Card
+        titulo="Capital (ordem superior)"
+        valor={dinheiro(ind.capitalProd)}
+        cor="text-sky-400"
+        linhas={[
+          `${estado.empresas.filter((e) => e.ativa).length} empresas · ${estado.casas?.length ?? 0} moradias`,
+          estado.modoJogo === 'sobrevivencia' && estado.selvagemMax
+            ? `Fartura da mata ${((100 * (estado.selvagem ?? 0)) / estado.selvagemMax).toFixed(0)}%`
+            : `Insumos e bens em estoque: ${Math.round(ind.bensSuperiores)}`,
+        ]}
+        ajuda="Capital produtivo: valor de mercado das empresas ativas, mais seus estoques de insumos e bens de produção."
+      />
+      <Card
+        titulo="Peso parasitário do Estado"
+        valor={pct(ind.pesoEstado)}
+        cor={ind.pesoEstado > 35 ? 'text-rose-400' : ind.pesoEstado > 20 ? 'text-amber-300' : 'text-emerald-400'}
+        linhas={[
+          `${ind.estatais} no Estado (1 p/ ${ind.razaoProdutivos > 0 ? (1 / ind.razaoProdutivos).toFixed(1) : '—'} priv.)`,
+          `Consumo ${dinheiro(ind.massaEstatal + ind.transferencias)}/mês`,
+        ]}
+        ajuda="Folha do Estado e transferências (benefícios e aposentadoria) como fatia da renda total: quanto do consumo não vem de produção para o mercado."
+      />
+      <Card
+        titulo="Expansão da base monetária"
+        valor={ind.expansao12m === null ? '—' : sinal(ind.expansao12m, 0)}
+        cor={ind.expansao12m === null ? 'text-slate-400' : ind.expansao12m > 25 ? 'text-rose-400' : 'text-slate-100'}
+        linhas={[`Impresso: ${dinheiro(ind.impresso)} (${pct(ind.impressoPct, 0)} da base)`, 'Dinheiro total, últimos 12m']}
+        ajuda="Quanto o dinheiro total das pessoas cresceu em 12 meses e quanto dele foi impresso pelo Estado."
+      />
+      <Card
+        titulo="Mobilidade e empreendedorismo"
+        valor={`${pct(ind.empreend)} donos`}
+        cor="text-violet-300"
+        linhas={[
+          `↑${estado.totalSubiramTier} · ↓${estado.totalCairamTier} · ${ind.selfMade} self-made`,
+          `Donos + autônomos ${pct(ind.empreendTotal, 0)} dos adultos`,
+        ]}
+        ajuda="Taxa de empreendedorismo: donos de empresa entre os adultos. Mobilidade: quem subiu ou caiu de classe social."
+      />
+    </section>
+  );
+};

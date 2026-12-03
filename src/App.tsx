@@ -18,6 +18,7 @@ import {
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
+  ModoJogo,
   EstadoSimulacao,
   imprimirDinheiro,
   ModoProgramaSocial,
@@ -29,6 +30,7 @@ import {
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { EmpresaPanel } from './components/EmpresaPanel';
 import { CasaPanel } from './components/CasaPanel';
+import { IndicadoresAvancados } from './components/IndicadoresAvancados';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
@@ -55,6 +57,7 @@ const PROFISSOES_PALETA: { valor: Profissao; cor: string }[] = [
 export default function App() {
   const [fase, setFase] = useState<Fase>('preparando');
   const [popInicial, setPopInicial] = useState(POPULACAO_INICIAL_PADRAO);
+  const [modoJogo, setModoJogo] = useState<ModoJogo>('estabelecido');
   const [estado, setEstado] = useState<EstadoSimulacao>(() =>
     criarEstadoInicial({ populacao: POPULACAO_INICIAL_PADRAO })
   );
@@ -91,16 +94,27 @@ export default function App() {
   const handleChangePopInicial = useCallback(
     (n: number) => {
       setPopInicial(n);
-      setEstado((prev) => criarEstadoInicial({ populacao: n, mapaSeed: prev.mapaSeed }));
+      setEstado((prev) => criarEstadoInicial({ populacao: n, mapaSeed: prev.mapaSeed, modo: modoJogo }));
     },
-    []
+    [modoJogo]
+  );
+
+  const handleMudarModo = useCallback(
+    (m: ModoJogo) => {
+      setModoJogo(m);
+      setSelectedId(null);
+      setEmpresaSelId(null);
+      setCasaSelId(null);
+      setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, modo: m }));
+    },
+    [popInicial]
   );
 
   const handleSortearMapa = useCallback(() => {
-    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed() }));
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed(), modo: modoJogo }));
     setSelectedId(null);
     setEmpresaSelId(null);
-  }, [popInicial]);
+  }, [popInicial, modoJogo]);
 
   const handleComecar = useCallback(() => {
     setFase('rodando');
@@ -119,12 +133,13 @@ export default function App() {
     setSelectedId(null);
     setEmpresaSelId(null);
     setModoAdicionar(null);
-    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed() }));
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed(), modo: modoJogo }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [fase, popInicial]);
+  }, [fase, popInicial, modoJogo]);
 
   const handleCarregarMundo = useCallback((carregado: EstadoSimulacao) => {
     setEstado(carregado);
+    setModoJogo(carregado.modoJogo ?? 'estabelecido');
     setFase('rodando');
     setPeriodo(0);
     setSelectedId(null);
@@ -396,7 +411,7 @@ export default function App() {
             setEmpresaSelId(id);
             if (id !== null) setCasaSelId(null);
           }}
-          casas={estado.casas ?? []}
+          casas={estado.casas}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);
@@ -506,8 +521,9 @@ export default function App() {
           </div>
 
           {!preparando && mostrarIndicadores && (
-            <div className="pointer-events-auto">
+            <div className="pointer-events-auto flex flex-col gap-2">
               {painelIndicadores('')}
+              <IndicadoresAvancados estado={estado} />
             </div>
           )}
         </div>
@@ -576,6 +592,8 @@ export default function App() {
 
         {preparando && (
           <NovoMundoDialog
+            modo={modoJogo}
+            onChangeModo={handleMudarModo}
             populacao={popInicial}
             mapaSeed={estado.mapaSeed}
             onChangePopulacao={handleChangePopInicial}
@@ -590,6 +608,7 @@ export default function App() {
       {!preparando && (
         <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
           {painelIndicadores('')}
+          <IndicadoresAvancados estado={estado} />
           <CitizenPanel
             cidadaos={estado.cidadaos}
             empresas={estado.empresas}

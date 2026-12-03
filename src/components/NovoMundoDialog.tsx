@@ -1,8 +1,10 @@
 import React from 'react';
 import { Dices, FolderOpen, Play } from 'lucide-react';
-import { POPULACAO_INICIAL_MAX, POPULACAO_INICIAL_MIN } from '../engine/simulation';
+import { ModoJogo, POPULACAO_INICIAL_MAX, POPULACAO_INICIAL_MIN } from '../engine/simulation';
 
 interface NovoMundoDialogProps {
+  modo: ModoJogo;
+  onChangeModo: (m: ModoJogo) => void;
   populacao: number;
   mapaSeed: number;
   onChangePopulacao: (n: number) => void;
@@ -13,6 +15,8 @@ interface NovoMundoDialogProps {
 
 /** Tela de preparação: o mapa aparece atrás, já com os mobs, antes de a simulação rodar. */
 export const NovoMundoDialog: React.FC<NovoMundoDialogProps> = ({
+  modo,
+  onChangeModo,
   populacao,
   mapaSeed,
   onChangePopulacao,
@@ -26,6 +30,27 @@ export const NovoMundoDialog: React.FC<NovoMundoDialogProps> = ({
       <p className="mt-0.5 text-xs text-slate-400">
         Sorteie o mapa, escolha quantos mobs começam nele e dê o play. Você é o Estado.
       </p>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {(
+          [
+            { v: 'estabelecido', t: 'Sociedade pronta', d: 'Casas, empresas e classes já existem.' },
+            { v: 'sobrevivencia', t: 'Sobrevivência', d: 'Todos iguais, sem casa nem empresa: catam comida e constroem tudo.' },
+          ] as { v: ModoJogo; t: string; d: string }[]
+        ).map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            onClick={() => onChangeModo(o.v)}
+            className={`rounded-lg border p-2 text-left transition-colors ${
+              modo === o.v ? 'border-sky-500/70 bg-sky-500/10' : 'border-slate-700/80 bg-[#121824] hover:border-slate-500'
+            }`}
+          >
+            <div className={`text-xs font-semibold ${modo === o.v ? 'text-sky-300' : 'text-slate-200'}`}>{o.t}</div>
+            <div className="mt-0.5 text-[10.5px] leading-snug text-slate-400">{o.d}</div>
+          </button>
+        ))}
+      </div>
 
       <div className="mt-4 flex items-center justify-between text-xs">
         <label htmlFor="pop-inicial" className="text-slate-300">

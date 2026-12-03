@@ -148,6 +148,8 @@ export interface CanaisImpressao {
   obras: number;
 }
 
+export type ModoJogo = 'estabelecido' | 'sobrevivencia';
+
 /** Uma moradia: casa avulsa (1 família) ou prédio de apartamentos (várias famílias, pagam aluguel). */
 export interface Casa {
   id: number;
@@ -313,6 +315,11 @@ export interface EstadoSimulacao {
   taxaDesempregoPct: number;
   totalOuroGarimpado: number;
   casasConstruidas: number;
+  /** 'estabelecido' = sociedade pronta; 'sobrevivencia' = todos começam iguais, sem casa nem empresa. */
+  modoJogo?: ModoJogo;
+  /** Sobrevivência: fartura de caça e coleta na natureza (cai com o uso, volta devagar). */
+  selvagem?: number;
+  selvagemMax?: number;
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
@@ -1207,7 +1214,11 @@ export const POPULACAO_INICIAL_MAX = 300;
 export interface OpcoesMundoInicial {
   populacao?: number;
   mapaSeed?: number;
+  modo?: ModoJogo;
 }
+
+/** Sobrevivência: todos desembarcam com a mesma quantia (e mais nada). */
+const DINHEIRO_INICIAL_SOBREVIVENCIA = 60;
 
 export function sortearMapaSeed(): number {
   return Math.floor(Math.random() * 900000) + 100000;
@@ -1220,10 +1231,13 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     Math.min(POPULACAO_INICIAL_MAX, Math.round(opcoes.populacao ?? POPULACAO_INICIAL_PADRAO))
   );
   // Com 60 habitantes isso reproduz a divisão original (20 faz · 25 art · 12 com · 3 gar)
-  const totalGarimpeiros = Math.max(3, Math.round(populacao * 0.05));
-  const totalComerciantes = Math.max(6, Math.round(populacao * 0.2));
-  const totalPescadores = Math.max(4, Math.round(populacao * 0.08));
-  const totalFazendeiros = Math.round(populacao / 3) - totalPescadores;
+  const sobrev = opcoes.modo === 'sobrevivencia';
+  const totalGarimpeiros = Math.max(3, Math.round(populacao * (sobrev ? 0.07 : 0.05)));
+  const totalComerciantes = sobrev ? Math.max(3, Math.round(populacao * 0.06)) : Math.max(6, Math.round(populacao * 0.2));
+  const totalPescadores = Math.max(4, Math.round(populacao * (sobrev ? 0.14 : 0.08)));
+  const totalFazendeiros = sobrev
+    ? Math.round(populacao * 0.4)
+    : Math.round(populacao / 3) - totalPescadores;
   const totalArtesaos = populacao - totalFazendeiros - totalComerciantes - totalGarimpeiros - totalPescadores;
   const cidadaos: Cidadao[] = [];
   const nomesUsados = new Set<string>();
@@ -1274,7 +1288,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   // Mundos maiores começam com mais empresas, senão a cadeia de comida não alimenta ninguém
   const fatorEmpresas = Math.max(1, Math.round(populacao / 60));
   const setoresDoMundo: (SetorEmpresa | 'porto')[] = [];
-  for (let r = 0; r < fatorEmpresas; r++) setoresDoMundo.push(...setoresIniciais);
+  if (!sobrev) for (let r = 0; r < fatorEmpresas; r++) setoresDoMundo.push(...setoresIniciais);
 
   let lojaIdx = 0;
   for (const setorMundo of setoresDoMundo) {
@@ -1341,7 +1355,25 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   }
 
   // Initial unemployed job-seekers (~6.7% starting unemployment)
-  const livresIniciais = cidadaos.filter((c) => c.empresaId === null && c.profissao === 'artesao');
+  if (sobrev) {
+    // Todos no mesmo patamar: mesma quantia, mesma comida, nenhum bem
+    for (const c of cidadaos) {
+      c.dinheiro = DINHEIRO_INICIAL_SOBREVIVENCIA;
+      c.patrimonioTotal = DINHEIRO_INICIAL_SOBREVIVENCIA;
+      c.comida = 3;
+      c.graos = c.profissao === 'fazendeiro' ? 4 : 0;
+      c.peixe = c.profissao === 'pescador' ? 3 : 0;
+      c.minerio = 0;
+      c.estoqueLojaComida = 0;
+      c.estoqueLojaBens = 0;
+      c.tier = 'Classe Trabalhadora';
+      c.tierAnterior = 'Classe Trabalhadora';
+      c.tierNascimento = 'Classe Trabalhadora';
+      c.nivelCasa = 0;
+      c.ultimaAcao = 'Desembarcou na ilha sem nada além das próprias mãos';
+    }
+  }
+  const livresIniciais = sobrev ? [] : cidadaos.filter((c) => c.empresaId === null && c.profissao === 'artesao');
   const desempregadosIniciais = Math.max(2, Math.round(populacao * 0.067));
   for (let i = 0; i < Math.min(desempregadosIniciais, livresIniciais.length); i++) {
     livresIniciais[i].cargo = 'Desempregado';
@@ -1390,6 +1422,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     taxaDesempregoPct: taxaDesempInit,
     totalOuroGarimpado: 0,
     casasConstruidas: 0,
+    modoJogo: sobrev ? 'sobrevivencia' : 'estabelecido',
+    selvagemMax: sobrev ? Math.round(populacao * 12) : undefined,
+    selvagem: sobrev ? Math.round(populacao * 12) : undefined,
     falencias: 0,
     totalSubiramTier: 0,
     totalCairamTier: 0,
@@ -1546,7 +1581,17 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     taxaDesempregoPct: taxaDesempInit,
   });
 
-  criarMoradiaInicial(estado);
+  if (sobrev) {
+    estado.casas = []; // ninguém tem casa: cada um monta a sua
+    estado.nextCasaId = 1;
+    adicionarLog(
+      estado,
+      'demografia',
+      `Dia 0: ${cidadaos.length} sobreviventes desembarcam na ilha sem casa, sem empresas e sem estoque — só com $${DINHEIRO_INICIAL_SOBREVIVENCIA} e a fome de cada dia.`
+    );
+  } else {
+    criarMoradiaInicial(estado);
+  }
   return estado;
 }
 
@@ -2078,6 +2123,10 @@ const ALUGUEL_BASE_PREDIO = 7;
 const MARGEM_CONSTRUTOR = 1.3;
 const CUSTO_OBRA_SOBRE_VALOR = 0.74;
 const DIAS_ATE_TENDA = 25;
+/** Na sobrevivência a tenda sai em poucos dias (cada um no seu ritmo); no mundo pronto, só no último caso. */
+function diasAteTenda(estado: EstadoSimulacao, c: Cidadao): number {
+  return estado.modoJogo === 'sobrevivencia' ? 2 + (c.id % 5) : DIAS_ATE_TENDA;
+}
 
 function escalaPrecoMoradia(estado: EstadoSimulacao): number {
   return limitar((estado.precoMedioComida || 4.4) / 4.4, 1, 30);
@@ -2204,7 +2253,7 @@ function pagarPorImovel(
 }
 
 export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxaImposto: number): void {
-  if (!estado.casas || estado.casas.length === 0) criarMoradiaInicial(estado);
+  if (!estado.casas) criarMoradiaInicial(estado);
   const casas = estado.casas!;
   const porId = new Map<number, Casa>(casas.map((h) => [h.id, h]));
   const vivos = estado.cidadaos.filter((c) => c.vivo);
@@ -2301,12 +2350,12 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     }
     if (!querMudar || Math.random() > 0.35) {
       if (!atual) c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
-      if (!atual && (c.diasSemCasa ?? 0) >= DIAS_ATE_TENDA) {
+      if (!atual && (c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
         const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
         const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(tenda.id, tenda);
         mudarPara(c, tenda, porId);
-        c.ultimaAcao = 'Sem casa à venda nem aluguel: montou uma tenda de lona';
+        c.ultimaAcao = estado.modoJogo === 'sobrevivencia' ? 'Armou uma tenda de lona com as próprias mãos' : 'Sem casa à venda nem aluguel: montou uma tenda de lona';
       }
       continue;
     }
@@ -2338,12 +2387,12 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         continue;
       }
       c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
-      if ((c.diasSemCasa ?? 0) >= DIAS_ATE_TENDA) {
+      if ((c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
         const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
         const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(tenda.id, tenda);
         mudarPara(c, tenda, porId);
-        c.ultimaAcao = 'Sem casa à venda nem aluguel: montou uma tenda de lona';
+        c.ultimaAcao = estado.modoJogo === 'sobrevivencia' ? 'Armou uma tenda de lona com as próprias mãos' : 'Sem casa à venda nem aluguel: montou uma tenda de lona';
       }
     }
   }
@@ -2417,6 +2466,75 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       }
     }
   }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SOBREVIVÊNCIA: sem empresas, a comida vem da caça e coleta na natureza (que se esgota com o uso)
+// e da feira: quem planta ou pesca vende o excedente direto a quem está com fome.
+// ─────────────────────────────────────────────────────────────────────────────
+function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
+  if (estado.modoJogo !== 'sobrevivencia') return;
+  const K = estado.selvagemMax ?? 1000;
+  let pool = estado.selvagem ?? K;
+  pool += 0.015 * (K - pool); // a natureza se recompõe devagar
+  const fartura = pool / K;
+  const taxa = Math.max(0, estado.aliquotaImposto / 100);
+
+  // 1. Feira: excedente de grão/peixe de quem produz é vendido a quem está sem comida (dinheiro troca de mãos)
+  const vendedores = vivos.filter(
+    (c) =>
+      c.empresaId === null &&
+      ((c.profissao === 'fazendeiro' && c.graos > 5) || (c.profissao === 'pescador' && (c.peixe ?? 0) > 5))
+  );
+  const compradores = vivos
+    .filter((c) => c.idadeDias >= 14 * 365 && c.comida < 1.5 && c.dinheiro >= 1)
+    .sort(() => Math.random() - 0.5);
+  for (const v of vendedores) {
+    const ehFazendeiro = v.profissao === 'fazendeiro';
+    const preco = calcularPrecoComImposto(v.custoUnitario, v.margemLucro, estado.aliquotaImposto).precoVenda;
+    while ((ehFazendeiro ? v.graos : v.peixe ?? 0) > 4 && compradores.length > 0) {
+      const b = compradores[0];
+      if (b.id === v.id || b.dinheiro < preco) {
+        compradores.shift();
+        continue;
+      }
+      b.dinheiro -= preco;
+      b.totalGasto += preco;
+      b.comida += 1;
+      b.comprasRealizadas += 1;
+      b.comprouHoje = true;
+      const imp = preco - preco / (1 + taxa);
+      v.dinheiro += preco - imp;
+      v.totalGanho += preco - imp;
+      v.rendaAutonomaCiclo += preco - imp;
+      v.vendasRealizadas += 1;
+      v.vendeuHoje += 1;
+      estado.caixaGoverno += imp;
+      estado.arrecadacaoCiclo += imp;
+      if (ehFazendeiro) v.graos -= 1;
+      else v.peixe = (v.peixe ?? 0) - 1;
+      if (b.comida >= 1.5) compradores.shift();
+    }
+  }
+
+  // 2. Caça e coleta: quem ainda está com pouca comida sai atrás de frutos, raízes e caça
+  const coletores = vivos.filter((c) => {
+    if (c.idadeDias < 14 * 365 || c.comida >= 2.2) return false;
+    if (c.profissao === 'fazendeiro' && c.graos >= 3) return false;
+    if (c.profissao === 'pescador' && (c.peixe ?? 0) >= 3) return false;
+    return true;
+  });
+  let retirado = 0;
+  for (const c of coletores) {
+    const rendimento = (0.55 + c.esforco / 200 + c.habilidade / 400) * 1.1 * fartura;
+    const tirar = Math.min(rendimento, Math.max(0, pool - retirado));
+    if (tirar <= 0) continue;
+    c.comida += tirar;
+    retirado += tirar;
+    c.ultimaAcao = fartura > 0.5 ? 'Coletou frutos e caçou na mata' : 'A mata está esgotada: coletou o pouco que achou';
+  }
+  estado.selvagem = Math.max(0, pool - retirado);
 }
 
 function executarUmDiaMutavel(
@@ -5004,7 +5122,8 @@ function executarUmDiaMutavel(
     for (let tentativa = 0; tentativa < tentativasAbertura; tentativa++) {
     if (
       estado.empresas.filter((e) => e.ativa).length < maxEmpresas &&
-      Math.random() >= pressaoFiscal
+      Math.random() >= pressaoFiscal &&
+      !(estado.modoJogo === 'sobrevivencia' && estado.dia < 90)
     ) {
       const empreendedores = vivos
         .filter(
@@ -5187,17 +5306,18 @@ function executarUmDiaMutavel(
     if (!minhaCasa || minhaCasa.donoId !== c.id || minhaCasa.predio) continue;
 
     const folgaComida = avgPriceTemp * 5.0;
+    const ordTier = estado.modoJogo === 'sobrevivencia' ? 0 : ORDEM_TIERS[c.tier];
     // Casa é compra grande: conta o dinheiro em mãos + a poupança
     const disp = c.dinheiro + (c.poupanca || 0);
     let custo = 0;
     let prox: NivelCasa | null = null;
-    if (c.nivelCasa === 0 && (disp >= 150 || ORDEM_TIERS[c.tier] >= 2) && disp >= 55 + folgaComida && Math.random() < 0.25) {
+    if (c.nivelCasa === 0 && (disp >= 150 || ordTier >= 2) && disp >= 55 + folgaComida && Math.random() < 0.25) {
       custo = 55;
       prox = 1;
-    } else if (c.nivelCasa === 1 && (disp >= 250 || ORDEM_TIERS[c.tier] >= 3) && disp >= 105 + folgaComida && Math.random() < 0.20) {
+    } else if (c.nivelCasa === 1 && (disp >= 250 || ordTier >= 3) && disp >= 105 + folgaComida && Math.random() < 0.20) {
       custo = 105;
       prox = 2;
-    } else if (c.nivelCasa === 2 && (disp >= 420 || c.tier === 'Magnatas') && disp >= 190 + folgaComida && Math.random() < 0.16) {
+    } else if (c.nivelCasa === 2 && (disp >= 420 || ordTier >= 4) && disp >= 190 + folgaComida && Math.random() < 0.16) {
       custo = 190;
       prox = 3;
     }
@@ -5250,6 +5370,7 @@ function executarUmDiaMutavel(
 
   const avgPrice = avgPriceTemp;
   const falecidosHoje: Cidadao[] = [];
+  executarSubsistencia(estado, vivos);
 
   for (const c of vivos) {
     const consumo = c.idadeDias < 16 * 365 ? 0.5 : 1.0;
@@ -5259,6 +5380,10 @@ function executarUmDiaMutavel(
     } else if (c.profissao === 'fazendeiro' && c.graos >= 1) {
       // Subsistence grain safeguard: farmers don't starve on their own farm
       c.graos -= 1;
+      c.diasSemComer = 0;
+    } else if (c.profissao === 'pescador' && (c.peixe ?? 0) >= 1) {
+      // O pescador também come do próprio barco
+      c.peixe = (c.peixe ?? 0) - 1;
       c.diasSemComer = 0;
     } else if (c.idadeDias < 16 * 365) {
       const pai = c.paiId ? vivosById.get(c.paiId) : undefined;
@@ -5932,7 +6057,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
   const estado: EstadoSimulacao = {
     ...estadoAtual,
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
-    casas: (estadoAtual.casas ?? []).map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
+    casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
       funcionariosIds: [...e.funcionariosIds],
