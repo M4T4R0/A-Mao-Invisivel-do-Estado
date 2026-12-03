@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import {
   alternarCongelamento,
+  alterarClassePolitica,
+  alterarFuncionalismoPublico,
   alterarImposto,
+  alterarProgramaSocialConfig,
+  alterarServicosPublicos,
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
   EstadoSimulacao,
   imprimirDinheiro,
+  ModoProgramaSocial,
 } from './engine/simulation';
 import { SocietyCanvas } from './components/SocietyCanvas';
 import { GovernmentPanel, PeriodoVelocidade } from './components/GovernmentPanel';
+import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
 import { baixarSimuladorHtml } from './utils/exportStandaloneHtml';
@@ -59,11 +65,42 @@ export default function App() {
     setEstado((prev) => alternarCongelamento(prev));
   }, []);
 
+  const handleChangeClassePolitica = useCallback(
+    (tamanhoPct: number, salarioRelativoPct: number) => {
+      setEstado((prev) => alterarClassePolitica(prev, tamanhoPct, salarioRelativoPct));
+    },
+    []
+  );
+
+  const handleChangeFuncionalismo = useCallback((metaPct: number, premioPct: number) => {
+    setEstado((prev) => alterarFuncionalismoPublico(prev, metaPct, premioPct));
+  }, []);
+
+  const handleChangeProgramaSocialConfig = useCallback(
+    (modo: ModoProgramaSocial, valorBeneficioPct: number) => {
+      setEstado((prev) => alterarProgramaSocialConfig(prev, modo, valorBeneficioPct));
+    },
+    []
+  );
+
+  const handleChangeServicosPublicos = useCallback(
+    (campos: {
+      previdenciaPct?: number;
+      investimentoSaudePct?: number;
+      investimentoEducacaoPct?: number;
+      investimentoInfraPct?: number;
+    }) => {
+      setEstado((prev) => alterarServicosPublicos(prev, campos));
+    },
+    []
+  );
+
   const resumo = useMemo(() => {
     const vivos = estado.cidadaos.filter((c) => c.vivo);
     const fazendeiros = vivos.filter((c) => c.profissao === 'fazendeiro').length;
     const garimpeiros = vivos.filter((c) => c.profissao === 'garimpeiro').length;
-    const artesaos = vivos.length - fazendeiros - garimpeiros;
+    const comerciantes = vivos.filter((c) => c.profissao === 'comerciante').length;
+    const artesaos = vivos.length - fazendeiros - garimpeiros - comerciantes;
     const assalariados = vivos.filter(
       (c) =>
         c.empresaId !== null &&
@@ -71,14 +108,28 @@ export default function App() {
         c.cargo !== 'Autônomo' &&
         c.cargo !== 'Desempregado'
     ).length;
+    const politicosVivos = vivos.filter((c) => c.cargo === 'Político').length;
+    const servidoresVivos = vivos.filter((c) => c.cargo === 'Servidor Público').length;
+    const aposentadosVivos = vivos.filter((c) => c.idadeDias >= 65 * 365).length;
+    const beneficiariosAtivos =
+      estado.modoProgramaSocial === 'desligado' || estado.valorBeneficioSocialPct <= 0
+        ? 0
+        : estado.modoProgramaSocial === 'rbu'
+          ? vivos.length
+          : vivos.filter((c) => c.tier === 'Base da Pirâmide').length;
     const dinheiroCirculacao = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
     const ultimoPonto = estado.historico[estado.historico.length - 1];
     return {
       populacaoViva: vivos.length,
       fazendeiros,
       artesaos,
+      comerciantes,
       garimpeiros,
       assalariados,
+      politicosVivos,
+      servidoresVivos,
+      aposentadosVivos,
+      beneficiariosAtivos,
       dinheiroCirculacao,
       escassezPct: ultimoPonto?.escassezPct ?? 0,
     };
@@ -109,7 +160,13 @@ export default function App() {
               href="#politica-fiscal"
               className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
-              Política Fiscal
+              Estado & Políticas
+            </a>
+            <a
+              href="#financas-publicas"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Finanças Públicas
             </a>
             <a
               href="#graficos"
@@ -155,17 +212,23 @@ export default function App() {
           </div>
 
           <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">População & Natalidade</div>
+            <div className="text-xs text-slate-400">População &amp; Fecundidade</div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="text-2xl font-semibold font-mono-tabular text-emerald-400">
                 {resumo.populacaoViva}
               </span>
-              <span className="text-xs font-mono-tabular text-sky-400">
-                {estado.taxaNatalidadeAnualPct.toFixed(1)}%/ano
+              <span
+                className={`text-xs font-mono-tabular ${
+                  estado.taxaFecundidadeTotal >= 2.1 ? 'text-emerald-400' : 'text-amber-300'
+                }`}
+                title="Taxa de Fecundidade Total (Filhos por Mulher) vs. reposição de 2.1"
+              >
+                {estado.taxaFecundidadeTotal.toFixed(2)} f/m · Rep. 2.1
               </span>
             </div>
             <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              {resumo.fazendeiros} Faz. · {resumo.artesaos} Art. · {resumo.garimpeiros} Gar. · {estado.nascimentos} nasc.
+              {resumo.fazendeiros} Faz · {resumo.artesaos} Art · {resumo.comerciantes} Com ·{' '}
+              {resumo.garimpeiros} Gar
             </div>
           </div>
 
@@ -175,24 +238,26 @@ export default function App() {
               {estado.salarioMedioMensal > 0 ? `$${estado.salarioMedioMensal}/mês` : '—'}
             </div>
             <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              Desemprego: {estado.taxaDesempregoPct.toFixed(1)}% · {resumo.assalariados} assal.
+              Desemp.: {estado.taxaDesempregoPct.toFixed(1)}% · {resumo.assalariados} priv ·{' '}
+              {resumo.politicosVivos + resumo.servidoresVivos} públ
             </div>
           </div>
 
           <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Preço Médio da Comida</div>
+            <div className="text-xs text-slate-400">Comida na Prateleira (Elo 3)</div>
             <div className="mt-1 text-2xl font-semibold font-mono-tabular text-sky-400">
               ${estado.precoMedioComida.toFixed(2)}
             </div>
             <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              {estado.volumeComidaNegociada} un. negociadas/dia
+              {estado.volumeComidaNegociada} vend./dia · {estado.estoqueTotalLojas} em estoque
             </div>
           </div>
 
           <div className="px-5 py-4">
             <div className="text-xs text-slate-400">Mobilidade & Empresas</div>
             <div className="mt-1 text-2xl font-semibold font-mono-tabular text-sky-400">
-              {estado.empresas.filter((e) => e.ativa).length} <span className="text-sm text-slate-400">ativas</span>
+              {estado.empresas.filter((e) => e.ativa).length}{' '}
+              <span className="text-sm text-slate-400">ativas</span>
             </div>
             <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
               ↑{estado.totalSubiramTier} · ↓{estado.totalCairamTier} · {estado.falencias} falências
@@ -205,21 +270,29 @@ export default function App() {
               ${resumo.dinheiroCirculacao.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
             </div>
             <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              Dívida: ${estado.dividaPublica.toFixed(0)} · Crédito: ${estado.creditoBancarioTotal.toFixed(0)}
+              Dívida: ${estado.dividaPublica.toFixed(0)} · Crédito: $
+              {estado.creditoBancarioTotal.toFixed(0)}
             </div>
           </div>
         </section>
 
-        {/* Two-Zone Interactive Sandbox: 2D Canvas Stage + Government Controls */}
+        {/* Two-Zone Interactive Sandbox: 2D Canvas Stage + State/Government Controls */}
         <section id="mapa-praca" className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <div className="xl:col-span-8">
             <SocietyCanvas
               mapaSeed={estado.mapaSeed}
               cidadaos={estado.cidadaos}
               empresas={estado.empresas}
+              rotasComerciais={estado.rotasComerciais}
+              aliquotaImposto={estado.aliquotaImposto}
               dia={estado.dia}
               congelamentoAtivo={estado.congelamentoAtivo}
               precoTeto={estado.precoTeto}
+              investimentoInfraPct={estado.investimentoInfraPct}
+              investimentoSaudePct={estado.investimentoSaudePct}
+              investimentoEducacaoPct={estado.investimentoEducacaoPct}
+              tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
+              metaFuncionalismoPct={estado.metaFuncionalismoPct}
               selectedId={selectedId}
               onSelectCidadao={setSelectedId}
             />
@@ -234,8 +307,10 @@ export default function App() {
               aliquotaImposto={estado.aliquotaImposto}
               onChangeImposto={handleChangeImposto}
               caixaGoverno={estado.caixaGoverno}
+              arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
               totalGastoObrasPublicas={estado.totalGastoObrasPublicas}
               dividaPublica={estado.dividaPublica}
+              dinheiroCirculacao={resumo.dinheiroCirculacao}
               congelamentoAtivo={estado.congelamentoAtivo}
               precoTeto={estado.precoTeto}
               onToggleCongelamento={handleToggleCongelamento}
@@ -243,9 +318,41 @@ export default function App() {
               onProgramaSocial={handleProgramaSocial}
               populacaoViva={resumo.populacaoViva}
               escassezPct={resumo.escassezPct}
+              salarioMedioPrivado={estado.salarioMedioPrivado}
+              tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
+              salarioPoliticoRelativoPct={estado.salarioPoliticoRelativoPct}
+              onChangeClassePolitica={handleChangeClassePolitica}
+              metaFuncionalismoPct={estado.metaFuncionalismoPct}
+              premioSalarialPublicoPct={estado.premioSalarialPublicoPct}
+              onChangeFuncionalismo={handleChangeFuncionalismo}
+              modoProgramaSocial={estado.modoProgramaSocial}
+              valorBeneficioSocialPct={estado.valorBeneficioSocialPct}
+              onChangeProgramaSocialConfig={handleChangeProgramaSocialConfig}
+              previdenciaPct={estado.previdenciaPct}
+              investimentoSaudePct={estado.investimentoSaudePct}
+              investimentoEducacaoPct={estado.investimentoEducacaoPct}
+              investimentoInfraPct={estado.investimentoInfraPct}
+              onChangeServicosPublicos={handleChangeServicosPublicos}
+              politicosVivos={resumo.politicosVivos}
+              servidoresVivos={resumo.servidoresVivos}
             />
           </div>
         </section>
+
+        {/* Phase 2: Painel de Finanças Públicas */}
+        <PublicFinancePanel
+          orcamento={estado.ultimoOrcamento}
+          dividaPublica={estado.dividaPublica}
+          caixaGoverno={estado.caixaGoverno}
+          arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
+          dinheiroCirculacao={resumo.dinheiroCirculacao}
+          aliquotaImposto={estado.aliquotaImposto}
+          politicosVivos={resumo.politicosVivos}
+          servidoresVivos={resumo.servidoresVivos}
+          beneficiariosAtivos={resumo.beneficiariosAtivos}
+          aposentadosVivos={resumo.aposentadosVivos}
+          modoProgramaSocial={estado.modoProgramaSocial}
+        />
 
         {/* Real-time Chart.js Visualizations */}
         <EconomicCharts

@@ -45,13 +45,33 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
         labels: [],
         datasets: [
           {
-            label: 'Preço Médio da Comida ($)',
+            label: 'Prateleira / Varejo (Elo 3)',
             data: [],
             borderColor: '#38BDF8',
             backgroundColor: 'rgba(56, 189, 248, 0.12)',
             borderWidth: 2,
             pointRadius: 0,
             fill: true,
+            tension: 0.25,
+          },
+          {
+            label: 'Atacado / Padaria (Elo 2)',
+            data: [],
+            borderColor: '#F59E0B',
+            borderDash: [4, 3],
+            borderWidth: 1.5,
+            pointRadius: 0,
+            fill: false,
+            tension: 0.25,
+          },
+          {
+            label: 'Grãos / Primário (Elo 1)',
+            data: [],
+            borderColor: '#10B981',
+            borderDash: [2, 3],
+            borderWidth: 1.5,
+            pointRadius: 0,
+            fill: false,
             tension: 0.25,
           },
           {
@@ -317,8 +337,10 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
     if (infChart) {
       infChart.data.labels = labels;
       infChart.data.datasets[0].data = historico.map((p) => p.precoMedio);
-      infChart.data.datasets[1].data = historico.map(() => precoTeto);
-      infChart.data.datasets[1].hidden = !congelamentoAtivo;
+      infChart.data.datasets[1].data = historico.map((p) => p.precoAtacado);
+      infChart.data.datasets[2].data = historico.map((p) => p.precoGraos);
+      infChart.data.datasets[3].data = historico.map(() => precoTeto);
+      infChart.data.datasets[3].hidden = !congelamentoAtivo;
       infChart.update('none');
     }
 
@@ -362,10 +384,10 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
         <div className="px-5 py-3.5 border-b border-slate-800/80 flex items-center justify-between gap-4">
           <div>
             <h3 className="text-base font-semibold text-slate-100">
-              1. Inflação e Preço da Comida
+              1. Inflação e Efeito Cascata nos 3 Elos
             </h3>
             <p className="text-xs text-slate-400">
-              Preço médio negociado na praça ao longo dos dias
+              Prateleira nas lojas (Elo 3) vs. Atacado/Padaria (Elo 2) vs. Grãos (Elo 1)
             </p>
           </div>
           <div className="font-mono-tabular text-sm font-semibold text-sky-400 whitespace-nowrap">

@@ -1,6 +1,6 @@
-export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro';
+export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'fabrica' | 'luxo';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -18,7 +18,35 @@ export type CargoCidadao =
   | 'Operário'
   | 'Especialista'
   | 'Gerente'
-  | 'Dono / CEO';
+  | 'Dono / CEO'
+  | 'Político'
+  | 'Servidor Público';
+
+export type ModoProgramaSocial = 'desligado' | 'focalizado' | 'rbu';
+
+export interface OrcamentoMensal {
+  diaReferencia: number;
+  arrecadacao: number;
+  gastoPoliticos: number;
+  gastoServidores: number;
+  gastoProgramasSociais: number;
+  gastoPrevidencia: number;
+  gastoSaude: number;
+  gastoEducacao: number;
+  gastoInfraestrutura: number;
+  jurosDivida: number;
+  totalGastos: number;
+  saldo: number;
+  dividaEmitidaMes: number;
+  moedaImpressaJurosMes: number;
+  numPoliticos: number;
+  numServidores: number;
+  beneficiariosSociais: number;
+  beneficiariosPrevidencia: number;
+  salarioPoliticoMes: number;
+  salarioServidorMes: number;
+  valorBeneficioMes: number;
+}
 
 export type LogTipo =
   | 'politica'
@@ -45,6 +73,14 @@ export interface AparenciaCidadao {
   alturaOffset: number;
 }
 
+export interface RotaComercial {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  tipo: 'b2b_insumo' | 'b2b_atacado' | 'b2c_varejo';
+}
+
 export interface Empresa {
   id: number;
   nome: string;
@@ -66,37 +102,56 @@ export interface Empresa {
   x: number;
   y: number;
   ativa: boolean;
+  // 3-Tier Supply Chain & Real Cost Accounting
+  estoqueInsumo: number;
+  custoInsumoMedio: number;
+  estoqueProduto: number;
+  custoUnitario: number;
+  estoqueBens: number;
+  custoUnitarioBens: number;
+  margemLucro: number;
+  vendasDia: number;
+  encalheDias: number;
 }
 
 export interface Cidadao {
   id: number;
   nome: string;
+  sexo: 'F' | 'M';
   profissao: Profissao;
   aparencia: AparenciaCidadao;
   nivelCasa: NivelCasa;
-  // Carteira / Conta Bancária (riqueza financeira líquida)
   dinheiro: number;
-  // Estoque físico apenas para consumo diário (com teto realista)
   comida: number;
+  // 3-Tier Supply Chain inventory for autonomous producers (Elo 1) & merchants (Elo 3)
+  graos: number;
+  minerio: number;
+  estoqueLojaComida: number;
+  custoLojaComida: number;
+  estoqueLojaBens: number;
+  custoLojaBens: number;
+  custoUnitario: number;
+  margemLucro: number;
   preco_aceitavel: number;
   preco_servico: number;
   diasSemComer: number;
   idadeDias: number;
+  expectativaBaseAnos: number;
   expectativaVidaAnos: number;
   desvioExpectativaPct: number;
-  // Atributos individuais (0 a 100)
   esforco: number;
   habilidade: number;
   sorte: number;
   ambicao: number;
-  // Demografia, Família & Genética
+  altruismo: number;
   perfilFamiliar: PerfilFamiliar;
   paiId: number | null;
   maeId: number | null;
   filhosIds: number[];
-  // Carreira & Mobilidade Social
   tier: TierSocial;
   tierAnterior: TierSocial;
+  tierNascimento: TierSocial;
+  notificouSelfMade: boolean;
   empresaId: number | null;
   cargo: CargoCidadao;
   salarioMensal: number;
@@ -104,8 +159,10 @@ export interface Cidadao {
   rendaAutonomaCiclo: number;
   rendaAutonomaUltimoMes: number;
   diasDesempregado: number;
+  beneficioSocialMes: number;
+  beneficioPrevidenciaMes: number;
+  recebeuBeneficioMes: boolean;
   patrimonioTotal: number;
-  // Histórico pessoal
   totalGanho: number;
   totalGasto: number;
   comprasRealizadas: number;
@@ -114,7 +171,6 @@ export interface Cidadao {
   filhosGerados: number;
   causaMorte?: 'fome' | 'velhice';
   vivo: boolean;
-  // Posição no mapa
   x: number;
   y: number;
   homeX: number;
@@ -137,6 +193,8 @@ export interface EventoLog {
 export interface PontoHistorico {
   dia: number;
   precoMedio: number;
+  precoGraos: number;
+  precoAtacado: number;
   populacao: number;
   mortesAcumuladas: number;
   dinheiroCirculacao: number;
@@ -168,7 +226,11 @@ export interface EstadoSimulacao {
   nascimentos: number;
   diasNascimentos: number[];
   taxaNatalidadeAnualPct: number;
+  taxaFecundidadeTotal: number;
+  dinheiroPerCapitaBase: number;
+  ultimoDiaImigracao: number;
   salarioMedioMensal: number;
+  salarioMedioPrivado: number;
   taxaDesempregoPct: number;
   totalOuroGarimpado: number;
   casasConstruidas: number;
@@ -179,16 +241,35 @@ export interface EstadoSimulacao {
   ultimoCicloCairam: number;
   aliquotaImposto: number;
   caixaGoverno: number;
+  arrecadacaoCiclo: number;
+  arrecadacaoUltimoMes: number;
   totalGastoObrasPublicas: number;
   reservaBanco: number;
   dividaPublica: number;
   creditoBancarioTotal: number;
   congelamentoAtivo: boolean;
   precoTeto: number;
+  // Phase 2: Estado & Políticas Públicas (0 / 'desligado' = Estado de Natureza)
+  tamanhoClassePoliticaPct: number;
+  salarioPoliticoRelativoPct: number;
+  metaFuncionalismoPct: number;
+  premioSalarialPublicoPct: number;
+  modoProgramaSocial: ModoProgramaSocial;
+  valorBeneficioSocialPct: number;
+  previdenciaPct: number;
+  investimentoSaudePct: number;
+  investimentoEducacaoPct: number;
+  investimentoInfraPct: number;
+  ultimoOrcamento: OrcamentoMensal;
+  ultimoDiaEleicao: number;
   precoMedioComida: number;
+  precoMedioGraos: number;
+  precoMedioAtacado: number;
+  estoqueTotalLojas: number;
   volumeComidaNegociada: number;
   escassezUltimaRodada: number;
   compradoresUltimaRodada: number;
+  rotasComerciais: RotaComercial[];
   historico: PontoHistorico[];
   logs: EventoLog[];
   nextLogId: number;
@@ -223,8 +304,10 @@ const SOBRENOMES = [
 const APELIDOS_OPCIONAIS = ['da Serra', 'do Vale', 'do Campo', 'da Praça', 'da Ponte', 'do Moinho'];
 const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   fazenda_avancada: ['AgroVale', 'Colheita Real', 'Granja Dourada', 'Terras do Sul', 'Semente Forte'],
+  padaria: ['Padaria Central', 'Moinho Dourado', 'Fornada Real', 'Panificadora', 'Boulangerie'],
   fabrica: ['Manufatura', 'Indústria', 'Oficina Central', 'Metalúrgica', 'Fiação'],
   luxo: ['Casa Nobre', 'Atelier Imperial', 'Galeria', 'Joalheria', 'Estúdio'],
+  mercado: ['Mercado Central', 'Empório da Praça', 'Armazém', 'Quitanda Real', 'Mercearia'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -254,6 +337,13 @@ const ROUPAS_GARIMPEIRO = [
   ['#854D0E', '#334155'],
 ];
 
+const ROUPAS_COMERCIANTE = [
+  ['#0284C7', '#0F172A'],
+  ['#0D9488', '#1E293B'],
+  ['#059669', '#334155'],
+  ['#2563EB', '#1E293B'],
+];
+
 export const NOMES_NIVEL_CASA: Record<NivelCasa, string> = {
   0: 'Tenda de Lona',
   1: 'Cabana de Madeira',
@@ -262,9 +352,11 @@ export const NOMES_NIVEL_CASA: Record<NivelCasa, string> = {
 };
 
 export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
-  fazenda_avancada: 'Fazenda Avançada',
-  fabrica: 'Fábrica de Bens',
-  luxo: 'Serviços de Luxo',
+  fazenda_avancada: 'Fazenda Avançada (Elo 1)',
+  padaria: 'Padaria / Alimentos (Elo 2)',
+  fabrica: 'Fábrica de Bens (Elo 2)',
+  luxo: 'Atelier de Luxo (Elo 2)',
+  mercado: 'Loja / Mercado (Elo 3)',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -277,15 +369,38 @@ export const ORDEM_TIERS: Record<TierSocial, number> = {
 
 export const EXPECTATIVA_MEDIA_VIDA = 78;
 export const PRECO_TETO_CONGELAMENTO = 6.0;
+export const PERCENTUAL_IMPRESSAO_MOEDA = 0.30;
 export const VALOR_IMPRESSAO_MOEDA = 3000;
 export const VALOR_PROGRAMA_SOCIAL = 1500;
 export const TAXA_JUROS_DIVIDA_30D = 0.06;
 export const TAXA_JUROS_BANCO_MENSAL = 0.08;
 const MAX_ESTOQUE_COMIDA_CONSUMIDOR = 4;
-const MAX_ESTOQUE_COMIDA_PRODUTOR = 10;
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * Core cascading price formula:
+ * Preco_Venda = (Custo_Unitario * (1 + Margem_Lucro)) * (1 + Aliquota_Imposto)
+ * Never sells below cost + current stage tax (except under legal Price Freeze cap).
+ */
+export function calcularPrecoComImposto(
+  custoUnitario: number,
+  margemLucro: number,
+  aliquotaImpostoPct: number
+): { precoVenda: number; baseSemImposto: number; imposto: number } {
+  const custoSeguro = Math.max(0.5, custoUnitario);
+  const margemSegura = Math.max(0.02, margemLucro);
+  const taxa = Math.max(0, aliquotaImpostoPct / 100);
+  const baseSemImposto = custoSeguro * (1 + margemSegura);
+  const imposto = baseSemImposto * taxa;
+  const precoVenda = baseSemImposto + imposto;
+  return {
+    precoVenda: Number(precoVenda.toFixed(2)),
+    baseSemImposto,
+    imposto,
+  };
 }
 
 export function gerarNomeAleatorio(nomesUsados?: Set<string>): string {
@@ -310,7 +425,9 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
       ? pick(ROUPAS_FAZENDEIRO)
       : profissao === 'garimpeiro'
         ? pick(ROUPAS_GARIMPEIRO)
-        : pick(ROUPAS_ARTESAO);
+        : profissao === 'comerciante'
+          ? pick(ROUPAS_COMERCIANTE)
+          : pick(ROUPAS_ARTESAO);
 
   let acessorio: Acessorio = 'nenhum';
   const r = Math.random();
@@ -320,6 +437,10 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
     else if (r < 0.92) acessorio = 'mochila';
   } else if (profissao === 'garimpeiro') {
     if (r < 0.72) acessorio = 'capacete';
+    else acessorio = 'mochila';
+  } else if (profissao === 'comerciante') {
+    if (r < 0.55) acessorio = 'avental';
+    else if (r < 0.85) acessorio = 'boina';
     else acessorio = 'mochila';
   } else {
     if (r < 0.42) acessorio = 'avental';
@@ -352,10 +473,30 @@ function posFazenda(idx: number, total: number, mapaSeed: number): { x: number; 
 function posOficina(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
   const offset = (mapaSeed % 77) * 0.081;
   const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.26;
-  const radius = 0.20 + Math.random() * 0.08;
+  const radius = 0.21 + Math.random() * 0.08;
   return {
     x: Math.max(0.13, Math.min(0.87, 0.5 + Math.cos(angle) * radius * 1.08)),
     y: Math.max(0.13, Math.min(0.87, 0.5 + Math.sin(angle) * radius * 0.90)),
+  };
+}
+
+function posComercio(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
+  const offset = (mapaSeed % 61) * 0.095;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+  const radius = 0.125 + Math.random() * 0.035;
+  return {
+    x: Math.max(0.32, Math.min(0.68, 0.5 + Math.cos(angle) * radius * 1.08)),
+    y: Math.max(0.32, Math.min(0.68, 0.5 + Math.sin(angle) * radius * 0.95)),
+  };
+}
+
+function posLojaPraca(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
+  const offset = (mapaSeed % 43) * 0.14 + 0.35;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2;
+  const radius = 0.088;
+  return {
+    x: Math.max(0.37, Math.min(0.63, 0.5 + Math.cos(angle) * radius * 1.15)),
+    y: Math.max(0.37, Math.min(0.63, 0.5 + Math.sin(angle) * radius * 0.96)),
   };
 }
 
@@ -369,6 +510,18 @@ function posGarimpo(idx: number, total: number, mapaSeed: number): { x: number; 
   };
 }
 
+function posHomePorProfissao(
+  profissao: Profissao,
+  idx: number,
+  total: number,
+  mapaSeed: number
+): { x: number; y: number } {
+  if (profissao === 'fazendeiro') return posFazenda(idx, total, mapaSeed);
+  if (profissao === 'garimpeiro') return posGarimpo(idx, total, mapaSeed);
+  if (profissao === 'comerciante') return posComercio(idx, total, mapaSeed);
+  return posOficina(idx, total, mapaSeed);
+}
+
 function gerarExpectativaIndividual(): { anos: number; desvioPct: number } {
   const u = (Math.random() + Math.random()) / 2;
   const desvioPct = Math.round(-18 + u * 40);
@@ -376,8 +529,16 @@ function gerarExpectativaIndividual(): { anos: number; desvioPct: number } {
   return { anos, desvioPct };
 }
 
-function herdarAtributo(a: number, b: number): number {
+function herdarAtributo(a: number, b: number, origemBase = false): number {
   const media = (a + b) / 2;
+  if (origemBase) {
+    // Broad genetic variance in Base families + 18% "self-made" high-potential spark
+    if (Math.random() < 0.18) {
+      return 78 + Math.floor(Math.random() * 22);
+    }
+    const variacaoAmpla = (Math.random() - 0.5) * 66;
+    return Math.max(5, Math.min(100, Math.round(media + variacaoAmpla)));
+  }
   const variacao = (Math.random() - 0.5) * 34;
   return Math.max(5, Math.min(100, Math.round(media + variacao)));
 }
@@ -386,8 +547,11 @@ interface GeneticaOpcional {
   esforco: number;
   habilidade: number;
   ambicao: number;
+  altruismo: number;
   paiId: number | null;
   maeId: number | null;
+  sexo?: 'F' | 'M';
+  tierNascimento?: TierSocial;
 }
 
 function criarCidadao(
@@ -403,44 +567,54 @@ function criarCidadao(
   precoBase?: number,
   genetica?: GeneticaOpcional
 ): Cidadao {
-  const home =
-    profissao === 'fazendeiro'
-      ? posFazenda(idxInGroup, totalInGroup, mapaSeed)
-      : profissao === 'garimpeiro'
-        ? posGarimpo(idxInGroup, totalInGroup, mapaSeed)
-        : posOficina(idxInGroup, totalInGroup, mapaSeed);
-
+  const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mapaSeed);
   const precoInicial =
-    precoBase ?? (profissao === 'fazendeiro' ? 9.5 + Math.random() * 3.5 : 10.5 + Math.random() * 4.5);
+    precoBase ?? (profissao === 'fazendeiro' ? 4.2 + Math.random() * 1.3 : 4.5 + Math.random() * 1.5);
 
   const exp = gerarExpectativaIndividual();
   const anos = idadeInicialAnos ?? 18 + Math.floor(Math.random() * 19);
-  const dinheiro = dinheiroInicial ?? 80 + Math.random() * 50;
+  const dinheiro =
+    dinheiroInicial ??
+    (profissao === 'comerciante' ? 120 + Math.random() * 50 : 85 + Math.random() * 50);
+  const sexo: 'F' | 'M' = genetica?.sexo ?? (id % 2 === 0 ? 'F' : 'M');
 
   return {
     id,
     nome: gerarNomeAleatorio(nomesUsados),
+    sexo,
     profissao,
     aparencia: gerarAparenciaUnica(profissao),
     nivelCasa: 0,
     dinheiro,
-    comida: comidaInicial ?? 2,
+    comida: comidaInicial ?? 2.5,
+    graos: profissao === 'fazendeiro' ? 5 : 0,
+    minerio: profissao === 'garimpeiro' ? 3 : 0,
+    estoqueLojaComida: profissao === 'comerciante' ? 6 : 0,
+    custoLojaComida: 3.2,
+    estoqueLojaBens: profissao === 'comerciante' ? 2 : 0,
+    custoLojaBens: 4.8,
+    custoUnitario: profissao === 'fazendeiro' ? 1.35 : profissao === 'garimpeiro' ? 1.8 : 3.2,
+    margemLucro: 0.16,
     preco_aceitavel: Number(precoInicial.toFixed(2)),
-    preco_servico: Number((8.0 + Math.random() * 4.0).toFixed(2)),
+    preco_servico: Number((6.0 + Math.random() * 3.0).toFixed(2)),
     diasSemComer: 0,
     idadeDias: anos * 365 + (idadeInicialAnos === 0 ? 0 : Math.floor(Math.random() * 365)),
+    expectativaBaseAnos: exp.anos,
     expectativaVidaAnos: exp.anos,
     desvioExpectativaPct: exp.desvioPct,
     esforco: genetica ? genetica.esforco : 15 + Math.floor(Math.random() * 85),
     habilidade: genetica ? genetica.habilidade : 15 + Math.floor(Math.random() * 85),
     sorte: Math.floor(Math.random() * 101),
     ambicao: genetica ? genetica.ambicao : Math.floor(Math.random() * 101),
+    altruismo: genetica ? genetica.altruismo : Math.floor(Math.random() * 101),
     perfilFamiliar: Math.random() < 0.5 ? 'Dinastia' : 'Focado',
     paiId: genetica ? genetica.paiId : null,
     maeId: genetica ? genetica.maeId : null,
     filhosIds: [],
     tier: 'Classe Trabalhadora',
     tierAnterior: 'Classe Trabalhadora',
+    tierNascimento: genetica?.tierNascimento ?? 'Classe Trabalhadora',
+    notificouSelfMade: false,
     empresaId: null,
     cargo: 'Autônomo',
     salarioMensal: 0,
@@ -448,6 +622,9 @@ function criarCidadao(
     rendaAutonomaCiclo: 0,
     rendaAutonomaUltimoMes: 180,
     diasDesempregado: 0,
+    beneficioSocialMes: 0,
+    beneficioPrevidenciaMes: 0,
+    recebeuBeneficioMes: false,
     patrimonioTotal: dinheiro,
     totalGanho: 0,
     totalGasto: 0,
@@ -462,7 +639,10 @@ function criarCidadao(
     homeY: home.y,
     targetX: home.x,
     targetY: home.y,
-    ultimaAcao: 'Montou acampamento inicial',
+    ultimaAcao:
+      profissao === 'comerciante'
+        ? 'Montou banca de varejo na praça central'
+        : 'Montou acampamento inicial',
     comprouHoje: false,
     vendeuHoje: 0,
     foiAoMercadoHoje: false,
@@ -475,14 +655,32 @@ function criarEmpresaInicial(
   setor: SetorEmpresa,
   capitalProprio: number,
   emprestimo: number,
+  mapaSeed: number,
+  idxLoja = 0,
   precoFatorInicial = 1.0,
   salarioBaseOverride?: number
 ): Empresa {
   const salarioBase =
     salarioBaseOverride ??
-    (setor === 'fazenda_avancada' ? 185 : setor === 'fabrica' ? 215 : 255);
+    (setor === 'fazenda_avancada'
+      ? 185
+      : setor === 'padaria'
+        ? 195
+        : setor === 'mercado'
+          ? 200
+          : setor === 'fabrica'
+            ? 215
+            : 255);
   const proLabore = Math.round(salarioBase * 1.55);
   const caixaInicial = capitalProprio + emprestimo;
+
+  const pos =
+    setor === 'mercado'
+      ? posLojaPraca(idxLoja, Math.max(3, idxLoja + 1), mapaSeed)
+      : {
+          x: Math.max(0.14, Math.min(0.86, dono.homeX + (Math.random() - 0.5) * 0.05)),
+          y: Math.max(0.14, Math.min(0.86, dono.homeY + (Math.random() - 0.5) * 0.05)),
+        };
 
   const emp: Empresa = {
     id: empresaId,
@@ -502,14 +700,45 @@ function criarEmpresaInicial(
     ciclosPrejuizo: 0,
     vagasAbertas: 0,
     funcionariosIds: [],
-    x: Math.max(0.14, Math.min(0.86, dono.homeX + (Math.random() - 0.5) * 0.05)),
-    y: Math.max(0.14, Math.min(0.86, dono.homeY + (Math.random() - 0.5) * 0.05)),
+    x: pos.x,
+    y: pos.y,
     ativa: true,
+    estoqueInsumo: setor === 'padaria' ? 28 : setor === 'fabrica' ? 14 : setor === 'luxo' ? 10 : 0,
+    custoInsumoMedio: setor === 'padaria' ? 1.55 : 2.1,
+    estoqueProduto:
+      setor === 'fazenda_avancada'
+        ? 26
+        : setor === 'padaria'
+          ? 20
+          : setor === 'mercado'
+            ? 20
+            : setor === 'fabrica'
+              ? 10
+              : 6,
+    custoUnitario:
+      setor === 'fazenda_avancada'
+        ? 1.35
+        : setor === 'padaria'
+          ? 2.65
+          : setor === 'mercado'
+            ? 3.25
+            : setor === 'fabrica'
+              ? 4.2
+              : 7.4,
+    estoqueBens: setor === 'mercado' ? 8 : 0,
+    custoUnitarioBens: 4.8,
+    margemLucro: 0.16,
+    vendasDia: 0,
+    encalheDias: 0,
   };
 
   dono.empresaId = emp.id;
   dono.cargo = 'Dono / CEO';
   dono.salarioMensal = proLabore;
+  if (setor === 'mercado') {
+    dono.profissao = 'comerciante';
+    dono.aparencia = gerarAparenciaUnica('comerciante');
+  }
   return emp;
 }
 
@@ -543,7 +772,6 @@ function recalcularTiersEDistribuicao(
     if (e.ativa) empresasById.set(e.id, e);
   }
 
-  // Real financial net worth: liquid bank account money + equity value of owned company
   for (const c of vivos) {
     let valEmp = 0;
     if (c.empresaId !== null && c.cargo === 'Dono / CEO') {
@@ -603,6 +831,20 @@ function recalcularTiersEDistribuicao(
     }
 
     c.tier = novoTier;
+
+    if (
+      estado.dia > 0 &&
+      c.tierNascimento === 'Base da Pirâmide' &&
+      (novoTier === 'Elite' || novoTier === 'Magnatas') &&
+      !c.notificouSelfMade
+    ) {
+      c.notificouSelfMade = true;
+      adicionarLog(
+        estado,
+        'mobilidade',
+        `Dia ${estado.dia}: Circulação das Elites ("Self-Made") — ${c.nome}, nascido(a) na Base da Pirâmide, ascendeu para ${novoTier}!`
+      );
+    }
   }
 
   const denom = Math.max(1, totalRiqueza);
@@ -619,8 +861,9 @@ function recalcularTiersEDistribuicao(
 
 export function criarEstadoInicial(): EstadoSimulacao {
   const mapaSeed = Math.floor(Math.random() * 900000) + 100000;
-  const totalFazendeiros = 23;
-  const totalArtesaos = 34;
+  const totalFazendeiros = 20;
+  const totalArtesaos = 25;
+  const totalComerciantes = 12;
   const totalGarimpeiros = 3;
   const cidadaos: Cidadao[] = [];
   const nomesUsados = new Set<string>();
@@ -636,6 +879,11 @@ export function criarEstadoInicial(): EstadoSimulacao {
       criarCidadao(nextId++, 'artesao', i, totalArtesaos, mapaSeed, nomesUsados)
     );
   }
+  for (let i = 0; i < totalComerciantes; i++) {
+    cidadaos.push(
+      criarCidadao(nextId++, 'comerciante', i, totalComerciantes, mapaSeed, nomesUsados)
+    );
+  }
   for (let i = 0; i < totalGarimpeiros; i++) {
     cidadaos.push(
       criarCidadao(nextId++, 'garimpeiro', i, totalGarimpeiros, mapaSeed, nomesUsados)
@@ -644,23 +892,60 @@ export function criarEstadoInicial(): EstadoSimulacao {
 
   const empresas: Empresa[] = [];
   let nextEmpresaId = 1;
-  const candidatos = [...cidadaos]
-    .filter((c) => c.profissao !== 'garimpeiro')
-    .sort((a, b) => b.ambicao + b.sorte - (a.ambicao + a.sorte));
-  const setoresIniciais: SetorEmpresa[] = ['fazenda_avancada', 'fabrica', 'luxo'];
 
-  for (let i = 0; i < setoresIniciais.length && i < candidatos.length; i++) {
-    const dono = candidatos[i];
+  const setoresIniciais: SetorEmpresa[] = [
+    'fazenda_avancada',
+    'padaria',
+    'padaria',
+    'padaria',
+    'fabrica',
+    'luxo',
+    'mercado',
+    'mercado',
+    'mercado',
+  ];
+
+  let lojaIdx = 0;
+  for (const setor of setoresIniciais) {
+    const profPreferida: Profissao =
+      setor === 'fazenda_avancada'
+        ? 'fazendeiro'
+        : setor === 'mercado'
+          ? 'comerciante'
+          : 'artesao';
+    const candidatos = cidadaos
+      .filter((c) => c.empresaId === null && c.profissao === profPreferida)
+      .sort((a, b) => b.ambicao + b.sorte - (a.ambicao + a.sorte));
+    const dono = candidatos[0];
+    if (!dono) continue;
     dono.dinheiro += 240;
-    const capProprio = Math.min(dono.dinheiro * 0.55, 160);
+    const capProprio = Math.min(dono.dinheiro * 0.55, 170);
     dono.dinheiro -= capProprio;
-    const emp = criarEmpresaInicial(nextEmpresaId++, dono, setoresIniciais[i], capProprio, 220);
+    const emp = criarEmpresaInicial(
+      nextEmpresaId++,
+      dono,
+      setor,
+      capProprio,
+      220,
+      mapaSeed,
+      setor === 'mercado' ? lojaIdx++ : 0
+    );
     empresas.push(emp);
   }
 
   for (const emp of empresas) {
-    const vagas = 4;
-    const setorProf: Profissao = emp.setor === 'fazenda_avancada' ? 'fazendeiro' : 'artesao';
+    const vagas =
+      emp.setor === 'padaria' || emp.setor === 'fazenda_avancada'
+        ? 3
+        : emp.setor === 'mercado'
+          ? 1
+          : 2;
+    const setorProf: Profissao =
+      emp.setor === 'fazenda_avancada'
+        ? 'fazendeiro'
+        : emp.setor === 'mercado'
+          ? 'comerciante'
+          : 'artesao';
     const candidatosSetor = cidadaos
       .filter((c) => c.empresaId === null && c.profissao === setorProf)
       .sort((a, b) => b.sorte + Math.random() * 35 - (a.sorte + Math.random() * 35));
@@ -669,7 +954,6 @@ export function criarEstadoInicial(): EstadoSimulacao {
       worker.empresaId = emp.id;
       worker.cargo = 'Operário';
       worker.salarioMensal = emp.salarioBase;
-      // Initial signing liquidity so monthly Day-30 payroll works smoothly from Month 1
       worker.dinheiro += Math.round(emp.salarioBase * 0.35);
       emp.funcionariosIds.push(worker.id);
       worker.ultimaAcao = `Contratado por ${emp.nome} ($${emp.salarioBase}/mês)`;
@@ -685,7 +969,11 @@ export function criarEstadoInicial(): EstadoSimulacao {
   }
 
   const assalariadosInit = cidadaos.filter(
-    (c) => c.empresaId !== null && c.cargo !== 'Dono / CEO' && c.cargo !== 'Autônomo' && c.cargo !== 'Desempregado'
+    (c) =>
+      c.empresaId !== null &&
+      c.cargo !== 'Dono / CEO' &&
+      c.cargo !== 'Autônomo' &&
+      c.cargo !== 'Desempregado'
   );
   const salMedioInit =
     assalariadosInit.length > 0
@@ -697,6 +985,9 @@ export function criarEstadoInicial(): EstadoSimulacao {
       : 0;
   const desempInit = cidadaos.filter((c) => c.cargo === 'Desempregado').length;
   const taxaDesempInit = Number(((desempInit / Math.max(1, cidadaos.length)) * 100).toFixed(1));
+
+  const dinheiroInicialTotal = cidadaos.reduce((acc, c) => acc + c.dinheiro, 0);
+  const dinheiroPerCapitaBase = Math.max(80, dinheiroInicialTotal / Math.max(1, cidadaos.length));
 
   const estado: EstadoSimulacao = {
     mapaSeed,
@@ -710,7 +1001,11 @@ export function criarEstadoInicial(): EstadoSimulacao {
     nascimentos: 0,
     diasNascimentos: [],
     taxaNatalidadeAnualPct: 0,
+    taxaFecundidadeTotal: 2.8,
+    dinheiroPerCapitaBase,
+    ultimoDiaImigracao: -999,
     salarioMedioMensal: salMedioInit,
+    salarioMedioPrivado: salMedioInit || 195,
     taxaDesempregoPct: taxaDesempInit,
     totalOuroGarimpado: 0,
     casasConstruidas: 0,
@@ -721,16 +1016,56 @@ export function criarEstadoInicial(): EstadoSimulacao {
     ultimoCicloCairam: 0,
     aliquotaImposto: 0,
     caixaGoverno: 0,
+    arrecadacaoCiclo: 0,
+    arrecadacaoUltimoMes: 0,
     totalGastoObrasPublicas: 0,
     reservaBanco: 600,
     dividaPublica: 0,
     creditoBancarioTotal: empresas.reduce((s, e) => s + e.dividaBanco, 0),
     congelamentoAtivo: false,
     precoTeto: PRECO_TETO_CONGELAMENTO,
-    precoMedioComida: 11.5,
+    tamanhoClassePoliticaPct: 0,
+    salarioPoliticoRelativoPct: 0,
+    metaFuncionalismoPct: 0,
+    premioSalarialPublicoPct: 0,
+    modoProgramaSocial: 'desligado',
+    valorBeneficioSocialPct: 0,
+    previdenciaPct: 0,
+    investimentoSaudePct: 0,
+    investimentoEducacaoPct: 0,
+    investimentoInfraPct: 0,
+    ultimoOrcamento: {
+      diaReferencia: 0,
+      arrecadacao: 0,
+      gastoPoliticos: 0,
+      gastoServidores: 0,
+      gastoProgramasSociais: 0,
+      gastoPrevidencia: 0,
+      gastoSaude: 0,
+      gastoEducacao: 0,
+      gastoInfraestrutura: 0,
+      jurosDivida: 0,
+      totalGastos: 0,
+      saldo: 0,
+      dividaEmitidaMes: 0,
+      moedaImpressaJurosMes: 0,
+      numPoliticos: 0,
+      numServidores: 0,
+      beneficiariosSociais: 0,
+      beneficiariosPrevidencia: 0,
+      salarioPoliticoMes: 0,
+      salarioServidorMes: 0,
+      valorBeneficioMes: 0,
+    },
+    ultimoDiaEleicao: -999,
+    precoMedioComida: 4.35,
+    precoMedioGraos: 1.65,
+    precoMedioAtacado: 3.15,
+    estoqueTotalLojas: 98,
     volumeComidaNegociada: 0,
     escassezUltimaRodada: 0,
     compradoresUltimaRodada: 0,
+    rotasComerciais: [],
     historico: [],
     logs: [
       {
@@ -738,7 +1073,7 @@ export function criarEstadoInicial(): EstadoSimulacao {
         dia: 0,
         tipo: 'demografia',
         mensagem:
-          'Sociedade fundada com 60 cidadãos, mercado de trabalho dinâmico (salários mensais por oferta/procura), genética e herança.',
+          'Sociedade fundada no Estado de Natureza com cadeia produtiva em 3 elos: Produtores Primários → Padarias & Fábricas → Comerciantes na Praça Central.',
       },
     ],
     nextLogId: 2,
@@ -746,14 +1081,27 @@ export function criarEstadoInicial(): EstadoSimulacao {
   };
 
   const dist = recalcularTiersEDistribuicao(estado, false);
+  let jovensInitCount = 0;
+  for (const c of estado.cidadaos) {
+    c.tierNascimento = c.tier;
+    if (c.tier === 'Base da Pirâmide') {
+      // Base da Pirâmide inicia com baixa instrução (12-42), gerando TFR inicial 4-6 (ou 7-11 se < 20)
+      c.habilidade = Math.max(12, Math.min(42, Math.round(12 + (c.habilidade / 100) * 30)));
+    }
+    if (c.cargo !== 'Dono / CEO' && jovensInitCount < 6 && c.id % 9 === 0) {
+      // Inclui jovens de 16-17 anos na força ativa para transição demográfica visível via Educação (<18a)
+      c.idadeDias = (16 + (jovensInitCount % 2)) * 365 + Math.floor(Math.random() * 180);
+      jovensInitCount += 1;
+    }
+  }
+  estado.taxaFecundidadeTotal = calcularTaxaFecundidadeTotal(estado, estado.cidadaos, estado.precoMedioComida, 0);
   const dinheiroTotal = cidadaos.reduce((acc, c) => acc + c.dinheiro, 0);
-  const precoMedio =
-    cidadaos.reduce((acc, c) => acc + c.preco_aceitavel, 0) / cidadaos.length;
-  estado.precoMedioComida = Number(precoMedio.toFixed(2));
 
   estado.historico.push({
     dia: 0,
     precoMedio: estado.precoMedioComida,
+    precoGraos: estado.precoMedioGraos,
+    precoAtacado: estado.precoMedioAtacado,
     populacao: cidadaos.length,
     mortesAcumuladas: 0,
     dinheiroCirculacao: Number(dinheiroTotal.toFixed(2)),
@@ -776,6 +1124,72 @@ export function criarEstadoInicial(): EstadoSimulacao {
   return estado;
 }
 
+function calcularMetaFecundidadeMulher(
+  estado: EstadoSimulacao,
+  mulher: Cidadao,
+  precoAtual: number,
+  escassezPctAtual: number
+): number {
+  const variacaoIndividual = ((mulher.id * 37) % 100) / 100; // deterministic 0..0.99 per woman
+  const indiceMonetario = Math.max(
+    1.0,
+    estado.cidadaos
+      .filter((c) => c.vivo)
+      .reduce((s, c) => s + c.dinheiro, 0) /
+      Math.max(1, estado.cidadaos.filter((c) => c.vivo).length * estado.dinheiroPerCapitaBase)
+  );
+  const precoReal = precoAtual / Math.max(1, indiceMonetario);
+  const criseOuPrecoAlto = escassezPctAtual >= 15 || precoReal >= 7.2 || estado.congelamentoAtivo && escassezPctAtual >= 10;
+
+  if (mulher.tier === 'Base da Pirâmide') {
+    // Education-driven Demographic Transition: as skill/education rises, Base fertility drops smoothly toward 1.5-2.0
+    if (mulher.habilidade >= 65) {
+      return Number((1.5 + variacaoIndividual * 0.5).toFixed(2));
+    }
+    if (mulher.habilidade >= 48) {
+      const t = (mulher.habilidade - 48) / 17; // 0..1
+      const baseMedia = 4.5 - t * 2.7;
+      return Number((baseMedia + variacaoIndividual * 0.6).toFixed(2));
+    }
+    if (mulher.habilidade < 20 || criseOuPrecoAlto) {
+      // Very low education (<20) or crisis/high prices -> 7 to 11 children/woman survival strategy
+      return Number((7.0 + variacaoIndividual * 4.0).toFixed(2));
+    }
+    // Standard Base da Pirâmide -> 4 to 6 children/woman
+    return Number((4.0 + variacaoIndividual * 2.0).toFixed(2));
+  }
+
+  if (mulher.tier === 'Elite' || mulher.tier === 'Magnatas') {
+    if (mulher.perfilFamiliar === 'Dinastia') {
+      return Number((4.0 + variacaoIndividual * 3.0).toFixed(2)); // 4 to 7
+    }
+    return Number((variacaoIndividual < 0.45 ? 0 : 1).toFixed(2)); // 0 to 1
+  }
+
+  // Classe Trabalhadora & Classe Média Alta -> 1.4 to 1.9, lower with higher effort at work
+  const fatorEsforco = 1 - Math.max(0, Math.min(1, mulher.esforco / 100));
+  return Number((1.4 + fatorEsforco * 0.4 + variacaoIndividual * 0.1).toFixed(2));
+}
+
+function calcularTaxaFecundidadeTotal(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  precoAtual: number,
+  escassezPctAtual: number
+): number {
+  const mulheresFerteis = vivos.filter((c) => {
+    const ia = c.idadeDias / 365;
+    return c.sexo === 'F' && ia >= 18 && ia <= 45;
+  });
+  const grupo = mulheresFerteis.length > 0 ? mulheresFerteis : vivos.filter((c) => c.sexo === 'F');
+  if (grupo.length === 0) return 0;
+  const somaMetas = grupo.reduce(
+    (s, m) => s + Math.max(m.filhosGerados, calcularMetaFecundidadeMulher(estado, m, precoAtual, escassezPctAtual)),
+    0
+  );
+  return Number((somaMetas / grupo.length).toFixed(2));
+}
+
 function adicionarLog(
   estado: EstadoSimulacao,
   tipo: LogTipo,
@@ -792,12 +1206,111 @@ function adicionarLog(
   }
 }
 
+function atualizarCustoMedio(
+  estoqueAtual: number,
+  custoAtual: number,
+  qtdNova: number,
+  custoNovo: number
+): number {
+  const tot = estoqueAtual + qtdNova;
+  if (tot <= 0) return custoNovo;
+  return Number(((estoqueAtual * custoAtual + qtdNova * custoNovo) / tot).toFixed(2));
+}
+
+function temPoliticaFase2Ativa(estado: EstadoSimulacao): boolean {
+  return (
+    estado.tamanhoClassePoliticaPct > 0 ||
+    estado.metaFuncionalismoPct > 0 ||
+    (estado.modoProgramaSocial !== 'desligado' && estado.valorBeneficioSocialPct > 0) ||
+    estado.previdenciaPct > 0 ||
+    estado.investimentoSaudePct > 0 ||
+    estado.investimentoEducacaoPct > 0 ||
+    estado.investimentoInfraPct > 0
+  );
+}
+
+function calcularSalarioReferenciaPrivado(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  pressaoMonetaria: number
+): number {
+  const assPriv = vivos.filter(
+    (c) =>
+      c.idadeDias >= 16 * 365 &&
+      c.empresaId !== null &&
+      c.cargo !== 'Dono / CEO' &&
+      c.cargo !== 'Político' &&
+      c.cargo !== 'Servidor Público' &&
+      c.cargo !== 'Autônomo' &&
+      c.cargo !== 'Desempregado'
+  );
+  if (assPriv.length > 0) {
+    const soma = assPriv.reduce((s, c) => s + c.salarioMensal, 0);
+    return Math.max(80, Math.round(soma / assPriv.length));
+  }
+  return Math.max(120, Math.round(195 * Math.max(0.85, pressaoMonetaria)));
+}
+
+function removerDeEmpresaSeAplicavel(
+  estado: EstadoSimulacao,
+  vivosById: Map<number, Cidadao>,
+  c: Cidadao,
+  motivo: string
+): void {
+  if (c.empresaId === null) {
+    c.adiantamentoCiclo = 0;
+    c.diasDesempregado = 0;
+    return;
+  }
+  const emp = estado.empresas.find((e) => e.ativa && e.id === c.empresaId);
+  if (emp) {
+    if (c.cargo === 'Dono / CEO' && emp.donoId === c.id) {
+      emp.funcionariosIds = emp.funcionariosIds.filter((id) => id !== c.id && vivosById.has(id));
+      if (emp.funcionariosIds.length > 0) {
+        const sucessorId = emp.funcionariosIds.shift()!;
+        const sucessor = vivosById.get(sucessorId);
+        if (sucessor) {
+          emp.donoId = sucessor.id;
+          sucessor.cargo = 'Dono / CEO';
+          sucessor.salarioMensal = emp.proLabore;
+          sucessor.ultimaAcao = `Assumiu comando de ${emp.nome} (${motivo})`;
+        } else {
+          emp.ativa = false;
+        }
+      } else {
+        if (emp.caixa > 0) {
+          if (emp.dividaBanco > 0) {
+            const pagBanco = Math.min(emp.caixa, emp.dividaBanco);
+            estado.reservaBanco += pagBanco;
+            emp.caixa -= pagBanco;
+          }
+          c.dinheiro += emp.caixa;
+          c.totalGanho += emp.caixa;
+          emp.caixa = 0;
+        }
+        emp.ativa = false;
+      }
+    } else {
+      emp.funcionariosIds = emp.funcionariosIds.filter((id) => id !== c.id);
+    }
+  }
+  c.empresaId = null;
+  c.adiantamentoCiclo = 0;
+  c.diasDesempregado = 0;
+}
+
+function aplicarAjusteExpectativaSaude(estado: EstadoSimulacao, c: Cidadao): void {
+  const bonusSaude = 1 + 0.16 * (estado.investimentoSaudePct / 100);
+  c.expectativaVidaAnos = Number((c.expectativaBaseAnos * bonusSaude).toFixed(1));
+}
+
 function executarUmDiaMutavel(
   estado: EstadoSimulacao,
   registrarPontoHistorico: boolean,
   nomesUsados: Set<string>
 ): void {
   estado.dia += 1;
+  estado.rotasComerciais = [];
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   if (vivos.length === 0) return;
 
@@ -806,9 +1319,192 @@ function executarUmDiaMutavel(
 
   const empresasAtivas = estado.empresas.filter((e) => e.ativa);
   const empresasById = new Map<number, Empresa>();
-  for (const e of empresasAtivas) empresasById.set(e.id, e);
+  for (const e of empresasAtivas) {
+    e.vendasDia = 0;
+    empresasById.set(e.id, e);
+  }
 
-  // 1. Price-Reactive Supply, Unemployed Transition & Dynamic Profession Migration
+  const dinheiroTotalInicioPre = vivos.reduce((acc, x) => acc + x.dinheiro, 0);
+  const dinheiroPerCapitaPre = dinheiroTotalInicioPre / Math.max(1, vivos.length);
+  const indiceMonetario = Math.max(
+    0.85,
+    dinheiroPerCapitaPre / Math.max(1, estado.dinheiroPerCapitaBase)
+  );
+  const pressaoMonetaria = indiceMonetario;
+  const salPrivRefDia = calcularSalarioReferenciaPrivado(estado, vivos, indiceMonetario);
+  estado.salarioMedioPrivado = salPrivRefDia;
+
+  const fatorCascataAtual = Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
+  const precoEquilibrioComida = 4.4 * indiceMonetario * fatorCascataAtual;
+  const sinalAltaPreco = estado.precoMedioComida > precoEquilibrioComida * 1.20;
+
+  // Infrastructure productivity multiplier for all private firms (0% = 1.0x, 100% = 1.45x)
+  const infraFator = 1 + 0.45 * (estado.investimentoInfraPct / 100);
+
+  // 0. State Institutions: Classe Política & Concurso Público
+  const salPoliticoAtual = Math.max(
+    30,
+    Math.round(salPrivRefDia * (1 + estado.salarioPoliticoRelativoPct / 100))
+  );
+  const salServidorAtual = Math.max(
+    40,
+    Math.round(salPrivRefDia * (1 + estado.premioSalarialPublicoPct / 100))
+  );
+
+  // 0a. Classe Política (Representação)
+  const politicosAtuais = vivos.filter((c) => c.cargo === 'Político');
+  const alvoPoliticos =
+    estado.tamanhoClassePoliticaPct <= 0
+      ? 0
+      : Math.max(1, Math.round(vivos.length * (estado.tamanhoClassePoliticaPct / 100)));
+
+  for (const pol of politicosAtuais) {
+    pol.salarioMensal = salPoliticoAtual;
+  }
+
+  const precisaEleicaoGeral =
+    alvoPoliticos > 0 && estado.dia - estado.ultimoDiaEleicao >= 365;
+  if (precisaEleicaoGeral && politicosAtuais.length > 0) {
+    // Periodic democratic turnover: up to half of seats can be challenged by ambitious citizens
+    const renovaveis = [...politicosAtuais]
+      .sort((a, b) => a.ambicao + a.sorte - (b.ambicao + b.sorte))
+      .slice(0, Math.max(1, Math.floor(politicosAtuais.length / 2)));
+    for (const r of renovaveis) {
+      if (Math.random() < 0.55) {
+        r.cargo = 'Autônomo';
+        r.salarioMensal = 0;
+        r.ultimaAcao = 'Deixou mandato político após eleição';
+      }
+    }
+    estado.ultimoDiaEleicao = estado.dia;
+  }
+
+  const politicosPosRenov = vivos.filter((c) => c.cargo === 'Político');
+  if (politicosPosRenov.length > alvoPoliticos) {
+    const excesso = politicosPosRenov.length - alvoPoliticos;
+    const sair = [...politicosPosRenov]
+      .sort((a, b) => a.ambicao - b.ambicao)
+      .slice(0, excesso);
+    for (const s of sair) {
+      s.cargo = 'Autônomo';
+      s.salarioMensal = 0;
+      s.ultimaAcao = 'Mandato encerrado por redução da Classe Política';
+    }
+  } else if (
+    politicosPosRenov.length < alvoPoliticos &&
+    (estado.dia % 30 === 0 || politicosPosRenov.length === 0 || precisaEleicaoGeral)
+  ) {
+    const vagasPol = alvoPoliticos - politicosPosRenov.length;
+    const salarioAtrativo = estado.salarioPoliticoRelativoPct >= 80;
+    const candidatosPol = vivos
+      .filter(
+        (c) =>
+          c.idadeDias >= 18 * 365 &&
+          c.cargo !== 'Político' &&
+          c.cargo !== 'Servidor Público' &&
+          (salarioAtrativo || c.cargo !== 'Dono / CEO')
+      )
+      .sort(
+        (a, b) =>
+          b.ambicao * 0.65 +
+          b.sorte * 0.25 +
+          b.habilidade * 0.10 -
+          (a.ambicao * 0.65 + a.sorte * 0.25 + a.habilidade * 0.10)
+      );
+
+    let eleitos = 0;
+    for (const cand of candidatosPol) {
+      if (eleitos >= vagasPol) break;
+      removerDeEmpresaSeAplicavel(estado, vivosById, cand, 'eleito para cargo político');
+      cand.cargo = 'Político';
+      cand.salarioMensal = salPoliticoAtual;
+      cand.ultimaAcao = `Eleito Político ($${salPoliticoAtual}/mês)`;
+      eleitos += 1;
+    }
+    if (eleitos > 0) {
+      estado.ultimoDiaEleicao = estado.dia;
+      adicionarLog(
+        estado,
+        'politica',
+        `Dia ${estado.dia}: Eleição preencheu ${eleitos} cadeira(s) da Classe Política (salário $${salPoliticoAtual}/mês).`
+      );
+    }
+  }
+
+  // 0b. Concurso Público Orgânico e Funcionalismo
+  const servidoresAtuais = vivos.filter((c) => c.cargo === 'Servidor Público');
+  const adultosAtivos = vivos.filter((c) => c.idadeDias >= 16 * 365);
+  const alvoServidores =
+    estado.metaFuncionalismoPct <= 0
+      ? 0
+      : Math.max(1, Math.round(adultosAtivos.length * (estado.metaFuncionalismoPct / 100)));
+
+  for (const srv of servidoresAtuais) {
+    srv.salarioMensal = salServidorAtual;
+  }
+
+  if (servidoresAtuais.length > alvoServidores) {
+    const excesso = servidoresAtuais.length - alvoServidores;
+    const dispensados = [...servidoresAtuais]
+      .sort((a, b) => a.habilidade - b.habilidade)
+      .slice(0, excesso);
+    for (const d of dispensados) {
+      d.cargo = 'Autônomo';
+      d.salarioMensal = 0;
+      d.ultimaAcao = 'Desligado após redução da meta de funcionalismo';
+    }
+  } else if (
+    servidoresAtuais.length < alvoServidores &&
+    (estado.dia % 30 === 0 || servidoresAtuais.length === 0 || estado.dia % 7 === 0)
+  ) {
+    const vagasSrv = alvoServidores - servidoresAtuais.length;
+    const premioPositivo = estado.premioSalarialPublicoPct > 0;
+    const inscritos = vivos
+      .filter((c) => {
+        if (c.idadeDias < 16 * 365 || c.cargo === 'Político' || c.cargo === 'Servidor Público') {
+          return false;
+        }
+        if (premioPositivo) {
+          // Skilled and ambitious citizens leave private companies or skip entrepreneurship for public exam
+          return (
+            c.cargo === 'Desempregado' ||
+            c.habilidade >= 45 ||
+            c.ambicao >= 45 ||
+            salServidorAtual > c.salarioMensal * 0.95
+          );
+        }
+        // When public wage <= private wage, only high altruismo or unemployed/low-income apply
+        return (
+          c.altruismo >= 65 ||
+          c.cargo === 'Desempregado' ||
+          (c.cargo === 'Autônomo' && c.rendaAutonomaUltimoMes < salServidorAtual * 0.85)
+        );
+      })
+      .sort((a, b) => {
+        const notaA = a.habilidade * 0.72 + a.sorte * 0.28 + (premioPositivo ? a.ambicao * 0.12 : a.altruismo * 0.12);
+        const notaB = b.habilidade * 0.72 + b.sorte * 0.28 + (premioPositivo ? b.ambicao * 0.12 : b.altruismo * 0.12);
+        return notaB - notaA;
+      });
+
+    let aprovados = 0;
+    for (const cand of inscritos) {
+      if (aprovados >= vagasSrv) break;
+      removerDeEmpresaSeAplicavel(estado, vivosById, cand, 'aprovado em Concurso Público');
+      cand.cargo = 'Servidor Público';
+      cand.salarioMensal = salServidorAtual;
+      cand.ultimaAcao = `Aprovado em Concurso Público ($${salServidorAtual}/mês · estável)`;
+      aprovados += 1;
+    }
+    if (aprovados > 0) {
+      adicionarLog(
+        estado,
+        'politica',
+        `Dia ${estado.dia}: Concurso Público aprovou ${aprovados} servidor(es) (${inscritos.length} inscritos · salário $${salServidorAtual}/mês).`
+      );
+    }
+  }
+
+  // 1. Profession Migration & Subsistence Safeguard
   const fazendeirosAutonomos = vivos.filter(
     (c) =>
       c.profissao === 'fazendeiro' &&
@@ -823,6 +1519,13 @@ function executarUmDiaMutavel(
       c.cargo === 'Autônomo' &&
       c.idadeDias >= 16 * 365
   );
+  const comerciantesAutonomos = vivos.filter(
+    (c) =>
+      c.profissao === 'comerciante' &&
+      c.empresaId === null &&
+      c.cargo === 'Autônomo' &&
+      c.idadeDias >= 16 * 365
+  );
   const garimpeirosAtivos = vivos.filter(
     (c) =>
       c.profissao === 'garimpeiro' &&
@@ -830,50 +1533,76 @@ function executarUmDiaMutavel(
       c.cargo === 'Autônomo' &&
       c.idadeDias >= 16 * 365
   );
+
   const fazendasAvancadas = empresasAtivas.filter((e) => e.setor === 'fazenda_avancada');
+  const mercadosAtivos = empresasAtivas.filter((e) => e.setor === 'mercado');
+  const padariasAtivas = empresasAtivas.filter((e) => e.setor === 'padaria');
+
   const trabalhadoresComida =
-    vivos.filter((c) => c.profissao === 'fazendeiro' && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365).length +
-    fazendasAvancadas.reduce((acc, e) => acc + e.funcionariosIds.length, 0);
+    fazendeirosAutonomos.length +
+    fazendasAvancadas.reduce((acc, e) => acc + e.funcionariosIds.length + 1, 0);
 
   const razaoProdutores = trabalhadoresComida / Math.max(1, vivos.length);
   const escassezReal = estado.escassezUltimaRodada >= Math.max(2, Math.round(vivos.length * 0.06));
-  const comidaAltaDemanda =
-    !estado.congelamentoAtivo &&
-    (estado.precoMedioComida >= 12.5 || escassezReal || razaoProdutores < 0.32);
-  const comidaExcesso =
-    estado.precoMedioComida <= 6.2 && estado.escassezUltimaRodada === 0 && razaoProdutores > 0.36;
+  const graosEscassos = razaoProdutores < 0.20 || escassezReal || sinalAltaPreco;
 
-  if (comidaAltaDemanda && artesaosAutonomosElegiveis.length > 0 && (escassezReal || estado.dia % 2 === 0)) {
+  if (graosEscassos && artesaosAutonomosElegiveis.length > 0) {
     artesaosAutonomosElegiveis.sort((a, b) => a.dinheiro - b.dinheiro);
-    const qtdMigrar = Math.min(2, artesaosAutonomosElegiveis.length);
+    const qtdMigrar = sinalAltaPreco || escassezReal ? Math.min(3, artesaosAutonomosElegiveis.length) : estado.dia % 2 === 0 ? 1 : 0;
     for (let m = 0; m < qtdMigrar; m++) {
       const migrante = artesaosAutonomosElegiveis[m];
       migrante.profissao = 'fazendeiro';
-      migrante.preco_aceitavel = Number(Math.max(6, estado.precoMedioComida * 1.02).toFixed(2));
+      migrante.aparencia = gerarAparenciaUnica('fazendeiro');
+      migrante.custoUnitario = Number((1.65 * indiceMonetario).toFixed(2));
       const novaCasa = posFazenda(migrante.id, vivos.length, estado.mapaSeed);
       migrante.homeX = novaCasa.x;
       migrante.homeY = novaCasa.y;
-      migrante.ultimaAcao = `Migrou para Fazenda atraído por comida a $${estado.precoMedioComida.toFixed(2)}`;
+      migrante.ultimaAcao = sinalAltaPreco
+        ? 'Migrou atraído pela alta nos preços para expandir oferta (Elo 1)'
+        : 'Migrou para produção de grãos (Elo 1)';
     }
-  } else if (comidaExcesso && fazendeirosAutonomos.length > 8 && estado.dia % 2 === 0) {
-    fazendeirosAutonomos.sort((a, b) => b.habilidade - a.habilidade);
-    const migrante = fazendeirosAutonomos[0];
-    migrante.profissao = 'artesao';
-    migrante.preco_aceitavel = Number(Math.max(6, estado.precoMedioComida * 1.1).toFixed(2));
-    const novaOficina = posOficina(migrante.id, vivos.length, estado.mapaSeed);
-    migrante.homeX = novaOficina.x;
-    migrante.homeY = novaOficina.y;
-    migrante.ultimaAcao = `Migrou para Artesanato após queda no preço da comida`;
+  } else if (
+    !graosEscassos &&
+    comerciantesAutonomos.length + mercadosAtivos.length < Math.max(5, Math.round(vivos.length * 0.14)) &&
+    artesaosAutonomosElegiveis.length > 2 &&
+    estado.dia % 3 === 0
+  ) {
+    const cand = artesaosAutonomosElegiveis.sort((a, b) => b.dinheiro - a.dinheiro)[0];
+    if (cand && cand.dinheiro > estado.precoMedioAtacado * 3) {
+      cand.profissao = 'comerciante';
+      cand.aparencia = gerarAparenciaUnica('comerciante');
+      const posC = posComercio(cand.id, Math.max(6, comerciantesAutonomos.length + 1), estado.mapaSeed);
+      cand.homeX = posC.x;
+      cand.homeY = posC.y;
+      cand.ultimaAcao = 'Abriu banca de comércio (Elo 3) na praça central';
+    }
+  } else if (
+    !escassezReal &&
+    !sinalAltaPreco &&
+    razaoProdutores > 0.32 &&
+    fazendeirosAutonomos.length > 8 &&
+    estado.dia % 2 === 0
+  ) {
+    const mig = fazendeirosAutonomos.sort((a, b) => b.habilidade - a.habilidade)[0];
+    mig.profissao = 'artesao';
+    mig.aparencia = gerarAparenciaUnica('artesao');
+    const novaOf = posOficina(mig.id, vivos.length, estado.mapaSeed);
+    mig.homeX = novaOf.x;
+    mig.homeY = novaOf.y;
+    mig.ultimaAcao = 'Migrou para Artesanato / Manufatura (Elo 2)';
   }
 
-  // Subsistence safeguard: hungry autonomous or unemployed citizens with low cash turn to farming instead of starving
+  // Subsistence safeguard: only when severely hungry (2+ days) and broke, unemployed/autonomous turn to farming
   for (const c of vivos) {
     if (
       c.empresaId === null &&
+      c.cargo !== 'Político' &&
+      c.cargo !== 'Servidor Público' &&
       c.idadeDias >= 16 * 365 &&
-      c.diasSemComer >= 1 &&
-      c.dinheiro < Math.max(4, estado.precoMedioComida * 1.8) &&
-      (c.profissao === 'artesao' || c.profissao === 'garimpeiro' || c.cargo === 'Desempregado')
+      c.diasSemComer >= 2 &&
+      (c.cargo !== 'Desempregado' || c.diasDesempregado >= 45) &&
+      c.dinheiro < Math.max(4, estado.precoMedioComida * 1.1) &&
+      c.profissao !== 'fazendeiro'
     ) {
       c.cargo = 'Autônomo';
       c.diasDesempregado = 0;
@@ -882,18 +1611,18 @@ function executarUmDiaMutavel(
       const novaCasa = posFazenda(c.id, vivos.length, estado.mapaSeed);
       c.homeX = novaCasa.x;
       c.homeY = novaCasa.y;
-      c.ultimaAcao = 'Passou a cultivar alimentos para subsistência';
+      c.ultimaAcao = 'Passou a plantar grãos para subsistência (Elo 1)';
     }
   }
 
-  // Organic Money Supply Backing: balance Garimpeiros (~4%–6% of population)
+  // Garimpeiros (~4%-6% of pop)
   const dinheiroTotalInicio = vivos.reduce((acc, x) => acc + x.dinheiro, 0);
   const dinheiroPerCapita = dinheiroTotalInicio / Math.max(1, vivos.length);
   const alvoMinGarimpeiros = Math.max(2, Math.round(vivos.length * 0.04));
   const alvoMaxGarimpeiros = Math.max(3, Math.round(vivos.length * 0.06));
   if (
     estado.dia % 5 === 0 &&
-    !comidaAltaDemanda &&
+    !graosEscassos &&
     garimpeirosAtivos.length < alvoMinGarimpeiros &&
     artesaosAutonomosElegiveis.length > 2
   ) {
@@ -904,34 +1633,27 @@ function executarUmDiaMutavel(
       const posG = posGarimpo(cand.id, Math.max(3, alvoMinGarimpeiros), estado.mapaSeed);
       cand.homeX = posG.x;
       cand.homeY = posG.y;
-      cand.ultimaAcao = 'Começou a garimpar moedas de ouro na serra';
+      cand.ultimaAcao = 'Começou a extrair minério e ouro na serra (Elo 1)';
     }
-  } else if (
-    estado.dia % 5 === 0 &&
-    (garimpeirosAtivos.length > alvoMaxGarimpeiros || (comidaAltaDemanda && garimpeirosAtivos.length > 2))
-  ) {
+  } else if (estado.dia % 5 === 0 && garimpeirosAtivos.length > alvoMaxGarimpeiros) {
     const mig = garimpeirosAtivos[0];
     if (mig) {
-      mig.profissao = comidaAltaDemanda ? 'fazendeiro' : 'artesao';
-      mig.aparencia = gerarAparenciaUnica(mig.profissao);
-      const novaCasa =
-        mig.profissao === 'fazendeiro'
-          ? posFazenda(mig.id, vivos.length, estado.mapaSeed)
-          : posOficina(mig.id, vivos.length, estado.mapaSeed);
-      mig.homeX = novaCasa.x;
-      mig.homeY = novaCasa.y;
-      mig.ultimaAcao = `Deixou o garimpo e virou ${mig.profissao}`;
+      mig.profissao = 'artesao';
+      mig.aparencia = gerarAparenciaUnica('artesao');
+      const novaOf = posOficina(mig.id, vivos.length, estado.mapaSeed);
+      mig.homeX = novaOf.x;
+      mig.homeY = novaOf.y;
+      mig.ultimaAcao = 'Deixou o garimpo e virou artesão';
     }
   }
 
-  // 1.5 Parental & Community Child Support (<16 years consume 0.5 food/day paid by parents)
+  // 1.5 Parental & Community Child Support
   const adultosProvedores = vivos
-    .filter((a) => a.idadeDias >= 16 * 365 && a.dinheiro > estado.precoMedioComida * 2.0)
+    .filter((a) => a.idadeDias >= 16 * 365 && a.dinheiro > estado.precoMedioComida * 1.8)
     .sort((a, b) => b.dinheiro - a.dinheiro);
   let provIdx = 0;
   for (const c of vivos) {
     if (c.idadeDias < 16 * 365 && c.comida < 0.8) {
-      c.preco_aceitavel = Number(Math.max(c.preco_aceitavel, estado.precoMedioComida * 1.35).toFixed(2));
       const pai = c.paiId ? vivosById.get(c.paiId) : undefined;
       const mae = c.maeId ? vivosById.get(c.maeId) : undefined;
       const paisVivos = [pai, mae]
@@ -942,56 +1664,55 @@ function executarUmDiaMutavel(
       if (provedorDireto && provedorDireto.comida >= 1.5) {
         provedorDireto.comida -= 0.5;
         c.comida += 0.5;
-      } else if (
-        c.dinheiro < estado.precoMedioComida * 1.4 &&
-        provedorDireto &&
-        provedorDireto.dinheiro > estado.precoMedioComida * 1.3
-      ) {
-        const mesada = Math.min(provedorDireto.dinheiro * 0.25, estado.precoMedioComida * 1.45);
-        provedorDireto.dinheiro -= mesada;
-        provedorDireto.totalGasto += mesada;
-        c.dinheiro += mesada;
-        c.totalGanho += mesada;
-      } else if (
-        c.dinheiro < estado.precoMedioComida * 1.4 &&
-        adultosProvedores.length > 0
-      ) {
-        const benfeitor = adultosProvedores[provIdx % adultosProvedores.length];
-        provIdx += 1;
-        const mesada = Math.min(benfeitor.dinheiro * 0.2, estado.precoMedioComida * 1.45);
-        if (mesada >= 1) {
-          benfeitor.dinheiro -= mesada;
-          benfeitor.totalGasto += mesada;
-          c.dinheiro += mesada;
-          c.totalGanho += mesada;
+      } else if (provedorDireto && provedorDireto.profissao === 'fazendeiro' && provedorDireto.graos >= 2) {
+        provedorDireto.graos -= 1;
+        c.comida += 1;
+      } else {
+        const alvoDinheiro = Math.max(4.5, estado.precoMedioComida * 1.35);
+        const faltante = Math.max(0, alvoDinheiro - c.dinheiro);
+        if (faltante > 0.1) {
+          if (provedorDireto && provedorDireto.dinheiro > faltante + estado.precoMedioComida * 1.1) {
+            provedorDireto.dinheiro -= faltante;
+            provedorDireto.totalGasto += faltante;
+            c.dinheiro += faltante;
+            c.totalGanho += faltante;
+          } else if (adultosProvedores.length > 0) {
+            const benfeitor = adultosProvedores[provIdx % adultosProvedores.length];
+            provIdx += 1;
+            const mesada = Math.min(benfeitor.dinheiro * 0.35, faltante);
+            if (mesada >= 0.5) {
+              benfeitor.dinheiro -= mesada;
+              benfeitor.totalGasto += mesada;
+              c.dinheiro += mesada;
+              c.totalGanho += mesada;
+            }
+          }
         }
       }
     }
   }
 
-  // 2. Price-Reactive Production, Garimpo Extraction & Diminishing Scale Returns
-  let estoqueBensSimplesMercado = 0;
-  let estoqueBensLuxoMercado = 0;
-  const fabricantesSimples: Empresa[] = [];
-  const fabricantesLuxo: Empresa[] = [];
-
-  const incentivoPreco = estado.congelamentoAtivo
-    ? 0.48
-    : estado.escassezUltimaRodada > 0 || estado.precoMedioComida >= 12.5
-      ? 1.28
-      : estado.precoMedioComida <= 6.5
-        ? 0.78
-        : 1.0;
-
-  // Calibrate organic gold mining pace slowly & inversely to per-capita liquidity (~2–4%/yr max, pauses >$150/cap)
+  // 2. ELO 1: Primary Production (Grãos & Minério — 1 worker feeds 4–5 people)
   const fatorLiquidezOuro =
-    dinheiroPerCapita < 95 ? 1.25 : dinheiroPerCapita > 155 ? 0.0 : dinheiroPerCapita > 125 ? 0.4 : 0.85;
+    dinheiroPerCapita < estado.dinheiroPerCapitaBase * 0.72
+      ? 1.25
+      : dinheiroPerCapita > estado.dinheiroPerCapitaBase * 1.15
+        ? 0.0
+        : dinheiroPerCapita > estado.dinheiroPerCapitaBase * 0.96
+          ? 0.35
+          : 0.85;
+  const custoTrabalhoElo1 = Math.min(
+    2.45 * indiceMonetario,
+    Math.max(1.55 * indiceMonetario, ((salPrivRefDia || 195) / 30) * 0.30)
+  );
+  const multUrgenciaOferta = sinalAltaPreco || escassezReal ? 1.28 : 1.0;
 
   for (const c of vivos) {
     c.comprouHoje = false;
     c.vendeuHoje = 0;
     c.foiAoMercadoHoje = false;
     c.idadeDias += 1;
+    aplicarAjusteExpectativaSaude(estado, c);
 
     if (c.idadeDias === 16 * 365) {
       const buscaVaga = Math.random() < 0.70;
@@ -999,7 +1720,7 @@ function executarUmDiaMutavel(
       c.diasDesempregado = 0;
       c.ultimaAcao = buscaVaga
         ? 'Completou 16 anos e entrou na fila de empregos'
-        : 'Completou 16 anos como produtor autônomo';
+        : 'Completou 16 anos como autônomo';
     }
 
     if (c.cargo === 'Desempregado') {
@@ -1011,21 +1732,34 @@ function executarUmDiaMutavel(
       }
     }
 
-    if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'fazendeiro' && c.idadeDias >= 16 * 365) {
-      const fatorEstoque = c.comida >= 2.5 ? 0.25 : c.comida >= 1.5 ? 0.65 : 1.02;
-      const extraProb = (0.85 + (c.esforco / 100) * 0.90) * incentivoPreco * fatorEstoque;
-      const extraInt = Math.floor(extraProb);
-      const extraFrac = Math.random() < extraProb - extraInt ? 1 : 0;
-      const rendimento = 1 + extraInt + extraFrac;
-      c.comida = Math.min(MAX_ESTOQUE_COMIDA_PRODUTOR, c.comida + rendimento);
-    } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'garimpeiro' && c.idadeDias >= 16 * 365) {
-      const ouro = Number(((0.14 + (c.esforco / 100) * 0.18) * fatorLiquidezOuro).toFixed(2));
+    if (
+      c.empresaId === null &&
+      c.cargo === 'Autônomo' &&
+      c.profissao === 'fazendeiro' &&
+      c.idadeDias >= 16 * 365
+    ) {
+      c.custoUnitario = Number((custoTrabalhoElo1 * (1.05 - (c.habilidade / 100) * 0.25)).toFixed(2));
+      const fatorEstoque = c.graos >= 30 ? 0.45 : c.graos >= 18 ? 0.85 : 1.15;
+      const rendimento = Math.max(
+        4,
+        Math.round((4.5 + (c.esforco / 100) * 2.5) * fatorEstoque * multUrgenciaOferta)
+      );
+      c.graos = Math.min(42, c.graos + rendimento);
+    } else if (
+      c.empresaId === null &&
+      c.cargo === 'Autônomo' &&
+      c.profissao === 'garimpeiro' &&
+      c.idadeDias >= 16 * 365
+    ) {
+      c.custoUnitario = Number((custoTrabalhoElo1 * 1.25).toFixed(2));
+      const minProd = Math.random() < 0.65 + (c.esforco / 100) * 0.35 ? 2 : 1;
+      c.minerio = Math.min(12, c.minerio + minProd);
+      const ouro = Number(((0.10 + (c.esforco / 100) * 0.14) * fatorLiquidezOuro).toFixed(2));
       if (ouro > 0) {
         c.dinheiro += ouro;
         c.totalGanho += ouro;
         c.rendaAutonomaCiclo += ouro;
         estado.totalOuroGarimpado += ouro;
-        c.ultimaAcao = `Garimpou +$${ouro.toFixed(2)} em ouro`;
       }
     }
   }
@@ -1046,79 +1780,568 @@ function executarUmDiaMutavel(
       }
     }
 
-    const membros = [vivosById.get(emp.donoId)!, ...emp.funcionariosIds.map((id) => vivosById.get(id)!)];
-    // Diminishing marginal productivity above 5 workers breaks giant monopolies organically
-    const escalaPenalty =
-      membros.length > 5 ? Math.max(0.62, 1 - (membros.length - 5) * 0.06) : 1.0;
-    let prodTotal = 0;
-    for (const m of membros) {
-      const fator = (0.65 + m.esforco / 130) * (0.7 + m.habilidade / 150);
-      prodTotal += fator;
-    }
-    prodTotal *= escalaPenalty;
-
     if (emp.setor === 'fazenda_avancada') {
-      const donoAg = vivosById.get(emp.donoId)!;
-      let comidaGerada = Math.max(2, Math.round(prodTotal * 2.5 * incentivoPreco));
+      const membros = [
+        vivosById.get(emp.donoId),
+        ...emp.funcionariosIds.map((id) => vivosById.get(id)),
+      ].filter((m): m is Cidadao => Boolean(m));
+      if (membros.length === 0) continue;
+      const escalaPenalty =
+        membros.length > 5 ? Math.max(0.65, 1 - (membros.length - 5) * 0.05) : 1.0;
+      let prodTotal = 0;
       for (const m of membros) {
-        if (m.comida < 1 && comidaGerada > 0) {
-          m.comida += 1;
-          comidaGerada -= 1;
-        }
+        prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
       }
-      const capFazenda = Math.max(24, membros.length * 4);
-      donoAg.comida = Math.min(capFazenda, donoAg.comida + comidaGerada);
-    } else if (emp.setor === 'fabrica') {
-      const unidades = Math.max(3, Math.round(prodTotal * 2.8));
-      estoqueBensSimplesMercado += unidades;
-      fabricantesSimples.push(emp);
-    } else {
-      const unidades = Math.max(2, Math.round(prodTotal * 1.9));
-      estoqueBensLuxoMercado += unidades;
-      fabricantesLuxo.push(emp);
+      prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta;
+      const capFazenda = Math.max(54, Math.round(membros.length * 14 * infraFator));
+      const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
+      const graosGerados = Math.min(espacoLivre, Math.max(6, Math.round(prodTotal * 6.5)));
+      if (graosGerados > 0) {
+        const folhaDiaria =
+          (emp.proLabore +
+            emp.funcionariosIds.reduce((s, fid) => s + (vivosById.get(fid)?.salarioMensal ?? 0), 0)) /
+          30;
+        const custoUnit = Math.max(
+          1.60 * indiceMonetario,
+          Math.min(2.55 * indiceMonetario, folhaDiaria / Math.max(5, prodTotal * 6.5))
+        );
+        emp.custoUnitario = atualizarCustoMedio(emp.estoqueProduto, emp.custoUnitario, graosGerados, custoUnit);
+        emp.estoqueProduto += graosGerados;
+      }
     }
   }
 
-  // 3. Food Market Roles (Food is strictly for daily consumption, capped storage)
-  interface VendedorEntry {
+  // 3. B2B STAGE 1 (Elo 1 -> Elo 2): Padarias & Fábricas compram Grãos/Minério (pagando imposto do Elo 1!)
+  interface OfertaElo1 {
+    tipo: 'graos' | 'minerio';
     agente: Cidadao;
     empresa: Empresa | null;
     estoqueInicial: number;
     estoqueRestante: number;
-    precoPedido: number;
+    precoVenda: number;
+    baseSemImposto: number;
+    imposto: number;
   }
 
-  const vendedores: VendedorEntry[] = [];
-  const compradores: { agente: Cidadao; desejado: number; comprou: number }[] = [];
+  const ofertasGraos: OfertaElo1[] = [];
+  const ofertasMinerio: OfertaElo1[] = [];
 
   for (const c of vivos) {
-    const excesso = Math.floor(c.comida - 1);
-    if (excesso >= 1 && (c.profissao === 'fazendeiro' || c.comida > MAX_ESTOQUE_COMIDA_CONSUMIDOR)) {
-      const emp =
-        c.empresaId !== null && c.cargo === 'Dono / CEO'
-          ? empresasById.get(c.empresaId) ?? null
-          : null;
-      const precoPedido = estado.congelamentoAtivo
-        ? Math.min(c.preco_aceitavel, estado.precoTeto)
-        : c.preco_aceitavel;
-      vendedores.push({
+    if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'fazendeiro' && c.graos >= 1) {
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      ofertasGraos.push({
+        tipo: 'graos',
         agente: c,
-        empresa: emp?.setor === 'fazenda_avancada' ? emp : null,
-        estoqueInicial: excesso,
-        estoqueRestante: excesso,
-        precoPedido,
+        empresa: null,
+        estoqueInicial: c.graos,
+        estoqueRestante: c.graos,
+        ...calc,
       });
-      c.foiAoMercadoHoje = true;
-    } else if (c.comida < 1) {
-      // Only buy 1 unit/day normally so market demand stays steady; hoard 2 only during Price Freeze!
-      const querBuffer =
-        estado.congelamentoAtivo && c.dinheiro > estado.precoTeto * 2.5 ? 2 : 1;
+    } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'garimpeiro' && c.minerio >= 1) {
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      ofertasMinerio.push({
+        tipo: 'minerio',
+        agente: c,
+        empresa: null,
+        estoqueInicial: c.minerio,
+        estoqueRestante: c.minerio,
+        ...calc,
+      });
+    }
+  }
+
+  for (const emp of empresasAtivas) {
+    if (emp.setor === 'fazenda_avancada' && emp.estoqueProduto >= 1) {
+      const dono = vivosById.get(emp.donoId);
+      if (dono) {
+        const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, estado.aliquotaImposto);
+        ofertasGraos.push({
+          tipo: 'graos',
+          agente: dono,
+          empresa: emp,
+          estoqueInicial: emp.estoqueProduto,
+          estoqueRestante: emp.estoqueProduto,
+          ...calc,
+        });
+      }
+    }
+  }
+
+  ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (Math.random() - 0.5) * 0.22);
+  ofertasMinerio.sort((a, b) => a.precoVenda - b.precoVenda);
+
+  let somaGraosValor = 0;
+  let somaGraosUn = 0;
+
+  // Elo 2 firms (Padarias, Fábricas, Luxo) order raw materials ONLY if their finished warehouse isn't clogged
+  const empresasElo2 = empresasAtivas.filter(
+    (e) =>
+      e.ativa &&
+      vivosById.has(e.donoId) &&
+      (e.setor === 'padaria' || e.setor === 'fabrica' || e.setor === 'luxo')
+  );
+  for (const emp of empresasElo2) {
+    const membrosCount = emp.funcionariosIds.length + 1;
+    const limiteEncalhe = Math.max(24, membrosCount * 10);
+    if (emp.estoqueProduto >= limiteEncalhe) {
+      // Unsold finished goods are piling up because merchants stopped ordering!
+      emp.encalheDias += 1;
+      continue;
+    }
+
+    const alvoInsumo = emp.setor === 'padaria' ? Math.max(20, membrosCount * 9) : Math.max(8, membrosCount * 4);
+    const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo));
+    const listaOfertas = emp.setor === 'padaria' ? ofertasGraos : ofertasMinerio.length > 0 ? ofertasMinerio : ofertasGraos;
+
+    for (let k = 0; k < precisaComprar; k++) {
+      const of = listaOfertas.find((o) => o.estoqueRestante >= 1 && emp.caixa >= o.precoVenda);
+      if (!of) break;
+
+      emp.caixa -= of.precoVenda;
+      emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, of.precoVenda);
+      emp.estoqueInsumo += 1;
+
+      if (of.empresa) {
+        of.empresa.caixa += of.baseSemImposto;
+        of.empresa.receitaCiclo += of.baseSemImposto;
+        of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+        of.empresa.vendasDia += 1;
+      } else {
+        of.agente.dinheiro += of.baseSemImposto;
+        of.agente.totalGanho += of.baseSemImposto;
+        of.agente.rendaAutonomaCiclo += of.baseSemImposto;
+        if (of.tipo === 'graos') of.agente.graos = Math.max(0, of.agente.graos - 1);
+        else of.agente.minerio = Math.max(0, of.agente.minerio - 1);
+      }
+      of.agente.vendasRealizadas += 1;
+      of.agente.vendeuHoje += 1;
+      of.estoqueRestante -= 1;
+
+      estado.caixaGoverno += of.imposto;
+      estado.arrecadacaoCiclo += of.imposto;
+
+      if (of.tipo === 'graos') {
+        somaGraosValor += of.precoVenda;
+        somaGraosUn += 1;
+      }
+
+      if (estado.rotasComerciais.filter((r) => r.tipo === 'b2b_insumo').length < 7) {
+        estado.rotasComerciais.push({
+          fromX: of.empresa ? of.empresa.x : of.agente.homeX,
+          fromY: of.empresa ? of.empresa.y : of.agente.homeY,
+          toX: emp.x,
+          toY: emp.y,
+          tipo: 'b2b_insumo',
+        });
+      }
+    }
+  }
+
+  // Update Elo 1 margins dynamically: scarce raises margin, excess stock aggressively cuts price by 10%-20%!
+  const maxMargemDinamica = Math.min(1.65, 0.65 + Math.max(0, indiceMonetario - 1) * 0.45);
+  for (const of of [...ofertasGraos, ...ofertasMinerio]) {
+    const vendido = of.estoqueInicial - of.estoqueRestante;
+    const selRate = vendido / Math.max(1, of.estoqueInicial);
+    const curM = of.empresa ? of.empresa.margemLucro : of.agente.margemLucro;
+    let novoMargem = curM;
+    if (of.estoqueRestante === 0 && vendido > 0) {
+      novoMargem = Math.min(maxMargemDinamica, curM + (indiceMonetario > 1.15 ? 0.05 : 0.03));
+    } else if (of.estoqueRestante >= 5 && selRate < 0.50) {
+      const corte = 0.10 + Math.min(0.10, (1 - selRate) * 0.12);
+      novoMargem = Math.max(0.02, (1 + curM) * (1 - corte) - 1);
+      if (of.empresa) {
+        of.empresa.custoUnitario = Number(
+          Math.max(1.60 * indiceMonetario, of.empresa.custoUnitario * 0.90 + custoTrabalhoElo1 * 0.10).toFixed(2)
+        );
+      }
+    }
+    if (of.empresa) {
+      of.empresa.margemLucro = Number(novoMargem.toFixed(3));
+    } else {
+      of.agente.margemLucro = Number(novoMargem.toFixed(3));
+      if (vendido > 0) {
+        of.agente.ultimaAcao = `Vendeu ${vendido} ${of.tipo} B2B (margem ${(novoMargem * 100).toFixed(0)}%)`;
+      }
+    }
+  }
+
+  // 4. ELO 2 TRANSFORMATION (Padarias: Grãos -> Comida Pronta; Fábricas/Luxo: Minério/Grãos -> Bens)
+  for (const emp of empresasElo2) {
+    const membros = [
+      vivosById.get(emp.donoId),
+      ...emp.funcionariosIds.map((id) => vivosById.get(id)),
+    ].filter((m): m is Cidadao => Boolean(m));
+    if (membros.length === 0) continue;
+    const escalaPenalty =
+      membros.length > 6 ? Math.max(0.68, 1 - (membros.length - 6) * 0.04) : 1.0;
+    let prodTotal = 0;
+    for (const m of membros) {
+      prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
+    }
+    prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0);
+
+    const capProd =
+      emp.setor === 'padaria'
+        ? Math.max(10, Math.round(prodTotal * 6.8))
+        : emp.setor === 'fabrica'
+          ? Math.max(3, Math.round(prodTotal * 2.8))
+          : Math.max(2, Math.round(prodTotal * 2.0));
+
+    const espacoArmazem = Math.max(
+      0,
+      Math.round(Math.max(28, membros.length * 11) * infraFator) - emp.estoqueProduto
+    );
+    const qtdTransformar = Math.min(espacoArmazem, capProd, Math.floor(emp.estoqueInsumo));
+
+    if (qtdTransformar >= 1) {
+      const folhaDiaria =
+        (emp.proLabore +
+          emp.funcionariosIds.reduce((s, fid) => s + (vivosById.get(fid)?.salarioMensal ?? 0), 0)) /
+        30;
+      const custoMaoObraUnit = Math.max(
+        1.45 * indiceMonetario,
+        Math.min(2.7 * indiceMonetario, folhaDiaria / Math.max(5, capProd))
+      );
+      const custoUnidadePronta = emp.custoInsumoMedio + custoMaoObraUnit;
+
+      emp.custoUnitario = atualizarCustoMedio(
+        emp.estoqueProduto,
+        emp.custoUnitario,
+        qtdTransformar,
+        custoUnidadePronta
+      );
+      emp.estoqueProduto += qtdTransformar;
+      emp.estoqueInsumo = Math.max(0, emp.estoqueInsumo - qtdTransformar);
+    }
+  }
+
+  // 5. B2B STAGE 2 (Elo 2 -> Elo 3): Comerciantes & Lojas/Mercados compram estoque das Padarias & Fábricas!
+  interface OfertaElo2 {
+    empresa: Empresa;
+    setor: SetorEmpresa;
+    estoqueInicial: number;
+    estoqueRestante: number;
+    precoVenda: number;
+    baseSemImposto: number;
+    imposto: number;
+  }
+
+  const ofertasPadarias: OfertaElo2[] = [];
+  const ofertasFabricas: OfertaElo2[] = [];
+  const ofertasLuxo: OfertaElo2[] = [];
+
+  for (const emp of empresasElo2) {
+    if (emp.estoqueProduto < 1) continue;
+    const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, estado.aliquotaImposto);
+    const entry: OfertaElo2 = {
+      empresa: emp,
+      setor: emp.setor,
+      estoqueInicial: Math.floor(emp.estoqueProduto),
+      estoqueRestante: Math.floor(emp.estoqueProduto),
+      ...calc,
+    };
+    if (emp.setor === 'padaria') ofertasPadarias.push(entry);
+    else if (emp.setor === 'fabrica') ofertasFabricas.push(entry);
+    else ofertasLuxo.push(entry);
+  }
+
+  ofertasPadarias.sort((a, b) => a.precoVenda - b.precoVenda);
+  ofertasFabricas.sort((a, b) => a.precoVenda - b.precoVenda);
+  ofertasLuxo.sort((a, b) => a.precoVenda - b.precoVenda);
+
+  let somaAtacadoValor = 0;
+  let somaAtacadoUn = 0;
+
+  // Elo 3 buyers: Mercado companies + autonomous Comerciantes
+  const lojasEmpresas = empresasAtivas.filter((e) => e.ativa && vivosById.has(e.donoId) && e.setor === 'mercado');
+  const lojistasAutonomos = vivos.filter(
+    (c) => c.profissao === 'comerciante' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
+  );
+  const numVendedoresVarejo = Math.max(1, lojasEmpresas.length + lojistasAutonomos.length);
+  const demandaPorLojaDia = vivos.length / numVendedoresVarejo;
+
+  // Order Food from Padarias
+  for (const loja of lojasEmpresas) {
+    const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
+    const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto));
+    // If shelves are already backed up, merchant stops ordering from factories/bakeries!
+    if (precisaComida > 0) {
+      let comprouAtacado = 0;
+      for (let k = 0; k < precisaComida; k++) {
+        const of = ofertasPadarias.find((o) => {
+          if (o.estoqueRestante < 1 || loja.caixa < o.precoVenda) return false;
+          if (estado.congelamentoAtivo && o.precoVenda > estado.precoTeto) return false;
+          return true;
+        });
+        if (!of) break;
+
+        loja.caixa -= of.precoVenda;
+        const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
+        loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
+        loja.estoqueProduto += 1;
+
+        of.empresa.caixa += of.baseSemImposto;
+        of.empresa.receitaCiclo += of.baseSemImposto;
+        of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+        of.empresa.vendasDia += 1;
+        of.estoqueRestante -= 1;
+
+        estado.caixaGoverno += of.imposto;
+        estado.arrecadacaoCiclo += of.imposto;
+        somaAtacadoValor += of.precoVenda;
+        somaAtacadoUn += 1;
+        comprouAtacado += 1;
+
+        if (comprouAtacado === 1 && estado.rotasComerciais.filter((r) => r.tipo === 'b2b_atacado').length < 7) {
+          estado.rotasComerciais.push({
+            fromX: of.empresa.x,
+            fromY: of.empresa.y,
+            toX: loja.x,
+            toY: loja.y,
+            tipo: 'b2b_atacado',
+          });
+        }
+      }
+      const donoLoja = vivosById.get(loja.donoId);
+      if (donoLoja && comprouAtacado > 0) {
+        donoLoja.ultimaAcao = `Comprou ${comprouAtacado} un. de comida no atacado para ${loja.nome}`;
+        const ultimaOf = ofertasPadarias[0];
+        if (ultimaOf) {
+          donoLoja.targetX = ultimaOf.empresa.x;
+          donoLoja.targetY = ultimaOf.empresa.y;
+          donoLoja.foiAoMercadoHoje = true;
+        }
+      }
+    }
+
+    // Order Goods from Fábricas/Luxo
+    const alvoBens = Math.max(4, (loja.funcionariosIds.length + 1) * 5);
+    const precisaBens = Math.max(0, Math.floor(alvoBens - loja.estoqueBens));
+    const listaBens = [...ofertasFabricas, ...ofertasLuxo].sort((a, b) => a.precoVenda - b.precoVenda);
+    if (precisaBens > 0) {
+      for (let k = 0; k < precisaBens; k++) {
+        const of = listaBens.find((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * 1.15);
+        if (!of) break;
+        loja.caixa -= of.precoVenda;
+        loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, of.precoVenda);
+        loja.estoqueBens += 1;
+
+        of.empresa.caixa += of.baseSemImposto;
+        of.empresa.receitaCiclo += of.baseSemImposto;
+        of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+        of.empresa.vendasDia += 1;
+        of.estoqueRestante -= 1;
+
+        estado.caixaGoverno += of.imposto;
+        estado.arrecadacaoCiclo += of.imposto;
+      }
+    }
+  }
+
+  for (const com of lojistasAutonomos) {
+    const alvoComida = Math.max(6, Math.round(demandaPorLojaDia * 1.05));
+    const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida));
+    let comprouLoja = 0;
+    for (let k = 0; k < precisa; k++) {
+      const of = ofertasPadarias.find((o) => {
+        if (o.estoqueRestante < 1 || com.dinheiro < o.precoVenda + estado.precoMedioComida) return false;
+        if (estado.congelamentoAtivo && o.precoVenda > estado.precoTeto) return false;
+        return true;
+      });
+      if (!of) break;
+
+      com.dinheiro -= of.precoVenda;
+      com.totalGasto += of.precoVenda;
+      const custoComManuseio = of.precoVenda + 0.34 * indiceMonetario;
+      com.custoLojaComida = atualizarCustoMedio(com.estoqueLojaComida, com.custoLojaComida, 1, custoComManuseio);
+      com.estoqueLojaComida += 1;
+
+      of.empresa.caixa += of.baseSemImposto;
+      of.empresa.receitaCiclo += of.baseSemImposto;
+      of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+      of.empresa.vendasDia += 1;
+      of.estoqueRestante -= 1;
+
+      estado.caixaGoverno += of.imposto;
+      estado.arrecadacaoCiclo += of.imposto;
+      somaAtacadoValor += of.precoVenda;
+      somaAtacadoUn += 1;
+      comprouLoja += 1;
+
+      if (comprouLoja === 1 && estado.rotasComerciais.filter((r) => r.tipo === 'b2b_atacado').length < 7) {
+        estado.rotasComerciais.push({
+          fromX: of.empresa.x,
+          fromY: of.empresa.y,
+          toX: com.homeX,
+          toY: com.homeY,
+          tipo: 'b2b_atacado',
+        });
+      }
+    }
+    if (comprouLoja > 0) {
+      com.ultimaAcao = `Abasteceu banca com ${comprouLoja} comida(s) do atacado`;
+      com.foiAoMercadoHoje = true;
+    }
+
+    // Autonomous merchants also stock 1-2 manufactured goods
+    if (com.estoqueLojaBens < 3) {
+      const ofB = ofertasFabricas.find(
+        (o) => o.estoqueRestante >= 1 && com.dinheiro >= o.precoVenda + estado.precoMedioComida * 2
+      );
+      if (ofB) {
+        com.dinheiro -= ofB.precoVenda;
+        com.totalGasto += ofB.precoVenda;
+        com.custoLojaBens = atualizarCustoMedio(com.estoqueLojaBens, com.custoLojaBens, 1, ofB.precoVenda);
+        com.estoqueLojaBens += 1;
+
+        ofB.empresa.caixa += ofB.baseSemImposto;
+        ofB.empresa.receitaCiclo += ofB.baseSemImposto;
+        ofB.empresa.estoqueProduto = Math.max(0, ofB.empresa.estoqueProduto - 1);
+        ofB.empresa.vendasDia += 1;
+        ofB.estoqueRestante -= 1;
+
+        estado.caixaGoverno += ofB.imposto;
+        estado.arrecadacaoCiclo += ofB.imposto;
+      }
+    }
+  }
+
+  // Update Elo 2 profit margins & aggressive excess-stock markdowns (-10% to -20%)
+  const maxMargemElo2 = Math.min(1.85, 0.75 + Math.max(0, indiceMonetario - 1) * 0.50);
+  for (const of of [...ofertasPadarias, ...ofertasFabricas, ...ofertasLuxo]) {
+    const emp = of.empresa;
+    const vendido = of.estoqueInicial - of.estoqueRestante;
+    const taxaVenda = vendido / Math.max(1, of.estoqueInicial);
+    const membrosCount = emp.funcionariosIds.length + 1;
+    if (of.estoqueRestante === 0 && vendido > 0) {
+      emp.margemLucro = Number(
+        Math.min(maxMargemElo2, emp.margemLucro + (indiceMonetario > 1.15 ? 0.055 : 0.035)).toFixed(3)
+      );
+      emp.encalheDias = Math.max(0, emp.encalheDias - 1);
+    } else if (taxaVenda >= 0.52) {
+      emp.encalheDias = Math.max(0, emp.encalheDias - 1);
+    } else if (of.estoqueRestante >= 4) {
+      // Unsold excess wholesale stock -> cut margin aggressively (-10% to -20% price drop)
+      const corte = 0.10 + Math.min(0.10, (1 - taxaVenda) * 0.12);
+      emp.margemLucro = Number(Math.max(0.02, (1 + emp.margemLucro) * (1 - corte) - 1).toFixed(3));
+      if (of.estoqueRestante >= membrosCount * 3 && taxaVenda < 0.45) {
+        emp.encalheDias += 1;
+        const custoReposicaoPad = Math.max(
+          2.95 * indiceMonetario,
+          (emp.custoInsumoMedio || 1.75 * indiceMonetario) + 1.45 * indiceMonetario
+        );
+        if (emp.setor === 'padaria' && emp.custoUnitario > custoReposicaoPad * 1.15) {
+          emp.custoUnitario = Number((emp.custoUnitario * 0.88 + custoReposicaoPad * 0.12).toFixed(2));
+        }
+      }
+    }
+  }
+
+  // 6. B2C RETAIL MARKET (Elo 3 -> População Final na Praça Central)
+  interface VendedorVarejo {
+    agente: Cidadao;
+    empresa: Empresa | null;
+    x: number;
+    y: number;
+    estoqueInicial: number;
+    estoqueRestante: number;
+    precoVenda: number;
+    baseSemImposto: number;
+    imposto: number;
+  }
+
+  const vendedoresVarejo: VendedorVarejo[] = [];
+
+  for (const loja of lojasEmpresas) {
+    if (loja.estoqueProduto < 1) continue;
+    const dono = vivosById.get(loja.donoId);
+    if (!dono) continue;
+    const calc = calcularPrecoComImposto(loja.custoUnitario, loja.margemLucro, estado.aliquotaImposto);
+    const precoFinal = estado.congelamentoAtivo ? Math.min(calc.precoVenda, estado.precoTeto) : calc.precoVenda;
+    const taxa = Math.max(0, estado.aliquotaImposto / 100);
+    const baseFinal = precoFinal / (1 + taxa);
+    const impFinal = precoFinal - baseFinal;
+
+    vendedoresVarejo.push({
+      agente: dono,
+      empresa: loja,
+      x: loja.x,
+      y: loja.y,
+      estoqueInicial: Math.floor(loja.estoqueProduto),
+      estoqueRestante: Math.floor(loja.estoqueProduto),
+      precoVenda: Number(precoFinal.toFixed(2)),
+      baseSemImposto: baseFinal,
+      imposto: impFinal,
+    });
+  }
+
+  for (const com of lojistasAutonomos) {
+    if (com.estoqueLojaComida < 1) continue;
+    const calc = calcularPrecoComImposto(com.custoLojaComida, com.margemLucro, estado.aliquotaImposto);
+    const precoFinal = estado.congelamentoAtivo ? Math.min(calc.precoVenda, estado.precoTeto) : calc.precoVenda;
+    const taxa = Math.max(0, estado.aliquotaImposto / 100);
+    const baseFinal = precoFinal / (1 + taxa);
+    const impFinal = precoFinal - baseFinal;
+
+    vendedoresVarejo.push({
+      agente: com,
+      empresa: null,
+      x: com.homeX,
+      y: com.homeY,
+      estoqueInicial: Math.floor(com.estoqueLojaComida),
+      estoqueRestante: Math.floor(com.estoqueLojaComida),
+      precoVenda: Number(precoFinal.toFixed(2)),
+      baseSemImposto: baseFinal,
+      imposto: impFinal,
+    });
+  }
+
+  // Emergency direct farm-gate fallback ONLY if total retail food supply is zero and bakeries/stores are out
+  if (vendedoresVarejo.length === 0 && padariasAtivas.length === 0) {
+    for (const c of vivos) {
+      if (c.profissao === 'fazendeiro' && c.graos >= 2) {
+        const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+        const precoFinal = estado.congelamentoAtivo ? Math.min(calc.precoVenda, estado.precoTeto) : calc.precoVenda;
+        const taxa = Math.max(0, estado.aliquotaImposto / 100);
+        const baseFinal = precoFinal / (1 + taxa);
+        vendedoresVarejo.push({
+          agente: c,
+          empresa: null,
+          x: 0.5,
+          y: 0.5,
+          estoqueInicial: Math.floor(c.graos - 1),
+          estoqueRestante: Math.floor(c.graos - 1),
+          precoVenda: Number(precoFinal.toFixed(2)),
+          baseSemImposto: baseFinal,
+          imposto: precoFinal - baseFinal,
+        });
+      }
+    }
+  }
+
+  vendedoresVarejo.sort((a, b) => a.precoVenda - b.precoVenda);
+
+  const compradores: { agente: Cidadao; desejado: number; comprou: number; lojaX?: number; lojaY?: number }[] = [];
+  for (const c of vivos) {
+    if (c.comida < 1) {
+      // Autonomous farmers holding home grain and low cash eat from their own harvest rather than queuing broke
+      if (
+        c.profissao === 'fazendeiro' &&
+        c.empresaId === null &&
+        c.graos >= 2 &&
+        c.dinheiro < estado.precoMedioComida * 1.25
+      ) {
+        c.graos -= 1;
+        c.comida += 1;
+        c.ultimaAcao = 'Consumiu grãos da própria colheita';
+        continue;
+      }
+      const querBuffer = estado.congelamentoAtivo && c.dinheiro > estado.precoTeto * 2.5 ? 2 : 1;
       compradores.push({ agente: c, desejado: querBuffer, comprou: 0 });
       c.foiAoMercadoHoje = true;
     }
   }
 
-  vendedores.sort((a, b) => a.precoPedido - b.precoPedido);
   for (let i = compradores.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [compradores[i], compradores[j]] = [compradores[j], compradores[i]];
@@ -1126,9 +2349,8 @@ function executarUmDiaMutavel(
 
   let totalValorNegociado = 0;
   let totalUnidadesNegociadas = 0;
-  const taxaImposto = estado.aliquotaImposto / 100;
 
-  // 4. Food Market Clearing
+  // Retail clearing: buyers bid based on wallet cash (real inflation when money is printed!)
   for (let pass = 0; pass < 2; pass++) {
     for (const comp of compradores) {
       if (pass === 0 && comp.comprou >= 1) continue;
@@ -1137,163 +2359,252 @@ function executarUmDiaMutavel(
       const c = comp.agente;
       if (c.comida >= MAX_ESTOQUE_COMIDA_CONSUMIDOR) continue;
 
-      // Hungry buyers on day 2+ with sufficient cash pay up to cheapest available seller (free market)
-      const limiteLance =
-        !estado.congelamentoAtivo && c.diasSemComer >= 2
-          ? Math.max(c.preco_aceitavel, c.dinheiro * 0.65)
-          : c.preco_aceitavel;
+      const fatorCarteira = c.diasSemComer >= 2 ? 0.85 : c.diasSemComer >= 1 ? 0.52 : 0.30;
+      const limiteLance = estado.congelamentoAtivo
+        ? Math.min(estado.precoTeto, c.dinheiro)
+        : Math.max(c.preco_aceitavel, c.dinheiro * fatorCarteira);
 
-      const vendedor = vendedores.find(
-        (v) =>
-          v.estoqueRestante > 0 &&
-          v.precoPedido <= limiteLance &&
-          c.dinheiro >= v.precoPedido
+      const vend = vendedoresVarejo.find(
+        (v) => v.estoqueRestante >= 1 && v.precoVenda <= limiteLance && c.dinheiro >= v.precoVenda
       );
 
-      if (vendedor) {
-        const preco = vendedor.precoPedido;
-        const imposto = preco * taxaImposto;
-        const liquido = preco - imposto;
-
+      if (vend) {
+        const preco = vend.precoVenda;
         c.dinheiro -= preco;
         c.totalGasto += preco;
         c.comprasRealizadas += 1;
-
-        if (vendedor.empresa) {
-          vendedor.empresa.caixa += liquido;
-          vendedor.empresa.receitaCiclo += liquido;
-        } else {
-          vendedor.agente.dinheiro += liquido;
-          vendedor.agente.totalGanho += liquido;
-          vendedor.agente.rendaAutonomaCiclo += liquido;
-        }
-        vendedor.agente.vendasRealizadas += 1;
-        estado.caixaGoverno += imposto;
-
         c.comida += 1;
-        vendedor.agente.comida -= 1;
-        vendedor.estoqueRestante -= 1;
+        c.comprouHoje = true;
+        c.preco_aceitavel =
+          preco > c.preco_aceitavel
+            ? Number(preco.toFixed(2))
+            : Number((c.preco_aceitavel * 0.78 + preco * 0.22).toFixed(2));
+
+        if (vend.empresa) {
+          vend.empresa.caixa += vend.baseSemImposto;
+          vend.empresa.receitaCiclo += vend.baseSemImposto;
+          vend.empresa.estoqueProduto = Math.max(0, vend.empresa.estoqueProduto - 1);
+          vend.empresa.vendasDia += 1;
+        } else {
+          vend.agente.dinheiro += vend.baseSemImposto;
+          vend.agente.totalGanho += vend.baseSemImposto;
+          vend.agente.rendaAutonomaCiclo += vend.baseSemImposto;
+          if (vend.agente.profissao === 'comerciante') {
+            vend.agente.estoqueLojaComida = Math.max(0, vend.agente.estoqueLojaComida - 1);
+          } else {
+            vend.agente.graos = Math.max(0, vend.agente.graos - 1);
+          }
+        }
+        vend.agente.vendasRealizadas += 1;
+        vend.agente.vendeuHoje += 1;
+        vend.estoqueRestante -= 1;
+
+        estado.caixaGoverno += vend.imposto;
+        estado.arrecadacaoCiclo += vend.imposto;
 
         comp.comprou += 1;
-        c.comprouHoje = true;
-        if (preco > c.preco_aceitavel) {
-          c.preco_aceitavel = Number(preco.toFixed(2));
-        } else {
-          // Gently relax reservation price back toward actual clearing price when supply is plentiful
-          c.preco_aceitavel = Number((c.preco_aceitavel * 0.94 + preco * 0.06).toFixed(2));
-        }
-        vendedor.agente.vendeuHoje += 1;
+        comp.lojaX = vend.x;
+        comp.lojaY = vend.y;
 
         totalValorNegociado += preco;
         totalUnidadesNegociadas += 1;
+
+        if (estado.rotasComerciais.filter((r) => r.tipo === 'b2c_varejo').length < 8 && Math.random() < 0.35) {
+          estado.rotasComerciais.push({
+            fromX: vend.x,
+            fromY: vend.y,
+            toX: c.homeX,
+            toY: c.homeY,
+            tipo: 'b2c_varejo',
+          });
+        }
       }
     }
   }
 
-  // 5. Organic Food Price Adaptation
   let compradoresSemComida = 0;
   for (const comp of compradores) {
     const c = comp.agente;
     if (comp.comprou === 0) {
       compradoresSemComida += 1;
-      c.preco_aceitavel = Number(Math.min(600, c.preco_aceitavel * 1.1).toFixed(2));
-      c.ultimaAcao = `Sem compra · elevou oferta para $${c.preco_aceitavel.toFixed(2)}`;
+      const tetoLanceIndiv = Math.max(12 * indiceMonetario * fatorCascataAtual, c.dinheiro * 0.65);
+      c.preco_aceitavel = Number(
+        Math.min(tetoLanceIndiv, Math.max(c.preco_aceitavel * 1.08, c.dinheiro * 0.40)).toFixed(2)
+      );
+      c.ultimaAcao = `Não conseguiu comprar na loja · teto $${c.preco_aceitavel.toFixed(2)}`;
     } else {
-      c.ultimaAcao = `Comprou ${comp.comprou} comida(s) no mercado`;
-    }
-  }
-
-  for (const v of vendedores) {
-    const s = v.agente;
-    if (v.estoqueRestante === 0) {
-      s.preco_aceitavel = Number(Math.min(600, s.preco_aceitavel * 1.05).toFixed(2));
-      if (s.cargo === 'Autônomo') {
-        s.ultimaAcao = `Esgotou ${v.estoqueInicial} un. · pediu $${s.preco_aceitavel.toFixed(2)}`;
-      }
-    } else {
-      s.preco_aceitavel = Number(Math.max(3.5, s.preco_aceitavel * 0.9).toFixed(2));
-      if (s.cargo === 'Autônomo') {
-        s.ultimaAcao = `Sobrou estoque (${v.estoqueRestante}) · baixou para $${s.preco_aceitavel.toFixed(2)}`;
+      c.ultimaAcao = `Comprou ${comp.comprou} comida(s) na praça central`;
+      if (comp.lojaX !== undefined && comp.lojaY !== undefined) {
+        c.targetX = comp.lojaX + (Math.random() - 0.5) * 0.025;
+        c.targetY = comp.lojaY + (Math.random() - 0.5) * 0.025;
       }
     }
   }
 
-  // 6. Tier-Driven Price-Competitive Consumption of Goods + Independent Artisan Services
+  // Update Elo 3 margins dynamically: excess shelf stock triggers aggressive -10% to -20% markdown!
+  const maxMargemElo3 = Math.min(2.10, 0.90 + Math.max(0, indiceMonetario - 1) * 0.55);
+  const mediaLance =
+    compradores.length > 0
+      ? compradores.reduce((s, cp) => s + Math.max(cp.agente.preco_aceitavel, cp.agente.dinheiro * 0.30), 0) /
+        compradores.length
+      : estado.precoMedioComida;
+  const custoReposicaoVarejo = Math.max(3.50 * indiceMonetario, estado.precoMedioAtacado || 3.65 * indiceMonetario);
+
+  for (const v of vendedoresVarejo) {
+    const vendido = v.estoqueInicial - v.estoqueRestante;
+    const taxaVenda = vendido / Math.max(1, v.estoqueInicial);
+    if (v.estoqueRestante === 0 && v.estoqueInicial > 0) {
+      const gapLance = mediaLance > v.precoVenda * 1.15 ? 0.09 : 0.04;
+      const boost = indiceMonetario > 1.15 ? Math.max(0.08, gapLance) : gapLance;
+      if (v.empresa) {
+        v.empresa.margemLucro = Number(Math.min(maxMargemElo3, v.empresa.margemLucro + boost).toFixed(3));
+        v.empresa.encalheDias = Math.max(0, v.empresa.encalheDias - 1);
+      } else {
+        v.agente.margemLucro = Number(Math.min(maxMargemElo3, v.agente.margemLucro + boost).toFixed(3));
+        v.agente.ultimaAcao = `Esgotou prateleira (${v.estoqueInicial} un.) na praça`;
+      }
+    } else if (taxaVenda >= 0.55) {
+      // Healthy turnover: if buyers have higher post-print bids, adjust margin up smoothly toward monetary plateau
+      if (mediaLance > v.precoVenda * 1.25 && indiceMonetario > 1.12) {
+        const ajMon = 0.04;
+        if (v.empresa) {
+          v.empresa.margemLucro = Number(Math.min(maxMargemElo3, v.empresa.margemLucro + ajMon).toFixed(3));
+        } else {
+          v.agente.margemLucro = Number(Math.min(maxMargemElo3, v.agente.margemLucro + ajMon).toFixed(3));
+        }
+      }
+      if (v.empresa) v.empresa.encalheDias = Math.max(0, v.empresa.encalheDias - 1);
+    } else if (v.estoqueRestante >= 3) {
+      // Excess stock on shelf -> aggressive -10% to -20% price drop before spoilage!
+      const corte = 0.10 + Math.min(0.10, (1 - taxaVenda) * 0.12);
+      if (v.empresa) {
+        v.empresa.margemLucro = Number(
+          Math.max(0.02, (1 + v.empresa.margemLucro) * (1 - corte) - 1).toFixed(3)
+        );
+        if (v.estoqueRestante >= 4 && v.empresa.custoUnitario > custoReposicaoVarejo * 1.15) {
+          v.empresa.custoUnitario = Number(
+            (v.empresa.custoUnitario * 0.88 + custoReposicaoVarejo * 0.12).toFixed(2)
+          );
+        }
+        if (v.estoqueRestante >= 6 && taxaVenda < 0.45) v.empresa.encalheDias += 1;
+      } else {
+        v.agente.margemLucro = Number(
+          Math.max(0.02, (1 + v.agente.margemLucro) * (1 - corte) - 1).toFixed(3)
+        );
+        if (v.agente.profissao === 'comerciante' && v.agente.custoLojaComida > custoReposicaoVarejo * 1.15) {
+          v.agente.custoLojaComida = Number(
+            (v.agente.custoLojaComida * 0.88 + custoReposicaoVarejo * 0.12).toFixed(2)
+          );
+        }
+        v.agente.ultimaAcao = `Queima de estoque (-${Math.round(corte * 100)}%) · ${v.estoqueRestante} un. a $${v.precoVenda.toFixed(2)}`;
+      }
+    }
+  }
+
+  // Average prices across the 3 tiers
   const avgPriceTemp =
     totalUnidadesNegociadas > 0
       ? totalValorNegociado / totalUnidadesNegociadas
-      : estado.precoMedioComida;
-  const precoSimplesBase = Math.max(7.0, avgPriceTemp * 1.32);
-  const precoLuxoBase = Math.max(16, avgPriceTemp * 2.65);
+      : vendedoresVarejo.length > 0
+        ? vendedoresVarejo.reduce((s, v) => s + v.precoVenda, 0) / vendedoresVarejo.length
+        : estado.precoMedioComida;
 
-  // Buyers compare competing firms and strongly prefer lower markup (precoFator)
-  const escolherMaisBarata = (lista: Empresa[]): Empresa => {
-    if (lista.length === 1) return lista[0];
-    const c1 = lista[Math.floor(Math.random() * lista.length)];
-    const c2 = lista[Math.floor(Math.random() * lista.length)];
-    return c1.precoFator <= c2.precoFator ? c1 : c2;
-  };
+  const avgGraosTemp =
+    somaGraosUn > 0
+      ? somaGraosValor / somaGraosUn
+      : ofertasGraos.length > 0
+        ? ofertasGraos.reduce((s, o) => s + o.precoVenda, 0) / ofertasGraos.length
+        : estado.precoMedioGraos;
+
+  const avgAtacadoTemp =
+    somaAtacadoUn > 0
+      ? somaAtacadoValor / somaAtacadoUn
+      : ofertasPadarias.length > 0
+        ? ofertasPadarias.reduce((s, o) => s + o.precoVenda, 0) / ofertasPadarias.length
+        : estado.precoMedioAtacado;
+
+  estado.precoMedioGraos = Number(avgGraosTemp.toFixed(2));
+  estado.precoMedioAtacado = Number(avgAtacadoTemp.toFixed(2));
+
+  // Retail B2C Goods (Elo 3 sells factory/luxury goods to citizens)
+  const vendedoresBens: {
+    agente: Cidadao;
+    empresa: Empresa | null;
+    estoqueRestante: number;
+    precoVenda: number;
+    baseSemImposto: number;
+    imposto: number;
+  }[] = [];
+
+  for (const loja of lojasEmpresas) {
+    if (loja.estoqueBens < 1) continue;
+    const dono = vivosById.get(loja.donoId);
+    if (!dono) continue;
+    const calc = calcularPrecoComImposto(loja.custoUnitarioBens, loja.margemLucro, estado.aliquotaImposto);
+    vendedoresBens.push({
+      agente: dono,
+      empresa: loja,
+      estoqueRestante: Math.floor(loja.estoqueBens),
+      ...calc,
+    });
+  }
+  for (const com of lojistasAutonomos) {
+    if (com.estoqueLojaBens < 1) continue;
+    const calc = calcularPrecoComImposto(com.custoLojaBens, com.margemLucro, estado.aliquotaImposto);
+    vendedoresBens.push({
+      agente: com,
+      empresa: null,
+      estoqueRestante: Math.floor(com.estoqueLojaBens),
+      ...calc,
+    });
+  }
+  vendedoresBens.sort((a, b) => a.precoVenda - b.precoVenda);
+
+  const diasAtePagamento = estado.dia % 30 === 0 ? 1 : 30 - (estado.dia % 30);
+  const taxaImposto = Math.max(0, estado.aliquotaImposto / 100);
 
   for (const c of vivos) {
-    // Salaried employees & CEOs budget food reserve across the remaining days until the next Day-30 payday
-    const diasAtePagamento = estado.dia % 30 === 0 ? 1 : 30 - (estado.dia % 30);
-    const diasReserva =
-      c.empresaId !== null ? Math.min(20, diasAtePagamento + 2) : 3.2;
+    if (vendedoresBens.length === 0) break;
+    if (c.idadeDias < 16 * 365) continue;
+    const diasReserva = c.empresaId !== null ? Math.min(20, diasAtePagamento + 2) : 3.2;
     const reservaComida = avgPriceTemp * diasReserva;
+    const chanceCompra = c.tier === 'Base da Pirâmide' ? 0.30 : 0.72;
+    if (Math.random() > chanceCompra) continue;
 
-    if (estoqueBensSimplesMercado > 0 && fabricantesSimples.length > 0) {
-      const qtdSimples = c.tier === 'Base da Pirâmide' ? 1 : 2;
-      for (let qs = 0; qs < qtdSimples && estoqueBensSimplesMercado > 0; qs++) {
-        const fab = escolherMaisBarata(fabricantesSimples);
-        const precoSimples = Number((precoSimplesBase * fab.precoFator).toFixed(2));
-        const chanceCompraSimples = c.tier === 'Base da Pirâmide' ? 0.38 : qs === 0 ? 0.90 : 0.45;
-        if (c.dinheiro > reservaComida + precoSimples && Math.random() < chanceCompraSimples) {
-          const imp = precoSimples * taxaImposto;
-          const liq = precoSimples - imp;
-          c.dinheiro -= precoSimples;
-          c.totalGasto += precoSimples;
-          fab.caixa += liq;
-          fab.receitaCiclo += liq;
-          estado.caixaGoverno += imp;
-          estoqueBensSimplesMercado -= 1;
-        }
+    const vb = vendedoresBens.find(
+      (v) => v.estoqueRestante >= 1 && c.dinheiro > reservaComida + v.precoVenda * 1.1
+    );
+    if (vb) {
+      c.dinheiro -= vb.precoVenda;
+      c.totalGasto += vb.precoVenda;
+      if (vb.empresa) {
+        vb.empresa.caixa += vb.baseSemImposto;
+        vb.empresa.receitaCiclo += vb.baseSemImposto;
+        vb.empresa.estoqueBens = Math.max(0, vb.empresa.estoqueBens - 1);
+      } else {
+        vb.agente.dinheiro += vb.baseSemImposto;
+        vb.agente.totalGanho += vb.baseSemImposto;
+        vb.agente.rendaAutonomaCiclo += vb.baseSemImposto;
+        vb.agente.estoqueLojaBens = Math.max(0, vb.agente.estoqueLojaBens - 1);
       }
-    }
-
-    if (
-      (c.tier === 'Classe Média Alta' || c.tier === 'Elite' || c.tier === 'Magnatas') &&
-      estoqueBensLuxoMercado > 0 &&
-      fabricantesLuxo.length > 0
-    ) {
-      const qtd = c.tier === 'Magnatas' ? 3 : c.tier === 'Elite' ? 2 : 1;
-      for (let q = 0; q < qtd && estoqueBensLuxoMercado > 0; q++) {
-        const lux = escolherMaisBarata(fabricantesLuxo);
-        const precoLuxo = Number((precoLuxoBase * lux.precoFator).toFixed(2));
-        if (c.dinheiro > reservaComida + precoLuxo * 1.2) {
-          const imp = precoLuxo * taxaImposto;
-          const liq = precoLuxo - imp;
-          c.dinheiro -= precoLuxo;
-          c.totalGasto += precoLuxo;
-          lux.caixa += liq;
-          lux.receitaCiclo += liq;
-          estado.caixaGoverno += imp;
-          estoqueBensLuxoMercado -= 1;
-        }
-      }
+      vb.estoqueRestante -= 1;
+      estado.caixaGoverno += vb.imposto;
+      estado.arrecadacaoCiclo += vb.imposto;
     }
   }
 
-  // Independent artisans & garimpeiros sell crafts/gems directly in the market
+  // Independent artisans sell local services/repairs directly
   const artesaosAutonomos = vivos.filter(
     (c) =>
-      (c.profissao === 'artesao' || c.profissao === 'garimpeiro') &&
+      c.profissao === 'artesao' &&
       c.empresaId === null &&
       c.cargo === 'Autônomo' &&
       c.idadeDias >= 16 * 365
   );
   const potenciaisClientes = vivos
     .filter((c) => {
-      const dRes = c.empresaId !== null ? Math.min(24, (estado.dia % 30 === 0 ? 1 : 30 - (estado.dia % 30)) + 2) : 3.0;
+      if (c.idadeDias < 16 * 365) return false;
+      const dRes = c.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 3.0;
       return c.dinheiro > avgPriceTemp * dRes;
     })
     .sort((a, b) => b.dinheiro - a.dinheiro);
@@ -1303,34 +2614,29 @@ function executarUmDiaMutavel(
     const topSlice = Math.max(1, Math.ceil(potenciaisClientes.length * 0.8));
     let contratadoHoje = false;
 
-    for (let tent = 0; tent < 5; tent++) {
+    for (let tent = 0; tent < 4; tent++) {
       const cli = potenciaisClientes[Math.floor(Math.random() * topSlice)];
       if (!cli || cli.id === art.id) continue;
-      const dResCli = cli.empresaId !== null ? Math.min(24, (estado.dia % 30 === 0 ? 1 : 30 - (estado.dia % 30)) + 2) : 2.8;
+      const dResCli = cli.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 2.8;
       const reservaCli = avgPriceTemp * dResCli;
-      const precoSrv = Math.min(
-        cli.dinheiro * 0.14,
-        art.preco_servico * (0.75 + art.habilidade / 170)
-      );
-      if (cli.dinheiro - precoSrv >= reservaCli && precoSrv >= 2.0) {
-        const imp = precoSrv * taxaImposto;
-        const liq = precoSrv - imp;
-        cli.dinheiro -= precoSrv;
-        cli.totalGasto += precoSrv;
-        art.dinheiro += liq;
-        art.totalGanho += liq;
-        art.rendaAutonomaCiclo += liq;
+      const baseSrv = Math.min(cli.dinheiro * 0.12, art.preco_servico * (0.75 + art.habilidade / 170));
+      const impSrv = baseSrv * taxaImposto;
+      const totalSrv = baseSrv + impSrv;
+      if (cli.dinheiro - totalSrv >= reservaCli && baseSrv >= 2.0) {
+        cli.dinheiro -= totalSrv;
+        cli.totalGasto += totalSrv;
+        art.dinheiro += baseSrv;
+        art.totalGanho += baseSrv;
+        art.rendaAutonomaCiclo += baseSrv;
         art.vendasRealizadas += 1;
-        estado.caixaGoverno += imp;
+        estado.caixaGoverno += impSrv;
+        estado.arrecadacaoCiclo += impSrv;
         art.preco_servico = Number(
           Math.min(Math.max(40, avgPriceTemp * 4), art.preco_servico * 1.03).toFixed(2)
         );
         if (!art.foiAoMercadoHoje) {
           art.foiAoMercadoHoje = true;
-          art.ultimaAcao =
-            art.profissao === 'garimpeiro'
-              ? `Vendeu minério/gemas (+$${liq.toFixed(2)})`
-              : `Serviço autônomo (+$${liq.toFixed(2)})`;
+          art.ultimaAcao = `Serviço autônomo (+$${baseSrv.toFixed(2)})`;
         }
         contratadoHoje = true;
         break;
@@ -1343,8 +2649,6 @@ function executarUmDiaMutavel(
   }
 
   // 7. Mid-Month Emergency Wage Advance (Vale) & Dead-Firm CEO Exit
-  // Regular salaries are paid monthly on Day 30; if an employee runs short during a sudden food-price spike,
-  // they request a small advance deducted at Day-30 settlement (or exit if the firm is broke).
   for (const emp of empresasAtivas) {
     const dono = vivosById.get(emp.donoId);
     if (!dono) continue;
@@ -1366,6 +2670,7 @@ function executarUmDiaMutavel(
           func.empresaId = null;
           func.cargo = 'Autônomo';
           func.profissao = 'fazendeiro';
+          func.aparencia = gerarAparenciaUnica('fazendeiro');
           func.adiantamentoCiclo = 0;
           func.salarioMensal = 0;
           const nc = posFazenda(func.id, vivos.length, estado.mapaSeed);
@@ -1381,13 +2686,17 @@ function executarUmDiaMutavel(
     }
 
     if (dono.diasSemComer >= 1 && dono.dinheiro < avgPriceTemp * 1.6) {
-      if (emp.caixa >= avgPriceTemp * 2.0) {
+      if (emp.estoqueProduto >= 1 && (emp.setor === 'padaria' || emp.setor === 'mercado')) {
+        // Bakery/store owners eat 1 unit from their own inventory rather than shutting down while holding stock
+        emp.estoqueProduto -= 1;
+        dono.comida += 1;
+      } else if (emp.caixa >= avgPriceTemp * 2.0) {
         const proVale = Math.min(avgPriceTemp * 3.0, emp.caixa * 0.5);
         emp.caixa -= proVale;
         dono.dinheiro += proVale;
         dono.totalGanho += proVale;
         dono.adiantamentoCiclo += proVale;
-      } else {
+      } else if (dono.diasSemComer >= 2) {
         emp.ativa = false;
         estado.falencias += 1;
         if (emp.caixa > 0) {
@@ -1401,6 +2710,7 @@ function executarUmDiaMutavel(
         dono.empresaId = null;
         dono.cargo = 'Autônomo';
         dono.profissao = 'fazendeiro';
+        dono.aparencia = gerarAparenciaUnica('fazendeiro');
         dono.adiantamentoCiclo = 0;
         dono.salarioMensal = 0;
         const ncd = posFazenda(dono.id, vivos.length, estado.mapaSeed);
@@ -1423,43 +2733,313 @@ function executarUmDiaMutavel(
     }
   }
 
-  // 8. Government Treasury Recycling (Obras Públicas & Salários Públicos!)
-  // Recycles collected tax revenue regularly into public works & citizen wages so money never hits $0!
-  if (estado.caixaGoverno >= 5) {
-    const taxaGasto = estado.dia % 30 === 0 ? 0.90 : 0.20;
-    const gastoObras = estado.caixaGoverno * taxaGasto;
-    if (gastoObras >= 2 && vivos.length > 0) {
-      estado.caixaGoverno -= gastoObras;
-      estado.totalGastoObrasPublicas += gastoObras;
-      const contratados = [...vivos]
-        .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
-        .slice(0, Math.min(vivos.length, 20));
-      const pagUnitario = gastoObras / contratados.length;
-      for (const trab of contratados) {
-        trab.dinheiro += pagUnitario;
-        trab.totalGanho += pagUnitario;
+  // 8. Destinação Real dos Impostos (Orçamento Público Prioritário + Previdência + Saúde + Educação + Infra + Dívida)
+  if (estado.dia % 30 === 0) {
+    estado.arrecadacaoUltimoMes = Number(estado.arrecadacaoCiclo.toFixed(2));
+    estado.arrecadacaoCiclo = 0;
+
+    const politicaFase2Ativa = temPoliticaFase2Ativa(estado);
+    const jurosDividaMes = estado.dividaPublica > 0 ? estado.dividaPublica * TAXA_JUROS_DIVIDA_30D : 0;
+    const dinheiroCircAtual = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
+    const tetoDivida =
+      estado.arrecadacaoUltimoMes > 0
+        ? Math.max(1500, estado.arrecadacaoUltimoMes * 10)
+        : Math.max(3000, dinheiroCircAtual * 0.5);
+
+    if (!politicaFase2Ativa) {
+      // Estado de Natureza (Phase 1 exact behavior): debt rollover/monetization + surplus public works
+      let dividaEmitidaMes = 0;
+      let moedaImpressaMes = 0;
+      if (jurosDividaMes > 0) {
+        if (estado.dividaPublica > tetoDivida) {
+          const porCid = vivos.length > 0 ? jurosDividaMes / vivos.length : 0;
+          for (const c of vivos) {
+            const antes = Math.max(10, c.dinheiro);
+            c.dinheiro += porCid;
+            c.totalGanho += porCid;
+            const fator = Math.min(1.35, 1 + (porCid / antes) * 0.65);
+            c.preco_aceitavel = Number(Math.min(50000, c.preco_aceitavel * fator).toFixed(2));
+          }
+          moedaImpressaMes = jurosDividaMes;
+          adicionarLog(
+            estado,
+            'inflacao',
+            `Dia ${estado.dia}: Dívida Pública ($${estado.dividaPublica.toFixed(0)}) superou 10x a arrecadação mensal — Governo imprimiu +$${jurosDividaMes.toFixed(0)} para cobrir os juros.`
+          );
+        } else {
+          estado.dividaPublica += jurosDividaMes;
+          dividaEmitidaMes = jurosDividaMes;
+        }
       }
-      if (estado.dia % 30 === 0 && gastoObras >= 40) {
+
+      let gastoObras = 0;
+      if (estado.caixaGoverno >= 5) {
+        if (estado.dividaPublica > 0) {
+          const amortDivida = Math.min(estado.dividaPublica, estado.caixaGoverno * 0.25);
+          estado.caixaGoverno -= amortDivida;
+          estado.dividaPublica = Math.max(0, estado.dividaPublica - amortDivida);
+        }
+        const taxaRetornoObras = estado.aliquotaImposto >= 60 ? 0.55 : 0.78;
+        gastoObras = estado.caixaGoverno * taxaRetornoObras;
+        if (gastoObras >= 2 && vivos.length > 0) {
+          estado.caixaGoverno -= gastoObras;
+          estado.totalGastoObrasPublicas += gastoObras;
+          const contratados = [...vivos]
+            .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
+            .slice(0, Math.min(vivos.length, 24));
+          const pagUnitario = gastoObras / contratados.length;
+          for (const trab of contratados) {
+            trab.dinheiro += pagUnitario;
+            trab.totalGanho += pagUnitario;
+          }
+          if (gastoObras >= 40) {
+            adicionarLog(
+              estado,
+              'politica',
+              `Dia ${estado.dia}: Governo investiu $${gastoObras.toFixed(0)} da arrecadação em obras públicas e salários.`
+            );
+          }
+        }
+      }
+
+      for (const c of vivos) {
+        c.beneficioSocialMes = 0;
+        c.beneficioPrevidenciaMes = 0;
+        c.recebeuBeneficioMes = false;
+      }
+
+      estado.ultimoOrcamento = {
+        diaReferencia: estado.dia,
+        arrecadacao: estado.arrecadacaoUltimoMes,
+        gastoPoliticos: 0,
+        gastoServidores: 0,
+        gastoProgramasSociais: 0,
+        gastoPrevidencia: 0,
+        gastoSaude: 0,
+        gastoEducacao: 0,
+        gastoInfraestrutura: Number(gastoObras.toFixed(2)),
+        jurosDivida: Number(jurosDividaMes.toFixed(2)),
+        totalGastos: Number((gastoObras + jurosDividaMes).toFixed(2)),
+        saldo: Number((estado.arrecadacaoUltimoMes - (gastoObras + jurosDividaMes)).toFixed(2)),
+        dividaEmitidaMes: Number(dividaEmitidaMes.toFixed(2)),
+        moedaImpressaJurosMes: Number(moedaImpressaMes.toFixed(2)),
+        numPoliticos: 0,
+        numServidores: 0,
+        beneficiariosSociais: 0,
+        beneficiariosPrevidencia: 0,
+        salarioPoliticoMes: 0,
+        salarioServidorMes: 0,
+        valorBeneficioMes: 0,
+      };
+    } else {
+      // Phase 2: Full Priority Public Budget Allocation!
+      // Re-rank wealth tiers first so Focalizado targets current Base da Pirâmide accurately
+      recalcularTiersEDistribuicao(estado, false);
+
+      const politicosFolha = vivos.filter((c) => c.cargo === 'Político');
+      const servidoresFolha = vivos.filter((c) => c.cargo === 'Servidor Público');
+
+      // Priority 1: Classe Política + Servidores Públicos
+      const gastoPoliticos = politicosFolha.length * salPoliticoAtual;
+      const gastoServidores = servidoresFolha.length * salServidorAtual;
+
+      // Priority 2: Programas Sociais + Previdência (+65 anos)
+      const valorBeneficioUnit =
+        estado.modoProgramaSocial !== 'desligado' && estado.valorBeneficioSocialPct > 0
+          ? Math.round(salPrivRefDia * (estado.valorBeneficioSocialPct / 100))
+          : 0;
+      const beneficiariosSociais =
+        valorBeneficioUnit > 0
+          ? estado.modoProgramaSocial === 'rbu'
+            ? vivos
+            : vivos.filter((c) => c.tier === 'Base da Pirâmide' && c.cargo !== 'Político')
+          : [];
+      const gastoProgramasSociais = beneficiariosSociais.length * valorBeneficioUnit;
+
+      const valorPensaoUnit =
+        estado.previdenciaPct > 0
+          ? Math.round(salPrivRefDia * (estado.previdenciaPct / 100))
+          : 0;
+      const idososBeneficiarios =
+        valorPensaoUnit > 0 ? vivos.filter((c) => c.idadeDias >= 65 * 365) : [];
+      const gastoPrevidencia = idososBeneficiarios.length * valorPensaoUnit;
+
+      // Priority 3: Serviços Públicos (Saúde, Educação, Infraestrutura)
+      const escalaNominal = Math.pow(pressaoMonetaria, 0.5);
+      const gastoSaude = Number(
+        (vivos.length * 10 * escalaNominal * (estado.investimentoSaudePct / 100)).toFixed(2)
+      );
+      const gastoEducacao = Number(
+        (vivos.length * 8.5 * escalaNominal * (estado.investimentoEducacaoPct / 100)).toFixed(2)
+      );
+      const gastoInfraestrutura = Number(
+        (vivos.length * 12 * escalaNominal * (estado.investimentoInfraPct / 100)).toFixed(2)
+      );
+
+      const totalGastosMes =
+        gastoPoliticos +
+        gastoServidores +
+        gastoProgramasSociais +
+        gastoPrevidencia +
+        gastoSaude +
+        gastoEducacao +
+        gastoInfraestrutura +
+        jurosDividaMes;
+
+      let dividaEmitidaMes = 0;
+      let moedaImpressaJurosMes = 0;
+
+      if (estado.caixaGoverno >= totalGastosMes) {
+        estado.caixaGoverno -= totalGastosMes;
+        if (estado.dividaPublica > 0 && estado.caixaGoverno >= 10) {
+          const amort = Math.min(estado.dividaPublica, estado.caixaGoverno * 0.35);
+          estado.caixaGoverno -= amort;
+          estado.dividaPublica = Math.max(0, estado.dividaPublica - amort);
+        }
+      } else {
+        const deficit = totalGastosMes - estado.caixaGoverno;
+        estado.caixaGoverno = 0;
+        const espacoDivida = Math.max(0, tetoDivida - estado.dividaPublica);
+        const emitido = Math.min(deficit, espacoDivida);
+        const monetizado = Math.max(0, deficit - emitido);
+
+        estado.dividaPublica += emitido;
+        dividaEmitidaMes = emitido;
+        moedaImpressaJurosMes = monetizado;
+      }
+
+      // Disburse Priority 1: Politicians & Civil Servants
+      for (const p of politicosFolha) {
+        p.dinheiro += salPoliticoAtual;
+        p.totalGanho += salPoliticoAtual;
+        p.foiAoMercadoHoje = true;
+        p.ultimaAcao = `Recebeu subsídio político de $${salPoliticoAtual}`;
+      }
+      for (const s of servidoresFolha) {
+        s.dinheiro += salServidorAtual;
+        s.totalGanho += salServidorAtual;
+        s.foiAoMercadoHoje = true;
+        s.ultimaAcao = `Recebeu salário público de $${salServidorAtual}`;
+      }
+
+      // Disburse Priority 2: Social Transfers & Pensions
+      for (const c of vivos) {
+        c.beneficioSocialMes = 0;
+        c.beneficioPrevidenciaMes = 0;
+        c.recebeuBeneficioMes = false;
+      }
+      for (const b of beneficiariosSociais) {
+        b.dinheiro += valorBeneficioUnit;
+        b.totalGanho += valorBeneficioUnit;
+        b.beneficioSocialMes = valorBeneficioUnit;
+        b.recebeuBeneficioMes = true;
+        b.ultimaAcao = `Recebeu benefício (${estado.modoProgramaSocial === 'rbu' ? 'RBU' : 'Focalizado'}): $${valorBeneficioUnit}`;
+      }
+      for (const idoso of idososBeneficiarios) {
+        idoso.dinheiro += valorPensaoUnit;
+        idoso.totalGanho += valorPensaoUnit;
+        idoso.beneficioPrevidenciaMes = valorPensaoUnit;
+        idoso.recebeuBeneficioMes = true;
+        idoso.ultimaAcao = `Recebeu aposentadoria (+65a): $${valorPensaoUnit}`;
+      }
+
+      // Disburse Priority 3: Public Services back into local suppliers/workers (conserves money supply!)
+      const gastoServicos = gastoSaude + gastoEducacao + gastoInfraestrutura;
+      if (gastoServicos > 0 && vivos.length > 0) {
+        estado.totalGastoObrasPublicas += gastoInfraestrutura;
+        const executores = vivos.filter(
+          (x) =>
+            x.cargo === 'Servidor Público' ||
+            x.profissao === 'artesao' ||
+            x.profissao === 'comerciante' ||
+            x.cargo === 'Desempregado'
+        );
+        const receptores = executores.length > 0 ? executores : vivos;
+        const cotaServico = gastoServicos / receptores.length;
+        for (const r of receptores) {
+          r.dinheiro += cotaServico;
+          r.totalGanho += cotaServico;
+        }
+      }
+
+      // Apply Education Skill Boost to youths (<18 years), strongest in Base da Pirâmide
+      if (estado.investimentoEducacaoPct > 0) {
+        const jovens = vivos.filter((c) => c.idadeDias < 18 * 365);
+        for (const j of jovens) {
+          const baseGanho = j.tier === 'Base da Pirâmide' ? 2.4 : 1.1;
+          const inc = baseGanho * (estado.investimentoEducacaoPct / 100);
+          const ganhoInt = Math.floor(inc) + (Math.random() < inc % 1 ? 1 : 0);
+          if (ganhoInt > 0 && j.habilidade < 98) {
+            j.habilidade = Math.min(98, j.habilidade + ganhoInt);
+          }
+        }
+      }
+
+      // Inflationary bid adjustment when deficit/interest exceeded 10x debt cap and printed currency
+      if (moedaImpressaJurosMes > 0 && vivos.length > 0) {
+        const porCid = moedaImpressaJurosMes / vivos.length;
+        for (const c of vivos) {
+          const antes = Math.max(10, c.dinheiro);
+          const fator = Math.min(1.38, 1 + (porCid / antes) * 0.68);
+          c.preco_aceitavel = Number(Math.min(50000, c.preco_aceitavel * fator).toFixed(2));
+        }
         adicionarLog(
           estado,
-          'politica',
-          `Dia ${estado.dia}: Governo investiu $${gastoObras.toFixed(0)} do Caixa em obras públicas e salários, devolvendo moeda à economia.`
+          'inflacao',
+          `Dia ${estado.dia}: Dívida atingiu o teto de 10x a arrecadação — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!`
         );
       }
+
+      const saldoMes = estado.arrecadacaoUltimoMes - totalGastosMes;
+      estado.ultimoOrcamento = {
+        diaReferencia: estado.dia,
+        arrecadacao: Number(estado.arrecadacaoUltimoMes.toFixed(2)),
+        gastoPoliticos: Number(gastoPoliticos.toFixed(2)),
+        gastoServidores: Number(gastoServidores.toFixed(2)),
+        gastoProgramasSociais: Number(gastoProgramasSociais.toFixed(2)),
+        gastoPrevidencia: Number(gastoPrevidencia.toFixed(2)),
+        gastoSaude,
+        gastoEducacao,
+        gastoInfraestrutura,
+        jurosDivida: Number(jurosDividaMes.toFixed(2)),
+        totalGastos: Number(totalGastosMes.toFixed(2)),
+        saldo: Number(saldoMes.toFixed(2)),
+        dividaEmitidaMes: Number(dividaEmitidaMes.toFixed(2)),
+        moedaImpressaJurosMes: Number(moedaImpressaJurosMes.toFixed(2)),
+        numPoliticos: politicosFolha.length,
+        numServidores: servidoresFolha.length,
+        beneficiariosSociais: beneficiariosSociais.length,
+        beneficiariosPrevidencia: idososBeneficiarios.length,
+        salarioPoliticoMes: politicosFolha.length > 0 ? salPoliticoAtual : 0,
+        salarioServidorMes: servidoresFolha.length > 0 ? salServidorAtual : 0,
+        valorBeneficioMes: valorBeneficioUnit,
+      };
+    }
+  } else if (!temPoliticaFase2Ativa(estado) && estado.aliquotaImposto <= 40 && estado.caixaGoverno >= 20) {
+    // Low/normal tax smooth daily recycling in Estado de Natureza
+    const gastoObras = estado.caixaGoverno * 0.12;
+    estado.caixaGoverno -= gastoObras;
+    estado.totalGastoObrasPublicas += gastoObras;
+    const contratados = [...vivos]
+      .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
+      .slice(0, Math.min(vivos.length, 15));
+    const pagUnitario = gastoObras / contratados.length;
+    for (const trab of contratados) {
+      trab.dinheiro += pagUnitario;
+      trab.totalGanho += pagUnitario;
     }
   }
 
-  // 9. Monthly Cycle (Every 30 Days): Monthly Payroll, Cash Crisis, Dynamic Labor Market & Job Switching
+  // 9. Monthly Cycle (Every 30 Days): Monthly Payroll, Layoffs from Overstock & Labor Market
   if (estado.dia % 30 === 0) {
-    const pisoSobrevivencia = Math.max(55, Math.round(avgPriceTemp * 36));
 
-    // Snapshot autonomous monthly earnings before evaluating job offers
+    const pisoSobrevivencia = Math.max(55, Math.round(115 * pressaoMonetaria));
+
     for (const c of vivos) {
       c.rendaAutonomaUltimoMes = Number(c.rendaAutonomaCiclo.toFixed(2));
       c.rendaAutonomaCiclo = 0;
     }
 
-    // 9a. Debt Service, Monthly Payroll (1st Employees -> 2nd Pró-labore -> 3rd Net Profit), Crisis Layoffs/Loans
     for (const emp of empresasAtivas) {
       if (!emp.ativa) continue;
       const dono = vivosById.get(emp.donoId);
@@ -1490,7 +3070,6 @@ function executarUmDiaMutavel(
       );
       emp.receitaCiclo = 0;
 
-      // Crisis handling if company cash < monthly employee payroll
       let funcsAtivos = emp.funcionariosIds
         .map((fid) => vivosById.get(fid))
         .filter((f): f is Cidadao => Boolean(f));
@@ -1498,6 +3077,33 @@ function executarUmDiaMutavel(
         (s, f) => s + Math.max(0, f.salarioMensal - f.adiantamentoCiclo),
         0
       );
+
+      // If inventory is backed up (encalhe) or revenue dropped under high taxes, firm cuts staff!
+      if (
+        funcsAtivos.length > 0 &&
+        ((emp.encalheDias >= 3 && (emp.receitaUltimoCiclo < somaSalarios * 1.65 || estado.aliquotaImposto >= 70)) ||
+          (estado.aliquotaImposto >= 80 && emp.estoqueProduto >= (funcsAtivos.length + 1) * 5))
+      ) {
+        const cortados = Math.max(1, Math.ceil(funcsAtivos.length * 0.50));
+        funcsAtivos.sort((a, b) => a.esforco + a.habilidade - (b.esforco + b.habilidade));
+        for (let k = 0; k < cortados && funcsAtivos.length > 0; k++) {
+          const dm = funcsAtivos.shift()!;
+          somaSalarios -= Math.max(0, dm.salarioMensal - dm.adiantamentoCiclo);
+          dm.empresaId = null;
+          dm.cargo = 'Desempregado';
+          dm.diasDesempregado = 0;
+          dm.adiantamentoCiclo = 0;
+          dm.salarioMensal = 0;
+          dm.ultimaAcao = `Demitido por estoque encalhado em ${emp.nome}`;
+        }
+        emp.funcionariosIds = funcsAtivos.map((f) => f.id);
+        emp.encalheDias = 0;
+        adicionarLog(
+          estado,
+          'empresa',
+          `Dia ${estado.dia}: Estoques encalhados — ${emp.nome} demitiu ${cortados} funcionário(s) por falta de pedidos.`
+        );
+      }
 
       if (emp.caixa < somaSalarios) {
         const falta = somaSalarios - emp.caixa;
@@ -1515,12 +3121,11 @@ function executarUmDiaMutavel(
             adicionarLog(
               estado,
               'empresa',
-              `Dia ${estado.dia}: ${emp.nome} contraiu empréstimo de $${emprestimoEmergencial.toFixed(0)} para pagar salários.`
+              `Dia ${estado.dia}: ${emp.nome} contraiu empréstimo de $${emprestimoEmergencial.toFixed(0)} para folha.`
             );
           }
         }
 
-        // Lay off lowest-performing employees if cash still cannot cover payroll
         if (emp.caixa < somaSalarios && funcsAtivos.length > 0) {
           funcsAtivos.sort((a, b) => a.esforco + a.habilidade - (b.esforco + b.habilidade));
           let demitidos = 0;
@@ -1547,8 +3152,7 @@ function executarUmDiaMutavel(
         }
       }
 
-      // Bankruptcy check if chronically insolvent
-      if (emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2) {
+      if (emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) {
         emp.ativa = false;
         estado.falencias += 1;
         estado.reservaBanco += Math.max(0, emp.caixa);
@@ -1577,35 +3181,29 @@ function executarUmDiaMutavel(
         adicionarLog(
           estado,
           'empresa',
-          `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} não pagou o banco; funcionários voltaram a ficar desempregados.`
+          `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} encerrou atividades; funcionários ficaram desempregados.`
         );
         continue;
       }
 
-      // 1st Priority: Pay Employee Monthly Salaries straight from company cash (minus any emergency vale)
       for (const f of funcsAtivos) {
         const liquidoFolha = Math.max(0, f.salarioMensal - f.adiantamentoCiclo);
         f.adiantamentoCiclo = 0;
-        const pago = Math.min(liquidoFolha, emp.caixa);
-        if (pago > 0) {
-          emp.caixa -= pago;
-          f.dinheiro += pago;
-          f.totalGanho += pago;
+        const pg = Math.min(liquidoFolha, emp.caixa);
+        if (pg > 0) {
+          emp.caixa -= pg;
+          f.dinheiro += pg;
+          f.totalGanho += pg;
           f.foiAoMercadoHoje = true;
-          f.ultimaAcao = `Recebeu salário mensal de $${pago.toFixed(0)} (${emp.nome})`;
+          f.ultimaAcao = `Recebeu salário mensal de $${pg.toFixed(0)} (${emp.nome})`;
         }
       }
 
-      // 2nd Priority: Pay Owner's Pró-Labore (always the highest salary in the company)
       const maxFuncSal = funcsAtivos.reduce((mx, f) => Math.max(mx, f.salarioMensal), emp.salarioBase);
-      emp.proLabore = Math.max(
-        Math.round(maxFuncSal * 1.40),
-        Math.round(emp.salarioBase * 1.50)
-      );
+      emp.proLabore = Math.max(Math.round(maxFuncSal * 1.40), Math.round(emp.salarioBase * 1.50));
       dono.salarioMensal = emp.proLabore;
       const proLiquido = Math.max(0, emp.proLabore - dono.adiantamentoCiclo);
       dono.adiantamentoCiclo = 0;
-      // Retain minimum hiring/working capital before CEO pró-labore so small firms don't starve their own expansion
       const reservaMinimaCrescimento =
         funcsAtivos.length === 0
           ? Math.min(emp.caixa * 0.48, emp.salarioBase * 1.15)
@@ -1618,8 +3216,14 @@ function executarUmDiaMutavel(
         dono.totalGanho += proPago;
       }
 
-      // 3rd Priority: Remaining Net Profit goes to Owner (keep only actual payroll working buffer so vaults never hoard money)
-      const reservaOperacional = Math.max(60, somaSalarios * 0.85 + Math.min(90, emp.salarioBase * 0.25));
+      const capitalGiro =
+        emp.setor === 'mercado' || emp.setor === 'padaria'
+          ? Math.max(85, Math.round(18 * avgPriceTemp))
+          : 60;
+      const reservaOperacional = Math.max(
+        capitalGiro,
+        somaSalarios * 0.85 + Math.min(90, emp.salarioBase * 0.25)
+      );
       if (emp.caixa > reservaOperacional + 15) {
         const excedente = emp.caixa - reservaOperacional;
         const lucroDono = excedente * 0.78;
@@ -1633,7 +3237,10 @@ function executarUmDiaMutavel(
         );
         if (porMerito.length > 0) {
           const melhor = porMerito[0];
-          const capMerito = Math.max(pisoSobrevivencia, Math.round((emp.receitaUltimoCiclo / Math.max(1, funcsAtivos.length + 1)) * 0.85));
+          const capMerito = Math.max(
+            pisoSobrevivencia,
+            Math.round((emp.receitaUltimoCiclo / Math.max(1, funcsAtivos.length + 1)) * 0.85)
+          );
           if (melhor.esforco + melhor.habilidade >= 115 && melhor.cargo !== 'Gerente' && melhor.salarioMensal < capMerito) {
             const proximoCargo: CargoCidadao =
               melhor.cargo === 'Aprendiz'
@@ -1653,12 +3260,9 @@ function executarUmDiaMutavel(
         }
       }
 
-      // Progressive administrative overhead & markup dynamics on large companies (Natural Monopoly Breakup!)
       const nFunc = emp.funcionariosIds.length;
       if (nFunc >= 4) {
-        emp.custoAdminMensal = Math.round(
-          Math.pow(nFunc - 3, 1.75) * Math.max(6, avgPriceTemp * 0.9)
-        );
+        emp.custoAdminMensal = Math.round(Math.pow(nFunc - 3, 1.75) * Math.max(6, avgPriceTemp * 0.9));
         emp.precoFator = Number(Math.min(1.36, emp.precoFator + 0.04).toFixed(2));
       } else {
         emp.custoAdminMensal = nFunc >= 2 ? nFunc * 4 : 0;
@@ -1681,13 +3285,46 @@ function executarUmDiaMutavel(
       }
     }
 
-    // Struggling autonomous artisans with low monthly income enter the salaried job market
+    // Behavioral impact of Social Programs & Pensions: reservation wage refusal & retirement
+    for (const c of vivos) {
+      if (c.cargo === 'Político' || c.cargo === 'Servidor Público' || c.cargo === 'Dono / CEO') {
+        continue;
+      }
+      if (c.idadeDias >= 65 * 365 && c.beneficioPrevidenciaMes > 0 && estado.previdenciaPct >= 35) {
+        if (c.empresaId !== null) {
+          const empAnt = empresasById.get(c.empresaId);
+          if (empAnt) empAnt.funcionariosIds = empAnt.funcionariosIds.filter((id) => id !== c.id);
+          c.empresaId = null;
+          c.salarioMensal = 0;
+        }
+        c.cargo = 'Autônomo';
+        c.ultimaAcao = `Aposentado pela Previdência ($${c.beneficioPrevidenciaMes}/mês)`;
+        continue;
+      }
+      const beneficioReserva = c.beneficioSocialMes + c.beneficioPrevidenciaMes;
+      if (
+        c.empresaId !== null &&
+        beneficioReserva > 0 &&
+        beneficioReserva >= c.salarioMensal * 1.02 &&
+        Math.random() < 0.65
+      ) {
+        const empAnt = empresasById.get(c.empresaId);
+        if (empAnt) empAnt.funcionariosIds = empAnt.funcionariosIds.filter((id) => id !== c.id);
+        c.empresaId = null;
+        c.cargo = 'Autônomo';
+        c.salarioMensal = 0;
+        c.diasDesempregado = 0;
+        c.ultimaAcao = `Deixou emprego privado (< benefício $${beneficioReserva})`;
+      }
+    }
+
     for (const c of vivos) {
       if (
         c.empresaId === null &&
         c.cargo === 'Autônomo' &&
         c.profissao === 'artesao' &&
         c.idadeDias >= 16 * 365 &&
+        c.beneficioSocialMes + c.beneficioPrevidenciaMes < pisoSobrevivencia * 0.7 &&
         c.rendaAutonomaUltimoMes < pisoSobrevivencia * 0.55 &&
         Math.random() < 0.22
       ) {
@@ -1697,7 +3334,7 @@ function executarUmDiaMutavel(
       }
     }
 
-    // 9b. Dynamic Supply & Demand Labor Market (Wage Bids, Layoff Pressures & +15% Job Switching)
+    // 9b. Dynamic Supply & Demand Labor Market
     const ativasMercado = estado.empresas.filter((e) => e.ativa);
     const adultosMercado = vivos.filter((c) => c.idadeDias >= 16 * 365);
     const desempregadosMercado = adultosMercado.filter((c) => c.cargo === 'Desempregado');
@@ -1706,14 +3343,13 @@ function executarUmDiaMutavel(
 
     let totalVagasMercado = 0;
     for (const emp of ativasMercado) {
-      // Sustainable marginal revenue per team member anchors hiring capacity & prevents wage-bankruptcy spirals
       const receitaPorMembro = emp.receitaUltimoCiclo / Math.max(1, emp.funcionariosIds.length + 1);
       const tetoEconomico = Math.max(pisoSobrevivencia, Math.round(receitaPorMembro * 0.78));
 
-      // Adjust offered wage down if excess labor/unemployment, unprofitable, or solo firm can't afford its own offer
       if (
         emp.salarioBase > tetoEconomico * 1.10 ||
         emp.ciclosPrejuizo > 0 ||
+        emp.encalheDias >= 5 ||
         (emp.funcionariosIds.length === 0 && emp.caixa < emp.salarioBase * 1.25)
       ) {
         emp.salarioBase = Math.max(pisoSobrevivencia, Math.round(emp.salarioBase * 0.88));
@@ -1722,7 +3358,9 @@ function executarUmDiaMutavel(
       }
 
       if (
+        estado.aliquotaImposto < 75 &&
         emp.ciclosPrejuizo < 1 &&
+        emp.encalheDias < 3 &&
         emp.caixa >= emp.salarioBase * 1.25 &&
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72)
       ) {
@@ -1733,10 +3371,9 @@ function executarUmDiaMutavel(
         emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
       } else {
         emp.vagasAbertas = 0;
-        // Trim excess staff if revenue dropped significantly below payroll cost
         if (
-          emp.funcionariosIds.length > 1 &&
-          emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * 0.70
+          emp.funcionariosIds.length > 0 &&
+          emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * 0.65
         ) {
           const dispId = emp.funcionariosIds.pop()!;
           const disp = vivosById.get(dispId);
@@ -1752,7 +3389,6 @@ function executarUmDiaMutavel(
       totalVagasMercado += emp.vagasAbertas;
     }
 
-    // Excess labor (high unemployment): firms reduce offered hiring salary by -10% down to survival floor
     const excessoMaoObra =
       taxaDesempMercado >= 4.5 ||
       desempregadosMercado.length > Math.max(1, totalVagasMercado * 1.15);
@@ -1764,7 +3400,6 @@ function executarUmDiaMutavel(
       }
     }
 
-    // Single monthly matching roll per unemployed worker so frictional unemployment stays realistic
     const desempregadosAptos = new Set<number>();
     for (const d of desempregadosMercado) {
       const chanceMatch = 0.45 + (d.sorte / 100) * 0.35;
@@ -1773,7 +3408,6 @@ function executarUmDiaMutavel(
       }
     }
 
-    // Highest-paying firms recruit first (with realistic search matching friction)
     const contratantes = ativasMercado
       .filter((e) => e.vagasAbertas > 0)
       .sort((a, b) => b.salarioBase - a.salarioBase);
@@ -1782,22 +3416,35 @@ function executarUmDiaMutavel(
       let vagasRestantes = emp.vagasAbertas;
       if (vagasRestantes <= 0) continue;
 
-      const setorProf: Profissao = emp.setor === 'fazenda_avancada' ? 'fazendeiro' : 'artesao';
+      const setorProf: Profissao =
+        emp.setor === 'fazenda_avancada'
+          ? 'fazendeiro'
+          : emp.setor === 'mercado'
+            ? 'comerciante'
+            : 'artesao';
 
-      // Phase 1: Hire available Desempregados (who matched this month) & willing Autônomos
       const livres = vivos
         .filter((c) => {
-          if (c.empresaId !== null || c.idadeDias < 16 * 365) return false;
-          if (c.cargo === 'Desempregado') {
-            if (emp.setor !== 'fazenda_avancada' && c.profissao === 'fazendeiro' && razaoProdutores < 0.36) {
-              return false;
+          if (
+            c.empresaId !== null ||
+            c.idadeDias < 16 * 365 ||
+            c.cargo === 'Político' ||
+            c.cargo === 'Servidor Público'
+          ) {
+            return false;
+          }
+          // Reservation wage: refuse private jobs paying less than social benefit / pension
+          const reservaBeneficio = c.beneficioSocialMes + c.beneficioPrevidenciaMes;
+          if (reservaBeneficio > 0 && emp.salarioBase < reservaBeneficio * 1.02) {
+            if (c.cargo === 'Desempregado') {
+              c.ultimaAcao = `Recusou vaga ($${emp.salarioBase}) abaixo do benefício ($${reservaBeneficio})`;
             }
+            return false;
+          }
+          if (c.cargo === 'Desempregado') {
             return emp.salarioBase >= pisoSobrevivencia && desempregadosAptos.has(c.id);
           }
           if (c.cargo === 'Autônomo' && c.profissao !== 'garimpeiro') {
-            if (emp.setor !== 'fazenda_avancada' && c.profissao === 'fazendeiro' && razaoProdutores < 0.38) {
-              return false;
-            }
             const pisoAtracao = Math.max(pisoSobrevivencia, c.rendaAutonomaUltimoMes * 1.15);
             return c.profissao === setorProf
               ? emp.salarioBase >= pisoAtracao * 0.92
@@ -1826,7 +3473,7 @@ function executarUmDiaMutavel(
         emp.funcionariosIds.push(w.id);
         vagasRestantes -= 1;
 
-        if (w.dinheiro < avgPriceTemp * 20 && emp.caixa > emp.salarioBase * 1.25) {
+        if (w.dinheiro < avgPriceTemp * 12 && emp.caixa > emp.salarioBase * 1.25) {
           const adiant = Math.min(emp.salarioBase * 0.40, emp.caixa * 0.22);
           if (adiant >= 10) {
             emp.caixa -= adiant;
@@ -1837,7 +3484,6 @@ function executarUmDiaMutavel(
         w.ultimaAcao = `Contratado por ${emp.nome} ($${emp.salarioBase}/mês)`;
       }
 
-      // Phase 2: Labor Scarcity! Firm still needs workers to expand -> raise wage offer +10% to +15% & poach!
       const desempAgora = vivos.filter((c) => c.cargo === 'Desempregado' && c.idadeDias >= 16 * 365).length;
       const taxaDesempAgora = (desempAgora / Math.max(1, adultosMercado.length)) * 100;
       const receitaPorMembro = emp.receitaUltimoCiclo / Math.max(1, emp.funcionariosIds.length + 1);
@@ -1871,19 +3517,25 @@ function executarUmDiaMutavel(
             }
           }
 
-          // Workers & autonomous producers evaluate >= +15% wage offers and switch jobs!
           const alvosTroca = vivos
             .filter((c) => {
-              if (c.cargo === 'Dono / CEO' || c.idadeDias < 16 * 365 || c.empresaId === emp.id) {
+              if (
+                c.cargo === 'Dono / CEO' ||
+                c.cargo === 'Político' ||
+                c.cargo === 'Servidor Público' ||
+                c.idadeDias < 16 * 365 ||
+                c.empresaId === emp.id
+              ) {
+                return false;
+              }
+              const reservaBeneficio = c.beneficioSocialMes + c.beneficioPrevidenciaMes;
+              if (reservaBeneficio > 0 && emp.salarioBase < reservaBeneficio * 1.02) {
                 return false;
               }
               if (c.empresaId !== null) {
                 return emp.salarioBase >= c.salarioMensal * 1.15;
               }
               if (c.cargo === 'Autônomo' && c.profissao !== 'garimpeiro') {
-                if (emp.setor !== 'fazenda_avancada' && c.profissao === 'fazendeiro' && razaoProdutores < 0.38) {
-                  return false;
-                }
                 return (
                   emp.salarioBase >=
                   Math.max(pisoSobrevivencia, c.rendaAutonomaUltimoMes * 1.15)
@@ -1910,40 +3562,33 @@ function executarUmDiaMutavel(
             cand.ultimaAcao = veioDeOutraEmp
               ? `Trocou de emprego para ${emp.nome} por +15% ($${emp.salarioBase}/mês)`
               : `Atraído de autônomo para ${emp.nome} ($${emp.salarioBase}/mês)`;
-
-            if (veioDeOutraEmp && Math.random() < 0.35) {
-              adicionarLog(
-                estado,
-                'mobilidade',
-                `Dia ${estado.dia}: ${cand.nome} trocou de emprego para ${emp.nome} atraído por salário de $${emp.salarioBase}/mês.`
-              );
-            }
           }
         }
       }
       emp.vagasAbertas = 0;
     }
 
-    // Competitive Startup Creation & Spin-offs challenging high-markup giants (State of Nature equilibrium)
+    // Competitive Startup Creation across all 3 stages
     const ativasAgora = estado.empresas.filter((e) => e.ativa);
-    const maxEmpresas = Math.max(7, Math.round(vivos.length * 0.14));
-    const haGiganteCaro = ativasAgora.some((e) => e.funcionariosIds.length >= 4 || e.precoFator >= 1.12);
+    const maxEmpresas = Math.max(10, Math.round(vivos.length * 0.18));
+    const haGiganteCaro = ativasAgora.some((e) => e.funcionariosIds.length >= 4 || e.margemLucro >= 0.35);
 
-    if (ativasAgora.length < maxEmpresas) {
+    if (ativasAgora.length < maxEmpresas && estado.aliquotaImposto < 75) {
       const empreendedores = vivos
         .filter(
           (c) =>
             c.cargo !== 'Dono / CEO' &&
+            c.cargo !== 'Político' &&
+            c.cargo !== 'Servidor Público' &&
             (c.empresaId === null || (haGiganteCaro && c.habilidade >= 58)) &&
             c.profissao !== 'garimpeiro' &&
             c.ambicao >= 56 &&
-            c.dinheiro >= 55 &&
-            c.idadeDias >= 18 * 365 &&
-            (c.profissao === 'artesao' || razaoProdutores >= 0.34)
+            c.dinheiro >= 65 &&
+            c.idadeDias >= 18 * 365
         )
         .sort((a, b) => b.ambicao + b.dinheiro * 0.2 - (a.ambicao + a.dinheiro * 0.2));
 
-      if (empreendedores.length > 0 && Math.random() < (haGiganteCaro ? 0.78 : 0.55)) {
+      if (empreendedores.length > 0 && Math.random() < (haGiganteCaro ? 0.72 : 0.48)) {
         const dono = empreendedores[0];
         if (dono.empresaId !== null) {
           const antiga = empresasById.get(dono.empresaId);
@@ -1953,12 +3598,17 @@ function executarUmDiaMutavel(
           dono.empresaId = null;
         }
 
-        const setores: SetorEmpresa[] =
-          dono.profissao === 'fazendeiro'
-            ? ['fazenda_avancada', 'fabrica']
-            : ['fabrica', 'luxo'];
+        const precisaPadaria = ativasAgora.filter((e) => e.setor === 'padaria').length < 2;
+        const precisaMercado = ativasAgora.filter((e) => e.setor === 'mercado').length < 3;
+        const setores: SetorEmpresa[] = precisaPadaria
+          ? ['padaria']
+          : precisaMercado || dono.profissao === 'comerciante'
+            ? ['mercado', 'padaria']
+            : dono.profissao === 'fazendeiro'
+              ? ['fazenda_avancada', 'padaria']
+              : ['padaria', 'fabrica', 'mercado', 'luxo'];
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
-        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'fabrica' ? 155 : 200;
+        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : 200;
 
         let capProprio = 0;
         let emprestimo = 0;
@@ -1978,35 +3628,32 @@ function executarUmDiaMutavel(
         if (capProprio > 0) {
           const salMercadoBase = Math.max(
             pisoSobrevivencia,
-            Math.round((estado.salarioMedioMensal || pisoSobrevivencia * 1.25) * 1.05)
+            Math.round((estado.salarioMedioMensal || pisoSobrevivencia * 1.25) * 1.02)
           );
+          const lojasCount = ativasAgora.filter((e) => e.setor === 'mercado').length;
           const novaEmp = criarEmpresaInicial(
             estado.nextEmpresaId++,
             dono,
             setor,
             capProprio,
             emprestimo,
+            estado.mapaSeed,
+            lojasCount,
             haGiganteCaro ? 0.88 : 0.94,
             salMercadoBase
           );
           estado.empresas.push(novaEmp);
           dono.diasDesempregado = 0;
-          dono.ultimaAcao = haGiganteCaro
-            ? `Abriu concorrente enxuta ${novaEmp.nome}`
-            : emprestimo > 0
-              ? `Abriu ${novaEmp.nome} com empréstimo de $${emprestimo}`
-              : `Fundou ${novaEmp.nome} com capital próprio`;
-
+          dono.ultimaAcao = `Abriu ${novaEmp.nome} (${NOMES_SETOR_EMPRESA[setor]})`;
           adicionarLog(
             estado,
             'empresa',
-            `Dia ${estado.dia}: ${dono.nome} abriu ${novaEmp.nome} (${NOMES_SETOR_EMPRESA[setor]})${haGiganteCaro ? ' para competir com margens menores' : ''}.`
+            `Dia ${estado.dia}: ${dono.nome} abriu ${novaEmp.nome} (${NOMES_SETOR_EMPRESA[setor]}).`
           );
         }
       }
     }
 
-    // Bank recycles excess reserve above $600 back to savers/economy so cash never gets locked in the bank!
     if (estado.reservaBanco > 600) {
       const excessoBanco = estado.reservaBanco - 600;
       const poupadores = vivos.filter(
@@ -2028,10 +3675,10 @@ function executarUmDiaMutavel(
       .reduce((acc, e) => acc + e.dividaBanco, 0);
   }
 
-  // 10. House Construction (Wealth & Tier, keeping grocery buffer safe)
+  // 10. House Construction
   const construtoresDisponiveis = vivos.filter((c) => c.profissao === 'artesao');
   for (const c of vivos) {
-    if (c.comida < 1 || c.diasSemComer > 0) continue;
+    if (c.idadeDias < 16 * 365 || c.comida < 1 || c.diasSemComer > 0) continue;
 
     const folgaComida = avgPriceTemp * 5.0;
     let custo = 0;
@@ -2056,10 +3703,12 @@ function executarUmDiaMutavel(
 
       if (construtoresDisponiveis.length > 0) {
         const ped = pick(construtoresDisponiveis);
-        const imp = custo * taxaImposto;
-        ped.dinheiro += custo - imp;
-        ped.totalGanho += custo - imp;
+        const baseConst = custo / (1 + taxaImposto);
+        const imp = custo - baseConst;
+        ped.dinheiro += baseConst;
+        ped.totalGanho += baseConst;
         estado.caixaGoverno += imp;
+        estado.arrecadacaoCiclo += imp;
       } else {
         const ped = pick(vivos);
         ped.dinheiro += custo;
@@ -2090,31 +3739,64 @@ function executarUmDiaMutavel(
     if (c.comida >= consumo) {
       c.comida -= consumo;
       c.diasSemComer = 0;
+    } else if (c.profissao === 'fazendeiro' && c.graos >= 1) {
+      // Subsistence grain safeguard: farmers don't starve on their own farm
+      c.graos -= 1;
+      c.diasSemComer = 0;
     } else if (c.idadeDias < 16 * 365) {
       const pai = c.paiId ? vivosById.get(c.paiId) : undefined;
       const mae = c.maeId ? vivosById.get(c.maeId) : undefined;
-      const provedor =
-        [pai, mae].find((p) => p && p.vivo && p.comida >= 1.5) ??
-        vivos.find((p) => p.vivo && p.comida >= 2 && p.id !== c.id);
-      if (provedor) {
-        provedor.comida -= consumo;
+      const pais = [pai, mae].filter((p): p is Cidadao => Boolean(p && p.vivo));
+      const provedorComida =
+        pais.find((p) => p.comida >= 1.0) ??
+        vivos.find((p) => p.vivo && p.comida >= 1.5 && p.id !== c.id);
+      const provedorGraos =
+        pais.find((p) => p.profissao === 'fazendeiro' && p.graos >= 2) ??
+        vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= 4);
+      const provedorDin = pais.find((p) => p.dinheiro >= avgPrice * 1.1);
+      if (provedorComida) {
+        provedorComida.comida -= consumo;
+        c.diasSemComer = 0;
+      } else if (provedorGraos) {
+        provedorGraos.graos -= 1;
+        c.diasSemComer = 0;
+      } else if (provedorDin) {
+        provedorDin.dinheiro -= avgPrice;
+        provedorDin.totalGasto += avgPrice;
+        c.diasSemComer = 0;
+      } else if (estado.investimentoEducacaoPct >= 30 || estado.investimentoSaudePct >= 30) {
+        // Public school/clinic child nutrition safety net
         c.diasSemComer = 0;
       } else {
         c.diasSemComer += 1;
       }
+    } else if (c.cargo === 'Desempregado' && c.diasSemComer >= 2) {
+      // Community grain charity keeps unemployed workers alive (but unable to buy retail bread) during tax slumps
+      const doador = vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= 5);
+      if (doador) {
+        doador.graos -= 1;
+        c.diasSemComer = 1;
+        c.ultimaAcao = 'Sobrevivendo com doação comunitária enquanto busca emprego';
+      } else {
+        c.diasSemComer += 1;
+      }
+    } else if (estado.investimentoSaudePct >= 75 && c.diasSemComer >= 2 && Math.random() < 0.35) {
+      // Public clinic nutrition emergency intervention reduces preventable deaths
+      c.ultimaAcao = 'Atendido pelo posto de saúde pública';
     } else {
       c.diasSemComer += 1;
     }
 
     const idadeAnos = c.idadeDias / 365;
-    if (c.diasSemComer >= 3) {
+    const limiteInanicao = estado.investimentoSaudePct >= 50 ? 4 : 3;
+    if (c.diasSemComer >= limiteInanicao) {
       c.vivo = false;
       c.causaMorte = 'fome';
       mortesFomeHoje += 1;
       estado.mortesPorFome += 1;
       if (c.profissao === 'artesao') mortesArtesaos += 1;
       else mortesFazendeiros += 1;
-      c.ultimaAcao = 'Faleceu por inanição (3 dias sem comer)';
+      c.ultimaAcao = `Faleceu por inanição (${limiteInanicao} dias sem comer)`;
       falecidosHoje.push(c);
     } else if (idadeAnos >= c.expectativaVidaAnos) {
       c.vivo = false;
@@ -2126,7 +3808,6 @@ function executarUmDiaMutavel(
     }
   }
 
-  // Exact Inheritance (Money + Company) or Citizen Auction / Treasury Estate
   const sobreviventesPosMorte = estado.cidadaos.filter((c) => c.vivo);
   const survById = new Map<number, Cidadao>(sobreviventesPosMorte.map((s) => [s.id, s]));
 
@@ -2147,7 +3828,6 @@ function executarUmDiaMutavel(
       }
     }
 
-    // 11a. Company Inheritance or Citizen Auction
     if (empOwned) {
       if (filhosVivos.length > 0) {
         const sucessor = [...filhosVivos].sort((a, b) => {
@@ -2169,7 +3849,6 @@ function executarUmDiaMutavel(
         sucessor.salarioMensal = empOwned.proLabore;
         sucessor.ultimaAcao = `Herdou ${empOwned.nome} de ${falecido.nome}`;
       } else {
-        // Childless CEO -> Auction only if solvent & healthy; otherwise liquidate cleanly
         const empresaSaudavel =
           empOwned.caixa >= Math.max(35, empOwned.salarioBase * 0.25) &&
           empOwned.ciclosPrejuizo < 2 &&
@@ -2183,13 +3862,13 @@ function executarUmDiaMutavel(
                   x.cargo !== 'Dono / CEO' &&
                   x.profissao !== 'garimpeiro' &&
                   x.idadeDias >= 18 * 365 &&
-                  x.dinheiro >= 55 + avgPrice * 8
+                  x.dinheiro >= 55 + avgPrice * 6
               )
               .sort((a, b) => b.dinheiro + b.ambicao - (a.dinheiro + a.ambicao))[0]
           : undefined;
 
         if (arrematante) {
-          const maxLanceSeguro = Math.max(0, arrematante.dinheiro - avgPrice * 8);
+          const maxLanceSeguro = Math.max(0, arrematante.dinheiro - avgPrice * 6);
           const lance = Math.min(
             maxLanceSeguro,
             arrematante.dinheiro * 0.45,
@@ -2210,6 +3889,7 @@ function executarUmDiaMutavel(
 
             if (estado.aliquotaImposto > 0) {
               estado.caixaGoverno += lance;
+              estado.arrecadacaoCiclo += lance;
             } else if (sobreviventesPosMorte.length > 0) {
               const divLeilao = lance / sobreviventesPosMorte.length;
               for (const s of sobreviventesPosMorte) {
@@ -2217,21 +3897,16 @@ function executarUmDiaMutavel(
                 s.totalGanho += divLeilao;
               }
             }
-            adicionarLog(
-              estado,
-              'empresa',
-              `Dia ${estado.dia}: Leilão sem herdeiros — ${arrematante.nome} arrematou ${empOwned.nome} por $${lance.toFixed(0)}.`
-            );
           } else {
             empOwned.ativa = false;
           }
         } else {
-          // Dissolve unbought / insolvent firm and distribute remaining cash cleanly
           if (empOwned.caixa > 0 && sobreviventesPosMorte.length > 0) {
             if (empOwned.dividaBanco > 0) {
               estado.reservaBanco += empOwned.caixa;
             } else if (estado.aliquotaImposto > 0) {
               estado.caixaGoverno += empOwned.caixa;
+              estado.arrecadacaoCiclo += empOwned.caixa;
             } else {
               const cotaEmp = empOwned.caixa / sobreviventesPosMorte.length;
               for (const s of sobreviventesPosMorte) s.dinheiro += cotaEmp;
@@ -2253,7 +3928,6 @@ function executarUmDiaMutavel(
       }
     }
 
-    // 11b. Liquid Money Inheritance (split equally among living children, or auction/Treasury if childless)
     if (falecido.dinheiro > 0) {
       if (filhosVivos.length > 0) {
         const cota = falecido.dinheiro / filhosVivos.length;
@@ -2262,17 +3936,10 @@ function executarUmDiaMutavel(
           filho.totalGanho += cota;
           filho.ultimaAcao = `Herdou $${cota.toFixed(0)} de ${falecido.nome}`;
         }
-        if (falecido.dinheiro >= 120 || empOwned) {
-          adicionarLog(
-            estado,
-            'demografia',
-            `Dia ${estado.dia}: Herança — ${falecido.nome} deixou $${falecido.dinheiro.toFixed(0)}${empOwned ? ` e ${empOwned.nome}` : ''} dividido entre ${filhosVivos.length} filho(s).`
-          );
-        }
       } else if (estado.aliquotaImposto > 0) {
         estado.caixaGoverno += falecido.dinheiro;
+        estado.arrecadacaoCiclo += falecido.dinheiro;
       } else if (sobreviventesPosMorte.length > 0) {
-        // State of Nature (0% tax): unclaimed estate goes to local citizen auction pool
         const arrematadores = [...sobreviventesPosMorte]
           .sort((a, b) => a.dinheiro - b.dinheiro)
           .slice(0, Math.min(6, sobreviventesPosMorte.length));
@@ -2286,113 +3953,108 @@ function executarUmDiaMutavel(
     }
   }
 
-  // 11c. Stratified Demographic Birth Curve (evaluated monthly for realistic couples aged 18–45)
+  // 11c. Real Total Fertility Rate (TFR - Filhos/Mulher), Demographic Transition & Anti-Extinction (<30)
   let vivosCount = sobreviventesPosMorte.length;
   const escassezPctAtual =
     compradores.length > 0 ? (compradoresSemComida / compradores.length) * 100 : 0;
-  const sobraComidaMercado = vendedores.reduce((s, v) => s + v.estoqueRestante, 0);
 
   if (estado.dia % 30 === 0 && vivosCount >= 2) {
-    // Malthusian Food Availability Brake (Freio Natural por Escassez): triggers on real physical scarcity or high food prices
-    const escassezRealMalthus =
-      sobraComidaMercado === 0 && escassezPctAtual > 0 ? escassezPctAtual : Math.max(0, escassezPctAtual - 20);
-    const escassezFactor = Math.max(0.05, 1 - Math.min(0.95, escassezRealMalthus * 0.032));
-    const precoFactor = estado.congelamentoAtivo
-      ? escassezPctAtual > 15
-        ? 0.20
-        : 0.78
-      : Math.min(1.25, Math.max(0.15, 12.2 / Math.max(6.5, avgPrice)));
-    const sobraFactor =
-      sobraComidaMercado >= Math.max(2, vivosCount * 0.05)
-        ? 1.18
-        : sobraComidaMercado > 0
-          ? 1.02
-          : 0.65;
     const capacidadeFactor =
-      vivosCount >= 120
-        ? 0.28
-        : vivosCount >= 100
-          ? 0.58
-          : vivosCount >= 84
-            ? 0.88
-            : vivosCount < 55
+      vivosCount >= 135
+        ? 0.25
+        : vivosCount >= 115
+          ? 0.55
+          : vivosCount >= 95
+            ? 0.85
+            : vivosCount < 45
               ? 1.38
-              : 1.08;
+              : 1.05;
 
-    const disponibilidadeComida = Math.max(
-      0.04,
-      Math.min(1.55, escassezFactor * precoFactor * sobraFactor * capacidadeFactor)
-    );
-
-    const adultosFerteis = sobreviventesPosMorte
+    const mulheresFerteis = sobreviventesPosMorte
       .filter((c) => {
         const ia = c.idadeDias / 365;
         return (
+          c.sexo === 'F' &&
           ia >= 18 &&
           ia <= 45 &&
-          c.diasSemComer === 0 &&
-          c.filhosGerados < 7 &&
-          estado.dia - c.ultimoDiaFilho >= 365
+          c.diasSemComer < 2 &&
+          c.filhosGerados < 11 &&
+          estado.dia - c.ultimoDiaFilho >= 330
         );
       })
-      .sort((a, b) => ORDEM_TIERS[a.tier] - ORDEM_TIERS[b.tier] + (Math.random() - 0.5) * 1.4);
+      .sort(() => Math.random() - 0.5);
 
-    for (let i = 0; i + 1 < adultosFerteis.length && vivosCount < 140; i += 2) {
-      const p1 = adultosFerteis[i];
-      const p2 = adultosFerteis[i + 1];
-      const tierDominante =
-        ORDEM_TIERS[p1.tier] >= ORDEM_TIERS[p2.tier] ? p1.tier : p2.tier;
+    const paisDisponiveis = sobreviventesPosMorte
+      .filter((c) => c.sexo === 'M' && c.idadeDias >= 18 * 365 && c.diasSemComer < 2)
+      .sort(() => Math.random() - 0.5);
 
-      let taxaAnual = 0.06;
-      if (tierDominante === 'Base da Pirâmide') {
-        // adultosFerteis already requires diasSemComer === 0 (ate today); pause only if extreme scarcity or broke
-        const fomeExtrema =
-          escassezPctAtual > 30 &&
-          p1.dinheiro < avgPrice * 0.5 &&
-          p2.dinheiro < avgPrice * 0.5;
-        taxaAnual = fomeExtrema ? 0.0 : 0.18;
-      } else if (tierDominante === 'Elite' || tierDominante === 'Magnatas') {
-        const perfilRef =
-          ORDEM_TIERS[p1.tier] >= ORDEM_TIERS[p2.tier] ? p1.perfilFamiliar : p2.perfilFamiliar;
-        taxaAnual = perfilRef === 'Dinastia' ? 0.22 : 0.03;
-      } else {
-        // Classe Trabalhadora & Classe Média Alta: 6% base inversely modulated by effort
-        const mediaEsforco = (p1.esforco + p2.esforco) / 2;
-        taxaAnual = 0.06 * (1.35 - (mediaEsforco / 100) * 0.85);
-      }
+    for (let i = 0; i < mulheresFerteis.length && vivosCount < 145; i++) {
+      const mae = mulheresFerteis[i];
+      const pai =
+        paisDisponiveis[i % Math.max(1, paisDisponiveis.length)] ??
+        sobreviventesPosMorte.find((x) => x.id !== mae.id && x.idadeDias >= 18 * 365) ??
+        mae;
 
-      let chanceMensal = (taxaAnual / 12) * disponibilidadeComida;
-      // Anti-extinction safeguard if population dips very low while food is available
-      if (vivosCount < 35 && escassezPctAtual < 15) {
-        chanceMensal = Math.max(chanceMensal, 0.09);
+      const metaFilhos = calcularMetaFecundidadeMulher(estado, mae, avgPrice, escassezPctAtual);
+      if (mae.filhosGerados >= metaFilhos) continue;
+
+      const idadeMaeAnos = mae.idadeDias / 365;
+      const anosRestantes = Math.max(2, 45 - idadeMaeAnos);
+      const restante = Math.max(0, metaFilhos - mae.filhosGerados);
+      const taxaAnualAlvo = Math.min(0.85, restante / anosRestantes);
+
+      // Severe physical famine curtails fertility for higher tiers, while Base maintains high-birth survival meta
+      const fomeExtremaNaoBase =
+        mae.tier !== 'Base da Pirâmide' && escassezPctAtual > 35 && mae.comida < 0.5;
+      const fatorFome = fomeExtremaNaoBase ? 0.30 : 1.0;
+
+      let chanceMensal = (taxaAnualAlvo / 12) * capacidadeFactor * fatorFome;
+      if (vivosCount < 35 && mae.diasSemComer === 0) {
+        chanceMensal = Math.max(chanceMensal, 0.10);
       }
 
       if (Math.random() < chanceMensal) {
-        const doteP1 = Math.min(p1.dinheiro * 0.10, 20);
-        const doteP2 = Math.min(p2.dinheiro * 0.10, 20);
-        const dote = doteP1 + doteP2;
-        p1.dinheiro -= doteP1;
-        p1.totalGasto += doteP1;
-        p2.dinheiro -= doteP2;
-        p2.totalGasto += doteP2;
+        const doteMae = Math.min(mae.dinheiro * 0.08, 18);
+        const dotePai = pai.id !== mae.id ? Math.min(pai.dinheiro * 0.08, 18) : 0;
+        const dote = doteMae + dotePai;
+        mae.dinheiro -= doteMae;
+        mae.totalGasto += doteMae;
+        if (dotePai > 0) {
+          pai.dinheiro -= dotePai;
+          pai.totalGasto += dotePai;
+        }
 
-        p1.ultimoDiaFilho = estado.dia;
-        p2.ultimoDiaFilho = estado.dia;
-        p1.filhosGerados += 1;
-        p2.filhosGerados += 1;
+        mae.ultimoDiaFilho = estado.dia;
+        mae.filhosGerados += 1;
+        if (pai.id !== mae.id) {
+          pai.ultimoDiaFilho = estado.dia;
+          pai.filhosGerados += 1;
+        }
 
         const vivosAtuais = estado.cidadaos.filter((x) => x.vivo);
         const fazCount = vivosAtuais.filter((x) => x.profissao === 'fazendeiro').length;
+        const comCount = vivosAtuais.filter((x) => x.profissao === 'comerciante').length;
         const propFaz = fazCount / Math.max(1, vivosAtuais.length);
+        const propCom = comCount / Math.max(1, vivosAtuais.length);
         const novaProfissao: Profissao =
-          propFaz < 0.40 ? 'fazendeiro' : Math.random() < 0.44 ? 'fazendeiro' : 'artesao';
+          propFaz < 0.34
+            ? 'fazendeiro'
+            : propCom < 0.18
+              ? 'comerciante'
+              : Math.random() < 0.38
+                ? 'fazendeiro'
+                : 'artesao';
 
+        const origemBase = mae.tier === 'Base da Pirâmide' || pai.tier === 'Base da Pirâmide';
         const genetica: GeneticaOpcional = {
-          esforco: herdarAtributo(p1.esforco, p2.esforco),
-          habilidade: herdarAtributo(p1.habilidade, p2.habilidade),
-          ambicao: herdarAtributo(p1.ambicao, p2.ambicao),
-          paiId: p1.id,
-          maeId: p2.id,
+          esforco: herdarAtributo(mae.esforco, pai.esforco, origemBase),
+          habilidade: herdarAtributo(mae.habilidade, pai.habilidade, origemBase),
+          ambicao: herdarAtributo(mae.ambicao, pai.ambicao, origemBase),
+          altruismo: herdarAtributo(mae.altruismo, pai.altruismo, origemBase),
+          paiId: pai.id !== mae.id ? pai.id : null,
+          maeId: mae.id,
+          sexo: Math.random() < 0.5 ? 'F' : 'M',
+          tierNascimento: mae.tier,
         };
 
         const novo = criarCidadao(
@@ -2408,9 +4070,13 @@ function executarUmDiaMutavel(
           avgPrice,
           genetica
         );
-        novo.ultimaAcao = `Nasceu filho(a) de ${p1.nome.split(' ')[0]} & ${p2.nome.split(' ')[0]}`;
-        p1.filhosIds.push(novo.id);
-        p2.filhosIds.push(novo.id);
+        aplicarAjusteExpectativaSaude(estado, novo);
+        novo.ultimaAcao =
+          pai.id !== mae.id
+            ? `Nasceu filho(a) de ${mae.nome.split(' ')[0]} & ${pai.nome.split(' ')[0]}`
+            : `Nasceu filho(a) de ${mae.nome.split(' ')[0]}`;
+        mae.filhosIds.push(novo.id);
+        if (pai.id !== mae.id) pai.filhosIds.push(novo.id);
 
         estado.cidadaos.push(novo);
         estado.diasNascimentos.push(estado.dia);
@@ -2421,7 +4087,47 @@ function executarUmDiaMutavel(
     }
   }
 
-  // Keep all living citizens plus up to 120 recent deceased citizens (so family trees remain inspectable)
+  // Trava Anti-Extinção: if population drops below 30, boat immigrants arrive to repopulate
+  if (vivosCount < 30 && estado.dia - estado.ultimoDiaImigracao >= 15) {
+    const qtdImigrantes = Math.min(8, 32 - vivosCount);
+    const profsImig: Profissao[] = ['fazendeiro', 'artesao', 'comerciante', 'fazendeiro'];
+    for (let k = 0; k < qtdImigrantes; k++) {
+      const prof = profsImig[k % profsImig.length];
+      const imig = criarCidadao(
+        estado.nextId++,
+        prof,
+        k,
+        qtdImigrantes,
+        estado.mapaSeed,
+        nomesUsados,
+        18 + (k % 9),
+        Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),
+        2.5,
+        avgPrice,
+        {
+          esforco: 45 + Math.floor(Math.random() * 45),
+          habilidade: 40 + Math.floor(Math.random() * 45),
+          ambicao: 40 + Math.floor(Math.random() * 50),
+          altruismo: 30 + Math.floor(Math.random() * 55),
+          paiId: null,
+          maeId: null,
+          sexo: k % 2 === 0 ? 'F' : 'M',
+          tierNascimento: 'Classe Trabalhadora',
+        }
+      );
+      aplicarAjusteExpectativaSaude(estado, imig);
+      imig.ultimaAcao = 'Chegou de barco (Imigração anti-extinção)';
+      estado.cidadaos.push(imig);
+      vivosCount += 1;
+    }
+    estado.ultimoDiaImigracao = estado.dia;
+    adicionarLog(
+      estado,
+      'demografia',
+      `Dia ${estado.dia}: Trava Anti-Extinção (< 30 hab.) — barco trouxe ${qtdImigrantes} imigrantes para garantir continuidade da sociedade.`
+    );
+  }
+
   if (estado.cidadaos.length > 260) {
     const vivosKeep = estado.cidadaos.filter((c) => c.vivo);
     const mortosKeep = estado.cidadaos.filter((c) => !c.vivo).slice(-120);
@@ -2434,30 +4140,47 @@ function executarUmDiaMutavel(
   // 12. Visual Targets
   const todosVivos = estado.cidadaos.filter((c) => c.vivo);
   for (const c of todosVivos) {
-    if (c.foiAoMercadoHoje) {
+    if (c.comprouHoje) {
+      if (Math.hypot(c.targetX - 0.5, c.targetY - 0.5) > 0.18) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.03 + Math.random() * 0.08;
+        c.targetX = 0.5 + Math.cos(ang) * rad * 1.1;
+        c.targetY = 0.5 + Math.sin(ang) * rad * 0.92;
+      }
+    } else if (c.cargo === 'Político') {
+      // Politicians gravitate around the Civic Hall / northern edge of Central Plaza
+      c.targetX = 0.5 + (Math.random() - 0.5) * 0.055;
+      c.targetY = 0.37 + (Math.random() - 0.5) * 0.03;
+    } else if (c.cargo === 'Servidor Público') {
+      // Civil servants move between Civic Hall, Clinic, School & Plaza
+      const locaisPublicos: { x: number; y: number }[] = [{ x: 0.5, y: 0.385 }];
+      if (estado.investimentoSaudePct >= 15) locaisPublicos.push({ x: 0.39, y: 0.44 });
+      if (estado.investimentoEducacaoPct >= 15) locaisPublicos.push({ x: 0.61, y: 0.44 });
+      const dest = locaisPublicos[c.id % locaisPublicos.length];
+      c.targetX = dest.x + (Math.random() - 0.5) * 0.04;
+      c.targetY = dest.y + (Math.random() - 0.5) * 0.03;
+    } else if (c.foiAoMercadoHoje && c.profissao === 'comerciante') {
+      if (c.empresaId !== null && empresasById.has(c.empresaId)) {
+        const loja = empresasById.get(c.empresaId)!;
+        c.targetX = loja.x + (Math.random() - 0.5) * 0.025;
+        c.targetY = loja.y + (Math.random() - 0.5) * 0.025;
+      } else {
+        c.targetX = c.homeX;
+        c.targetY = c.homeY;
+      }
+    } else if (c.foiAoMercadoHoje) {
       const ang = Math.random() * Math.PI * 2;
-      const rad = 0.02 + Math.random() * 0.10;
+      const rad = 0.02 + Math.random() * 0.09;
       c.targetX = 0.5 + Math.cos(ang) * rad * 1.1;
       c.targetY = 0.5 + Math.sin(ang) * rad * 0.92;
-    } else if (c.empresaId !== null && empresasById.has(c.empresaId) && Math.random() < 0.65) {
+    } else if (c.empresaId !== null && empresasById.has(c.empresaId) && Math.random() < 0.7) {
       const emp = empresasById.get(c.empresaId)!;
-      c.targetX = emp.x + (Math.random() - 0.5) * 0.04;
-      c.targetY = emp.y + (Math.random() - 0.5) * 0.04;
+      c.targetX = emp.x + (Math.random() - 0.5) * 0.035;
+      c.targetY = emp.y + (Math.random() - 0.5) * 0.035;
     } else {
       c.targetX = c.homeX;
       c.targetY = c.homeY;
     }
-  }
-
-  // 13. Public Debt Interest every 30 days
-  if (estado.dia % 30 === 0 && estado.dividaPublica > 0) {
-    const juros = estado.dividaPublica * TAXA_JUROS_DIVIDA_30D;
-    estado.dividaPublica += juros;
-    adicionarLog(
-      estado,
-      'politica',
-      `Dia ${estado.dia}: Juros de 6% cobrados sobre a Dívida Pública (+$${juros.toFixed(2)}).`
-    );
   }
 
   // 14. Reclassify Tiers, Mobility & Annualized Birth Rate
@@ -2472,7 +4195,7 @@ function executarUmDiaMutavel(
       adicionarLog(
         estado,
         'mobilidade',
-        `Dia ${estado.dia}: Mobilidade mensal — ${dist.subiram} cidadãos subiram de Tier e ${dist.cairam} caíram. Top 10% concentra ${(dist.pctTop1 + dist.pctTop10).toFixed(1)}% da riqueza.`
+        `Dia ${estado.dia}: Mobilidade mensal — ${dist.subiram} cidadãos subiram de Tier e ${dist.cairam} caíram.`
       );
     }
   }
@@ -2486,18 +4209,44 @@ function executarUmDiaMutavel(
         )
       : 0;
 
-  // 15. Macro Metrics, Labor Market Indicators & History
+  const escassezPct =
+    compradores.length > 0 ? Math.round((compradoresSemComida / compradores.length) * 100) : 0;
+  estado.taxaFecundidadeTotal = calcularTaxaFecundidadeTotal(estado, todosVivos, avgPrice, escassezPct);
+
+  // 15. Macro Metrics, Retail Inventory & History
   const adultosForca = todosVivos.filter((c) => c.idadeDias >= 16 * 365);
-  const assalariadosVivos = adultosForca.filter(
-    (c) => c.empresaId !== null && c.cargo !== 'Dono / CEO' && c.cargo !== 'Autônomo' && c.cargo !== 'Desempregado'
+  const assalariadosPrivadosVivos = adultosForca.filter(
+    (c) =>
+      c.empresaId !== null &&
+      c.cargo !== 'Dono / CEO' &&
+      c.cargo !== 'Político' &&
+      c.cargo !== 'Servidor Público' &&
+      c.cargo !== 'Autônomo' &&
+      c.cargo !== 'Desempregado'
+  );
+  const assalariadosTotaisVivos = adultosForca.filter(
+    (c) =>
+      (c.empresaId !== null &&
+        c.cargo !== 'Dono / CEO' &&
+        c.cargo !== 'Autônomo' &&
+        c.cargo !== 'Desempregado') ||
+      c.cargo === 'Servidor Público'
   );
   const desempregadosVivos = adultosForca.filter((c) => c.cargo === 'Desempregado');
+  if (assalariadosPrivadosVivos.length > 0) {
+    estado.salarioMedioPrivado = Number(
+      (
+        assalariadosPrivadosVivos.reduce((s, c) => s + c.salarioMensal, 0) /
+        assalariadosPrivadosVivos.length
+      ).toFixed(0)
+    );
+  }
   estado.salarioMedioMensal =
-    assalariadosVivos.length > 0
+    assalariadosTotaisVivos.length > 0
       ? Number(
           (
-            assalariadosVivos.reduce((s, c) => s + c.salarioMensal, 0) /
-            assalariadosVivos.length
+            assalariadosTotaisVivos.reduce((s, c) => s + c.salarioMensal, 0) /
+            assalariadosTotaisVivos.length
           ).toFixed(0)
         )
       : 0;
@@ -2506,19 +4255,22 @@ function executarUmDiaMutavel(
       ? Number(((desempregadosVivos.length / adultosForca.length) * 100).toFixed(1))
       : 0;
 
+  estado.estoqueTotalLojas =
+    lojasEmpresas.reduce((s, l) => s + Math.floor(l.estoqueProduto), 0) +
+    lojistasAutonomos.reduce((s, c) => s + Math.floor(c.estoqueLojaComida), 0);
+
   const dinheiroCirculacao = todosVivos.reduce((acc, c) => acc + c.dinheiro, 0);
   estado.precoMedioComida = Number(avgPrice.toFixed(2));
   estado.volumeComidaNegociada = totalUnidadesNegociadas;
   estado.escassezUltimaRodada = compradoresSemComida;
   estado.compradoresUltimaRodada = compradores.length;
 
-  const escassezPct =
-    compradores.length > 0 ? Math.round((compradoresSemComida / compradores.length) * 100) : 0;
-
   if (registrarPontoHistorico) {
     estado.historico.push({
       dia: estado.dia,
       precoMedio: estado.precoMedioComida,
+      precoGraos: estado.precoMedioGraos,
+      precoAtacado: estado.precoMedioAtacado,
       populacao: todosVivos.length,
       mortesAcumuladas: estado.mortesPorFome,
       dinheiroCirculacao: Number(dinheiroCirculacao.toFixed(2)),
@@ -2545,9 +4297,9 @@ function executarUmDiaMutavel(
   if (mortesFomeHoje > 0) {
     const grupo =
       mortesArtesaos > mortesFazendeiros
-        ? 'os artesãos'
+        ? 'os trabalhadores urbanos'
         : mortesFazendeiros > mortesArtesaos
-          ? 'os fazendeiros'
+          ? 'os produtores'
           : 'a população';
     adicionarLog(
       estado,
@@ -2568,7 +4320,7 @@ function executarUmDiaMutavel(
     adicionarLog(
       estado,
       'mercado',
-      `Dia ${estado.dia}: Desabastecimento sob congelamento — ${escassezPct}% dos compradores sem comida.`
+      `Dia ${estado.dia}: Desabastecimento sob congelamento — ${escassezPct}% dos compradores sem comida nas lojas.`
     );
   }
 
@@ -2591,6 +4343,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
       funcionariosIds: [...e.funcionariosIds],
     })),
     diasNascimentos: [...estadoAtual.diasNascimentos],
+    rotasComerciais: [...estadoAtual.rotasComerciais],
     historico: [...estadoAtual.historico],
     logs: [...estadoAtual.logs],
   };
@@ -2617,15 +4370,34 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     empresas: estadoAtual.empresas.map((e) => ({ ...e, funcionariosIds: [...e.funcionariosIds] })),
     diasNascimentos: [...estadoAtual.diasNascimentos],
+    rotasComerciais: [...estadoAtual.rotasComerciais],
     logs: [...estadoAtual.logs],
   };
 
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   if (vivos.length === 0) return estado;
 
-  const porCidadao = VALOR_IMPRESSAO_MOEDA / vivos.length;
+  const dinheiroTotal = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
+  const valorInjetado = Math.max(300, dinheiroTotal * PERCENTUAL_IMPRESSAO_MOEDA);
+  const porCidadao = valorInjetado / vivos.length;
+
+  const indiceMonetarioPosPrint = Math.max(
+    1.0,
+    (dinheiroTotal + valorInjetado) / Math.max(1, vivos.length * estado.dinheiroPerCapitaBase)
+  );
+  const tetoLancePosPrint = Math.max(
+    12 * indiceMonetarioPosPrint * Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3),
+    porCidadao * 0.9
+  );
   for (const c of vivos) {
+    const antes = Math.max(10, c.dinheiro);
     c.dinheiro += porCidadao;
+    c.totalGanho += porCidadao;
+    // Buyers raise their reservation bids proportionally to the new money supply, then stabilize at the new plateau
+    const fatorLance = Math.min(1.45, 1 + (porCidadao / antes) * 0.85);
+    c.preco_aceitavel = Number(
+      Math.min(tetoLancePosPrint, Math.max(c.preco_aceitavel * 1.15, c.preco_aceitavel * fatorLance)).toFixed(2)
+    );
   }
 
   estado.ultimoDiaImpressao = estado.dia;
@@ -2633,7 +4405,7 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
   adicionarLog(
     estado,
     'inflacao',
-    `Dia ${estado.dia}: Banco Central imprimiu $${VALOR_IMPRESSAO_MOEDA.toLocaleString('pt-BR')} (+$${porCidadao.toFixed(2)} por cidadão) sem aumentar comida.`
+    `Dia ${estado.dia}: Banco Central imprimiu +30% da base monetária (+$${valorInjetado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} · +$${porCidadao.toFixed(2)}/cidadão), elevando lances dos compradores.`
   );
   return estado;
 }
@@ -2644,6 +4416,7 @@ export function aplicarProgramaSocial(estadoAtual: EstadoSimulacao): EstadoSimul
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     empresas: estadoAtual.empresas.map((e) => ({ ...e, funcionariosIds: [...e.funcionariosIds] })),
     diasNascimentos: [...estadoAtual.diasNascimentos],
+    rotasComerciais: [...estadoAtual.rotasComerciais],
     logs: [...estadoAtual.logs],
   };
 
@@ -2656,6 +4429,7 @@ export function aplicarProgramaSocial(estadoAtual: EstadoSimulacao): EstadoSimul
 
   for (let i = 0; i < qtdBeneficiados; i++) {
     ordenados[i].dinheiro += auxilioUnitario;
+    ordenados[i].totalGanho += auxilioUnitario;
   }
 
   estado.dividaPublica += VALOR_PROGRAMA_SOCIAL;
@@ -2680,14 +4454,14 @@ export function alternarCongelamento(estadoAtual: EstadoSimulacao): EstadoSimula
     estado,
     'politica',
     novoStatus
-      ? `Dia ${estado.dia}: Lei de Congelamento ATIVADA — preço máximo da comida travado em $${estado.precoTeto.toFixed(2)}.`
-      : `Dia ${estado.dia}: Lei de Congelamento REVOGADA — mercado voltou aos preços livres.`
+      ? `Dia ${estado.dia}: Lei de Congelamento ATIVADA — preço máximo na prateleira travado em $${estado.precoTeto.toFixed(2)}.`
+      : `Dia ${estado.dia}: Lei de Congelamento REVOGADA — lojas voltaram a precificar por custo + imposto.`
   );
   return estado;
 }
 
 export function alterarImposto(estadoAtual: EstadoSimulacao, novaAliquota: number): EstadoSimulacao {
-  const clamped = Math.max(0, Math.min(50, Math.round(novaAliquota)));
+  const clamped = Math.max(0, Math.min(150, Math.round(novaAliquota)));
   if (clamped === estadoAtual.aliquotaImposto) return estadoAtual;
 
   const estado: EstadoSimulacao = {
@@ -2696,10 +4470,142 @@ export function alterarImposto(estadoAtual: EstadoSimulacao, novaAliquota: numbe
     logs: [...estadoAtual.logs],
   };
 
+  const fatorCascata = Math.pow(1 + clamped / 100, 3);
   adicionarLog(
     estado,
     'politica',
-    `Dia ${estado.dia}: Alíquota de imposto sobre vendas ajustada para ${clamped}%.`
+    `Dia ${estado.dia}: Alíquota de imposto ajustada para ${clamped}% (efeito cascata nos 3 elos: ~${fatorCascata.toFixed(1)}x no varejo).`
   );
+  return estado;
+}
+
+export function alterarClassePolitica(
+  estadoAtual: EstadoSimulacao,
+  tamanhoPct: number,
+  salarioRelativoPct: number
+): EstadoSimulacao {
+  const tam = Math.max(0, Math.min(5, Number(tamanhoPct.toFixed(1))));
+  const sal = Math.max(-50, Math.min(1000, Math.round(salarioRelativoPct)));
+  if (
+    tam === estadoAtual.tamanhoClassePoliticaPct &&
+    sal === estadoAtual.salarioPoliticoRelativoPct
+  ) {
+    return estadoAtual;
+  }
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    tamanhoClassePoliticaPct: tam,
+    salarioPoliticoRelativoPct: sal,
+    logs: [...estadoAtual.logs],
+  };
+  adicionarLog(
+    estado,
+    'politica',
+    `Dia ${estado.dia}: Classe Política ajustada para ${tam}% da população (salário ${sal >= 0 ? `+${sal}` : sal}% sobre média privada).`
+  );
+  return estado;
+}
+
+export function alterarFuncionalismoPublico(
+  estadoAtual: EstadoSimulacao,
+  metaPct: number,
+  premioPct: number
+): EstadoSimulacao {
+  const meta = Math.max(0, Math.min(40, Math.round(metaPct)));
+  const premio = Math.max(-30, Math.min(100, Math.round(premioPct)));
+  if (
+    meta === estadoAtual.metaFuncionalismoPct &&
+    premio === estadoAtual.premioSalarialPublicoPct
+  ) {
+    return estadoAtual;
+  }
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    metaFuncionalismoPct: meta,
+    premioSalarialPublicoPct: premio,
+    logs: [...estadoAtual.logs],
+  };
+  adicionarLog(
+    estado,
+    'politica',
+    `Dia ${estado.dia}: Funcionalismo ajustado — meta de ${meta}% dos ativos (prêmio salarial ${premio >= 0 ? `+${premio}` : premio}%).`
+  );
+  return estado;
+}
+
+export function alterarProgramaSocialConfig(
+  estadoAtual: EstadoSimulacao,
+  modo: ModoProgramaSocial,
+  valorBeneficioPct: number
+): EstadoSimulacao {
+  const pct = Math.max(0, Math.min(100, Math.round(valorBeneficioPct)));
+  if (modo === estadoAtual.modoProgramaSocial && pct === estadoAtual.valorBeneficioSocialPct) {
+    return estadoAtual;
+  }
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    modoProgramaSocial: modo,
+    valorBeneficioSocialPct: pct,
+    logs: [...estadoAtual.logs],
+  };
+  const label =
+    modo === 'desligado'
+      ? 'Desligado'
+      : modo === 'focalizado'
+        ? 'Focalizado (Base da Pirâmide)'
+        : 'Renda Básica Universal';
+  adicionarLog(
+    estado,
+    'politica',
+    `Dia ${estado.dia}: Programa Social definido para ${label} (${pct}% do salário médio privado).`
+  );
+  return estado;
+}
+
+export function alterarServicosPublicos(
+  estadoAtual: EstadoSimulacao,
+  campos: Partial<
+    Pick<
+      EstadoSimulacao,
+      'previdenciaPct' | 'investimentoSaudePct' | 'investimentoEducacaoPct' | 'investimentoInfraPct'
+    >
+  >
+): EstadoSimulacao {
+  const previdenciaPct =
+    campos.previdenciaPct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(campos.previdenciaPct)))
+      : estadoAtual.previdenciaPct;
+  const investimentoSaudePct =
+    campos.investimentoSaudePct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(campos.investimentoSaudePct)))
+      : estadoAtual.investimentoSaudePct;
+  const investimentoEducacaoPct =
+    campos.investimentoEducacaoPct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(campos.investimentoEducacaoPct)))
+      : estadoAtual.investimentoEducacaoPct;
+  const investimentoInfraPct =
+    campos.investimentoInfraPct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(campos.investimentoInfraPct)))
+      : estadoAtual.investimentoInfraPct;
+
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    previdenciaPct,
+    investimentoSaudePct,
+    investimentoEducacaoPct,
+    investimentoInfraPct,
+    cidadaos:
+      investimentoSaudePct !== estadoAtual.investimentoSaudePct
+        ? estadoAtual.cidadaos.map((c) => {
+            const copy = { ...c };
+            copy.expectativaVidaAnos = Number(
+              (copy.expectativaBaseAnos * (1 + 0.16 * (investimentoSaudePct / 100))).toFixed(1)
+            );
+            return copy;
+          })
+        : estadoAtual.cidadaos,
+    logs: [...estadoAtual.logs],
+  };
+
   return estado;
 }

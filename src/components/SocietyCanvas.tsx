@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  calcularPrecoComImposto,
   Cidadao,
   Empresa,
   EXPECTATIVA_MEDIA_VIDA,
@@ -7,6 +8,7 @@ import {
   NOMES_NIVEL_CASA,
   NOMES_SETOR_EMPRESA,
   Profissao,
+  RotaComercial,
   TierSocial,
 } from '../engine/simulation';
 
@@ -14,9 +16,16 @@ interface SocietyCanvasProps {
   mapaSeed: number;
   cidadaos: Cidadao[];
   empresas: Empresa[];
+  rotasComerciais: RotaComercial[];
+  aliquotaImposto: number;
   dia: number;
   congelamentoAtivo: boolean;
   precoTeto: number;
+  investimentoInfraPct: number;
+  investimentoSaudePct: number;
+  investimentoEducacaoPct: number;
+  tamanhoClassePoliticaPct: number;
+  metaFuncionalismoPct: number;
   selectedId: number | null;
   onSelectCidadao: (id: number | null) => void;
 }
@@ -225,20 +234,70 @@ function drawPixelCompany(
   ctx.fillRect(x - 15, y + 7, 30, 5);
 
   if (emp.setor === 'fazenda_avancada') {
-    // Barn + Grain Silo
+    // Barn + Grain Silo (Elo 1)
     ctx.fillStyle = '#991B1B';
     ctx.fillRect(x - 12, y - 6, 18, 13);
     ctx.fillStyle = '#DC2626';
     ctx.fillRect(x - 13, y - 10, 20, 5);
     ctx.fillStyle = '#F8FAFC';
     ctx.fillRect(x - 6, y, 6, 7);
-    // Silo
     ctx.fillStyle = '#94A3B8';
     ctx.fillRect(x + 7, y - 12, 7, 19);
     ctx.fillStyle = '#CBD5E1';
     ctx.fillRect(x + 8, y - 14, 5, 3);
+  } else if (emp.setor === 'padaria') {
+    // Bakery & Mill (Elo 2)
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 6, y - 17, 4, 9);
+    const puff = Math.floor((time / 380 + x) % 4);
+    ctx.fillStyle = 'rgba(254,243,199,0.55)';
+    ctx.fillRect(x + 6 + puff, y - 20 - puff, 3, 2);
+
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(x - 12, y - 8, 24, 15);
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(x - 13, y - 12, 26, 5);
+    // Glowing stone oven window + golden wheat sign
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x - 9, y - 3, 6, 5);
+    ctx.fillStyle = '#F97316';
+    ctx.fillRect(x - 8, y - 2, 4, 3);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(x + 1, y - 1, 6, 8);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 3, y - 10, 6, 2);
+  } else if (emp.setor === 'mercado') {
+    // Retail Store / Mercado na Praça Central (Elo 3)
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x - 13, y - 8, 26, 15);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 12, y - 7, 24, 13);
+    // Striped Market Awning
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#0EA5E9' : '#F8FAFC';
+      ctx.fillRect(x - 14 + i * 5, y - 13, 5, 5);
+    }
+    // Shop counter & wooden food crates
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 10, y + 1, 20, 5);
+    if (emp.estoqueProduto > 0) {
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(x - 8, y - 2, 5, 3);
+      ctx.fillStyle = '#10B981';
+      ctx.fillRect(x - 1, y - 2, 5, 3);
+    }
+    if (emp.estoqueBens > 0) {
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(x + 5, y - 2, 4, 3);
+    }
+    // Tiny shelf stock bar above awning
+    const fillRatio = Math.min(1, emp.estoqueProduto / 18);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(x - 11, y - 17, 22, 3);
+    ctx.fillStyle = fillRatio > 0.65 ? '#F59E0B' : fillRatio > 0.15 ? '#10B981' : '#F43F5E';
+    ctx.fillRect(x - 10, y - 16, Math.round(20 * fillRatio), 1);
   } else if (emp.setor === 'fabrica') {
-    // Brick Factory + Smokestacks
+    // Brick Factory + Smokestacks (Elo 2)
     ctx.fillStyle = '#475569';
     ctx.fillRect(x - 10, y - 18, 4, 10);
     ctx.fillRect(x + 3, y - 20, 4, 12);
@@ -251,7 +310,6 @@ function drawPixelCompany(
     ctx.fillRect(x - 13, y - 8, 26, 15);
     ctx.fillStyle = '#9A3412';
     ctx.fillRect(x - 12, y - 7, 24, 12);
-    // Sawtooth roof & lit bays
     ctx.fillStyle = '#334155';
     ctx.fillRect(x - 13, y - 11, 26, 4);
     ctx.fillStyle = '#F59E0B';
@@ -376,6 +434,146 @@ function drawPixelHouse(
   ctx.fillRect(x + 6, y + 1, 3, 3);
 }
 
+function drawInfrastructureOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  infraPct: number,
+  time: number
+) {
+  if (infraPct < 15) return;
+  const cx = Math.floor(width * 0.5);
+  const cy = Math.floor(height * 0.5);
+  const plazaR = Math.floor(Math.min(width, height) * 0.14);
+
+  // Paved main avenues radiating from plaza
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 14, Math.floor(height * 0.72));
+  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 12);
+
+  // Curb highlights
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
+  ctx.fillRect(cx + 6, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
+  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 1);
+  ctx.fillRect(Math.floor(width * 0.14), cy + 5, Math.floor(width * 0.72), 1);
+
+  // Paved ring road around plaza
+  ctx.strokeStyle = '#64748B';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, plazaR + 8, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (infraPct >= 45) {
+    // Dashed center lines
+    ctx.fillStyle = '#E2E8F0';
+    for (let y = Math.floor(height * 0.16); y < height * 0.84; y += 12) {
+      if (Math.abs(y - cy) > plazaR + 4) ctx.fillRect(cx, y, 1, 6);
+    }
+    for (let x = Math.floor(width * 0.16); x < width * 0.84; x += 12) {
+      if (Math.abs(x - cx) > plazaR + 4) ctx.fillRect(x, cy, 6, 1);
+    }
+
+    // Streetlamps with warm glow
+    const glowAlpha = 0.22 + Math.sin(time * 0.003) * 0.06;
+    const lamps = [
+      { x: cx - 10, y: cy - plazaR - 22 },
+      { x: cx + 10, y: cy - plazaR - 22 },
+      { x: cx - 10, y: cy + plazaR + 22 },
+      { x: cx + 10, y: cy + plazaR + 22 },
+      { x: cx - plazaR - 38, y: cy - 9 },
+      { x: cx + plazaR + 38, y: cy - 9 },
+    ];
+    for (const lp of lamps) {
+      ctx.fillStyle = `rgba(253, 224, 71, ${glowAlpha})`;
+      ctx.beginPath();
+      ctx.arc(lp.x, lp.y - 7, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(lp.x - 1, lp.y - 6, 2, 8);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(lp.x - 2, lp.y - 8, 4, 3);
+    }
+  }
+}
+
+function drawCivicBuildings(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  showPalace: boolean,
+  saudePct: number,
+  eduPct: number,
+  time: number
+) {
+  // 1. Palácio / Prefeitura (North of plaza)
+  if (showPalace) {
+    const px = Math.floor(width * 0.5);
+    const py = Math.floor(height * 0.36);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillRect(px - 18, py + 7, 36, 5);
+    // Marble base & facade
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(px - 16, py - 8, 32, 16);
+    // Pediment roof
+    ctx.fillStyle = '#991B1B';
+    ctx.fillRect(px - 18, py - 12, 36, 4);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(px - 8, py - 15, 16, 3);
+    // Flag pole
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(px, py - 22, 1, 7);
+    ctx.fillStyle = Math.floor(time / 300) % 2 === 0 ? '#38BDF8' : '#0EA5E9';
+    ctx.fillRect(px + 1, py - 22, 6, 4);
+    // Columns
+    ctx.fillStyle = '#94A3B8';
+    for (const ox of [-13, -7, 5, 11]) {
+      ctx.fillRect(px + ox, py - 7, 2, 14);
+    }
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(px - 3, py - 1, 6, 9);
+  }
+
+  // 2. Posto de Saúde / Hospital (West of plaza)
+  if (saudePct >= 15) {
+    const hx = Math.floor(width * 0.38);
+    const hy = Math.floor(height * 0.44);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fillRect(hx - 13, hy + 6, 26, 4);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(hx - 11, hy - 8, 22, 14);
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(hx - 12, hy - 11, 24, 3);
+    // Red/Emerald medical cross
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(hx - 1, hy - 6, 3, 7);
+    ctx.fillRect(hx - 3, hy - 4, 7, 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(hx - 2, hy + 1, 4, 5);
+  }
+
+  // 3. Escola Pública (East of plaza)
+  if (eduPct >= 15) {
+    const ex = Math.floor(width * 0.62);
+    const ey = Math.floor(height * 0.44);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.fillRect(ex - 13, ey + 6, 26, 4);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(ex - 11, ey - 8, 22, 14);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(ex - 12, ey - 11, 24, 3);
+    ctx.fillRect(ex - 3, ey - 15, 6, 4);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(ex - 1, ey - 14, 2, 2);
+    ctx.fillStyle = '#E0F2FE';
+    ctx.fillRect(ex - 8, ey - 5, 4, 3);
+    ctx.fillRect(ex + 4, ey - 5, 4, 3);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(ex - 2, ey + 1, 4, 5);
+  }
+}
+
 function drawPixelCitizen(
   ctx: CanvasRenderingContext2D,
   px: number,
@@ -446,15 +644,36 @@ function drawPixelCitizen(
   ctx.fillRect(x - 2 * s, y + legLeftY - s, 2 * s, 2 * s);
   ctx.fillRect(x + 0 * s, y + legRightY - s, 2 * s, 2 * s);
 
-  // Robe / Tunic (Magnatas & Elite get gold/noble trim)
-  ctx.fillStyle = c.tier === 'Magnatas' ? '#7E22CE' : c.tier === 'Elite' ? '#0369A1' : ap.roupaCor;
+  // Robe / Tunic (Politicians get formal suit + sash, Civil Servants get civic uniform, Magnatas/Elite get noble trim)
+  const isPolitico = c.cargo === 'Político';
+  const isServidor = c.cargo === 'Servidor Público';
+  ctx.fillStyle = isPolitico
+    ? '#0F172A'
+    : isServidor
+      ? '#0369A1'
+      : c.tier === 'Magnatas'
+        ? '#7E22CE'
+        : c.tier === 'Elite'
+          ? '#0369A1'
+          : ap.roupaCor;
   ctx.fillRect(x - 3 * s, y - (2 + hOff) * s, 6 * s, (4 + hOff) * s);
-  if (c.tier === 'Magnatas') {
+  if (isPolitico) {
+    // Crimson & gold presidential/parliamentary sash
+    ctx.fillStyle = '#E11D48';
+    ctx.fillRect(x - 2 * s, y - (2 + hOff) * s, 4 * s, 1 * s);
+    ctx.fillRect(x - 1 * s, y - (1 + hOff) * s, 3 * s, 1 * s);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 1 * s, y - (1.5 + hOff) * s, 1.2 * s, 1.2 * s);
+  } else if (isServidor) {
+    // Silver civic badge on public uniform
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(x + 0.8 * s, y - (1.2 + hOff) * s, 1.5 * s, 1.5 * s);
+  } else if (c.tier === 'Magnatas') {
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(x - 3 * s, y - (2 + hOff) * s, 6 * s, 1 * s);
   }
 
-  if (ap.acessorio === 'avental' && c.tier !== 'Magnatas') {
+  if (ap.acessorio === 'avental' && c.tier !== 'Magnatas' && !isPolitico && !isServidor) {
     ctx.fillStyle = '#E2E8F0';
     ctx.fillRect(x - 2 * s, y - 1 * s, 4 * s, 3 * s);
   }
@@ -466,7 +685,12 @@ function drawPixelCitizen(
 
   if (c.foiAoMercadoHoje) {
     const itemX = facingRight ? x + 3 * s : x - 5 * s;
-    ctx.fillStyle = c.profissao === 'fazendeiro' ? '#FACC15' : '#D97706';
+    ctx.fillStyle =
+      c.profissao === 'fazendeiro'
+        ? '#FACC15'
+        : c.profissao === 'comerciante'
+          ? '#38BDF8'
+          : '#D97706';
     ctx.fillRect(itemX, y - 2 * s, 2 * s, 2 * s);
   }
 
@@ -492,13 +716,24 @@ function drawPixelCitizen(
     }
   }
 
-  // Golden Pixel Crown for Magnatas (Top 1%)
+  // Headgear: Magnatas Crown, Politician Top Hat, Civil Servant Cap, or profession accessory
   if (c.tier === 'Magnatas') {
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(x - 3 * s, y - (8.4 + hOff) * s, 6 * s, 1.4 * s);
     ctx.fillRect(x - 3 * s, y - (9.8 + hOff) * s, 1.4 * s, 1.4 * s);
     ctx.fillRect(x - 0.7 * s, y - (10.2 + hOff) * s, 1.4 * s, 1.8 * s);
     ctx.fillRect(x + 1.6 * s, y - (9.8 + hOff) * s, 1.4 * s, 1.4 * s);
+  } else if (isPolitico) {
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x - 3.6 * s, y - (7.2 + hOff) * s, 7.2 * s, 1.2 * s);
+    ctx.fillRect(x - 2.4 * s, y - (9.6 + hOff) * s, 4.8 * s, 2.4 * s);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 2.4 * s, y - (7.8 + hOff) * s, 4.8 * s, 0.8 * s);
+  } else if (isServidor) {
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 3.2 * s, y - (7.6 + hOff) * s, 6.4 * s, 1.8 * s);
+    ctx.fillStyle = '#E0F2FE';
+    ctx.fillRect(x - 0.7 * s, y - (8.1 + hOff) * s, 1.4 * s, 1 * s);
   } else if (ap.acessorio === 'capacete') {
     ctx.fillStyle = '#F59E0B';
     ctx.fillRect(x - 3 * s, y - (7.8 + hOff) * s, 6 * s, 1.8 * s);
@@ -556,9 +791,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   mapaSeed,
   cidadaos,
   empresas,
+  rotasComerciais,
+  aliquotaImposto,
   dia,
   congelamentoAtivo,
   precoTeto,
+  investimentoInfraPct,
+  investimentoSaudePct,
+  investimentoEducacaoPct,
+  tamanhoClassePoliticaPct,
+  metaFuncionalismoPct,
   selectedId,
   onSelectCidadao,
 }) => {
@@ -576,6 +818,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const empresasRef = useRef<Empresa[]>(empresas);
   empresasRef.current = empresas;
 
+  const rotasRef = useRef<RotaComercial[]>(rotasComerciais);
+  rotasRef.current = rotasComerciais;
+
   const selectedIdRef = useRef<number | null>(selectedId);
   selectedIdRef.current = selectedId;
 
@@ -584,6 +829,21 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   const congelamentoRef = useRef<boolean>(congelamentoAtivo);
   congelamentoRef.current = congelamentoAtivo;
+
+  const infraRef = useRef<number>(investimentoInfraPct);
+  infraRef.current = investimentoInfraPct;
+
+  const saudeRef = useRef<number>(investimentoSaudePct);
+  saudeRef.current = investimentoSaudePct;
+
+  const eduRef = useRef<number>(investimentoEducacaoPct);
+  eduRef.current = investimentoEducacaoPct;
+
+  const politicaMetaRef = useRef<{ pol: number; serv: number }>({
+    pol: tamanhoClassePoliticaPct,
+    serv: metaFuncionalismoPct,
+  });
+  politicaMetaRef.current = { pol: tamanhoClassePoliticaPct, serv: metaFuncionalismoPct };
 
   const seedRef = useRef<number>(mapaSeed);
   seedRef.current = mapaSeed;
@@ -647,6 +907,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const list = cidadaosRef.current;
       const vivos = list.filter((c) => c.vivo);
 
+      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time);
+
+      const temOficiais =
+        politicaMetaRef.current.pol > 0 ||
+        politicaMetaRef.current.serv > 0 ||
+        vivos.some((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
+      drawCivicBuildings(
+        ctx,
+        width,
+        height,
+        temOficiais,
+        saudeRef.current,
+        eduRef.current,
+        time
+      );
+
       // 1. Draw Houses & Active Companies sorted by Y
       const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
       for (const c of sortedHomes) {
@@ -656,6 +932,45 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const activeCompanies = empresasRef.current.filter((e) => e.ativa);
       for (const emp of activeCompanies) {
         drawPixelCompany(ctx, emp.x * width, emp.y * height, emp, time);
+      }
+
+      // 1.5 Draw Live Supply-Chain Trade Flows (Elo 1 -> Elo 2 -> Elo 3 Stores -> Citizens)
+      const rotas = rotasRef.current;
+      if (rotas.length > 0) {
+        const pulse = (time * 0.0014) % 1;
+        for (let idx = 0; idx < rotas.length; idx++) {
+          const r = rotas[idx];
+          const x1 = r.fromX * width;
+          const y1 = r.fromY * height;
+          const x2 = r.toX * width;
+          const y2 = r.toY * height;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = r.tipo === 'b2c_varejo' ? 1 : 1.4;
+          ctx.strokeStyle =
+            r.tipo === 'b2b_insumo'
+              ? 'rgba(250, 204, 21, 0.36)'
+              : r.tipo === 'b2b_atacado'
+                ? 'rgba(56, 189, 248, 0.45)'
+                : 'rgba(16, 185, 129, 0.25)';
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.restore();
+
+          const t = (pulse + idx * 0.17) % 1;
+          const px = x1 + (x2 - x1) * t;
+          const py = y1 + (y2 - y1) * t;
+          ctx.fillStyle =
+            r.tipo === 'b2b_insumo'
+              ? '#FACC15'
+              : r.tipo === 'b2b_atacado'
+                ? '#38BDF8'
+                : '#10B981';
+          ctx.fillRect(Math.floor(px) - 2, Math.floor(py) - 2, 4, 4);
+        }
       }
 
       // 2. Update Movement & Draw Citizens
@@ -864,10 +1179,67 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   const profLabel = (p: Profissao) =>
     p === 'fazendeiro'
-      ? 'Fazendeiro Autônomo'
+      ? 'Fazendeiro Autônomo (Elo 1)'
       : p === 'garimpeiro'
-        ? 'Garimpeiro Autônomo'
-        : 'Artesão Autônomo';
+        ? 'Garimpeiro Autônomo (Elo 1)'
+        : p === 'comerciante'
+          ? 'Comerciante / Lojista (Elo 3)'
+          : 'Artesão Autônomo (Elo 2)';
+
+  const selectedChainInfo = (() => {
+    if (!selectedAgent) return null;
+    if (empresaDoSelecionado) {
+      const preco = calcularPrecoComImposto(
+        empresaDoSelecionado.custoUnitario,
+        empresaDoSelecionado.margemLucro,
+        aliquotaImposto
+      ).precoVenda;
+      return {
+        elo:
+          empresaDoSelecionado.setor === 'fazenda_avancada'
+            ? 'Elo 1 · Produção Primária'
+            : empresaDoSelecionado.setor === 'mercado'
+              ? 'Elo 3 · Varejo na Praça'
+              : 'Elo 2 · Transformação',
+        custo: empresaDoSelecionado.custoUnitario,
+        margemPct: Math.round(empresaDoSelecionado.margemLucro * 100),
+        preco,
+        estoque: Math.floor(empresaDoSelecionado.estoqueProduto),
+      };
+    }
+    if (selectedAgent.profissao === 'comerciante') {
+      const preco = calcularPrecoComImposto(
+        selectedAgent.custoLojaComida,
+        selectedAgent.margemLucro,
+        aliquotaImposto
+      ).precoVenda;
+      return {
+        elo: 'Elo 3 · Varejo na Praça',
+        custo: selectedAgent.custoLojaComida,
+        margemPct: Math.round(selectedAgent.margemLucro * 100),
+        preco,
+        estoque: Math.floor(selectedAgent.estoqueLojaComida),
+      };
+    }
+    if (selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'garimpeiro') {
+      const preco = calcularPrecoComImposto(
+        selectedAgent.custoUnitario,
+        selectedAgent.margemLucro,
+        aliquotaImposto
+      ).precoVenda;
+      return {
+        elo: 'Elo 1 · Matéria-Prima',
+        custo: selectedAgent.custoUnitario,
+        margemPct: Math.round(selectedAgent.margemLucro * 100),
+        preco,
+        estoque:
+          selectedAgent.profissao === 'fazendeiro'
+            ? Math.floor(selectedAgent.graos)
+            : Math.floor(selectedAgent.minerio),
+      };
+    }
+    return null;
+  })();
 
   return (
     <div className="flex flex-col gap-4">
@@ -875,14 +1247,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-800/80">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              Mapa Pixel Art da Sociedade e Empresas
+              Mapa da Cadeia Produtiva (3 Elos) e Praça Central
             </h2>
             <p className="text-xs text-slate-400">
-              Coroa dourada: Magnatas (Top 1%) · Aura azul: Elite (Top 10%) · Clique em qualquer cidadão
+              Amarelo: Elo 1 → Elo 2 (Grãos/Minério) · Azul: Elo 2 → Elo 3 (Atacado → Lojas da Praça) · Verde: Varejo B2C
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300 font-mono-tabular">
-            <span>Empresas ativas: {empresasAtivas.length}</span>
+            <span>Lojas/Empresas: {empresasAtivas.length}</span>
             <span className="text-amber-300">
               Magnatas: {vivos.filter((c) => c.tier === 'Magnatas').length}
             </span>
@@ -951,6 +1323,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     <span className={`text-xs font-semibold ${TIER_STYLES[selectedAgent.tier].text}`}>
                       · {selectedAgent.tier}
                     </span>
+                    <span className="text-[11px] text-slate-400">
+                      · {selectedAgent.sexo === 'F' ? 'Mulher' : 'Homem'} ({selectedAgent.filhosGerados}{' '}
+                      {selectedAgent.filhosGerados === 1 ? 'filho' : 'filhos'})
+                    </span>
+                    {selectedAgent.tierNascimento === 'Base da Pirâmide' &&
+                      (selectedAgent.tier === 'Elite' || selectedAgent.tier === 'Magnatas') && (
+                        <span className="text-[11px] font-semibold text-emerald-400">
+                          · Self-Made (Origem: Base)
+                        </span>
+                      )}
                     {!selectedAgent.vivo && (
                       <span className="text-xs font-medium text-rose-400">
                         · Falecido ({selectedAgent.causaMorte === 'velhice' ? 'Velhice' : 'Fome'})
@@ -958,7 +1340,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     )}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    {selectedAgent.cargo === 'Desempregado' ? (
+                    {selectedAgent.cargo === 'Político' ? (
+                      <span className="text-rose-300 font-medium">
+                        Político Eleito · Palácio da Praça
+                      </span>
+                    ) : selectedAgent.cargo === 'Servidor Público' ? (
+                      <span className="text-sky-300 font-medium">
+                        Servidor Público (Concursado · Estável)
+                      </span>
+                    ) : selectedAgent.cargo === 'Desempregado' ? (
                       <span className="text-rose-300 font-medium">Desempregado · Procurando vaga</span>
                     ) : selectedAgent.cargo === 'Dono / CEO' && empresaDoSelecionado ? (
                       <>
@@ -981,7 +1371,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     {(selectedAgent.tier === 'Elite' || selectedAgent.tier === 'Magnatas') && (
                       <span className="text-amber-300 font-medium">
                         {' '}· Perfil Familiar: {selectedAgent.perfilFamiliar} (
-                        {selectedAgent.perfilFamiliar === 'Dinastia' ? '22%/ano' : '3%/ano'})
+                        {selectedAgent.perfilFamiliar === 'Dinastia' ? '4–7 filhos/mulher' : '0–1 filho/mulher'})
                       </span>
                     )}
                   </div>
@@ -1020,7 +1410,25 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
               <div>
                 <div className="text-xs text-slate-400">Vínculo & Salário</div>
-                {selectedAgent.cargo === 'Desempregado' ? (
+                {selectedAgent.cargo === 'Político' || selectedAgent.cargo === 'Servidor Público' ? (
+                  <>
+                    <div
+                      className={`mt-1 text-xl font-semibold font-mono-tabular ${
+                        selectedAgent.cargo === 'Político' ? 'text-rose-300' : 'text-sky-300'
+                      }`}
+                    >
+                      ${selectedAgent.salarioMensal}/mês
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono-tabular">
+                      {selectedAgent.cargo} · Pago pelo Tesouro Público
+                    </div>
+                    {(selectedAgent.beneficioSocialMes > 0 || selectedAgent.beneficioPrevidenciaMes > 0) && (
+                      <div className="text-[11px] text-amber-300 font-mono-tabular">
+                        Benefícios mês: +${(selectedAgent.beneficioSocialMes + selectedAgent.beneficioPrevidenciaMes).toFixed(0)}
+                      </div>
+                    )}
+                  </>
+                ) : selectedAgent.cargo === 'Desempregado' ? (
                   <>
                     <div className="mt-1 text-xl font-semibold font-mono-tabular text-rose-400">
                       Desempregado
@@ -1028,6 +1436,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       Há {selectedAgent.diasDesempregado}d sem vaga · Comida: {selectedAgent.comida.toFixed(1)} un.
                     </div>
+                    {(selectedAgent.beneficioSocialMes > 0 || selectedAgent.beneficioPrevidenciaMes > 0) && (
+                      <div className="text-[11px] text-amber-300 font-mono-tabular">
+                        Auxílio/Pensão mês: +${(selectedAgent.beneficioSocialMes + selectedAgent.beneficioPrevidenciaMes).toFixed(0)}
+                      </div>
+                    )}
                   </>
                 ) : selectedAgent.empresaId !== null && empresaDoSelecionado ? (
                   <>
@@ -1037,9 +1450,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       {selectedAgent.cargo === 'Dono / CEO' ? 'Pró-labore' : `Empregado (${selectedAgent.cargo})`} · {empresaDoSelecionado.nome}
                     </div>
-                    <div className="text-[11px] text-slate-500 font-mono-tabular">
-                      Comida: {selectedAgent.comida.toFixed(1)} un. · Teto: ${selectedAgent.preco_aceitavel.toFixed(2)}
-                    </div>
+                    {selectedChainInfo && (
+                      <div className="text-[11px] text-emerald-300/90 font-mono-tabular">
+                        Custo: ${selectedChainInfo.custo.toFixed(2)} · Margem {selectedChainInfo.margemPct}% · Preço c/ imp: ${selectedChainInfo.preco.toFixed(2)} (Est: {selectedChainInfo.estoque})
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1049,6 +1464,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       Renda mês ant.: ${selectedAgent.rendaAutonomaUltimoMes.toFixed(0)} · Comida: {selectedAgent.comida.toFixed(1)} un.
                     </div>
+                    {selectedChainInfo && (
+                      <div className="text-[11px] text-sky-300/90 font-mono-tabular">
+                        Custo: ${selectedChainInfo.custo.toFixed(2)} · Margem {selectedChainInfo.margemPct}% · Preço: ${selectedChainInfo.preco.toFixed(2)} (Est: {selectedChainInfo.estoque})
+                      </div>
+                    )}
+                    {(selectedAgent.beneficioSocialMes > 0 || selectedAgent.beneficioPrevidenciaMes > 0) && (
+                      <div className="text-[11px] text-amber-300 font-mono-tabular">
+                        Benefícios mês: +${(selectedAgent.beneficioSocialMes + selectedAgent.beneficioPrevidenciaMes).toFixed(0)}
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -1072,7 +1497,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
               </div>
 
               <div>
-                <div className="text-xs text-slate-400">Atributos Genéticos (0–100)</div>
+                <div className="text-xs text-slate-400">Atributos (0–100)</div>
                 <div className="mt-1.5 flex flex-col gap-1.5 text-[11px] font-mono-tabular">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-300">Esforço</span>
@@ -1087,6 +1512,13 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                       <div className="h-full bg-sky-400" style={{ width: `${selectedAgent.habilidade}%` }} />
                     </div>
                     <span className="text-slate-200 w-6 text-right">{selectedAgent.habilidade}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-300">Altruísmo</span>
+                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-violet-400" style={{ width: `${selectedAgent.altruismo}%` }} />
+                    </div>
+                    <span className="text-slate-200 w-6 text-right">{selectedAgent.altruismo}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-300">Ambição / Sorte</span>
