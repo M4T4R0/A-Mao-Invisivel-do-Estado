@@ -36,6 +36,8 @@ interface SocietyCanvasProps {
   pulsoMs: number;
   /** Esconde os botões de zoom (modo só o mapa) */
   ocultarControles?: boolean;
+  selectedEmpresaId?: number | null;
+  onSelectEmpresa?: (id: number | null) => void;
 }
 
 interface CitizenPanelProps {
@@ -897,6 +899,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   onAdicionarMob,
   pulsoMs,
   ocultarControles = false,
+  selectedEmpresaId = null,
+  onSelectEmpresa,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -922,6 +926,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const tamanhoRef = useRef({ w: 800, h: 460 });
   const [zoomUi, setZoomUi] = useState(1);
   const zoomMostradoRef = useRef(1);
+  const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
+  const empresaSelRef = useRef<number | null>(selectedEmpresaId);
+  empresaSelRef.current = selectedEmpresaId;
+  const empresaHoverRef = useRef<number | null>(null);
+  empresaHoverRef.current = hoveredEmpresaId;
   // Rótulos de nome: sempre no cidadão selecionado e no que está sob o cursor; "Nomes" mostra todos
   const [mostrarNomes, setMostrarNomes] = useState(false);
   const mostrarNomesRef = useRef(false);
@@ -1165,6 +1174,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       for (const emp of activeCompanies) {
         const sede = paraTerra(mapaTerra, emp.x, emp.y);
         drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
+        if (empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id) {
+          const sel = empresaSelRef.current === emp.id;
+          ctx.strokeStyle = sel ? 'rgba(250, 204, 21, 0.95)' : 'rgba(226, 232, 240, 0.7)';
+          ctx.lineWidth = (sel ? 2 : 1.5) / visao.z;
+          ctx.setLineDash([4 / visao.z, 3 / visao.z]);
+          ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
+          ctx.setLineDash([]);
+        }
       }
 
       // 1.5 Draw Live Supply-Chain Trade Flows (Elo 1 -> Elo 2 -> Elo 3 Stores -> Citizens)
@@ -1401,6 +1418,24 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         for (const item of renderList) {
           if (selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id) desenhar(item, true);
         }
+        for (const emp of empresasRef.current) {
+          if (!emp.ativa) continue;
+          const destaque = empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id;
+          if (!destaque && !(mostrarNomesRef.current && visao.z >= 1.6)) continue;
+          const sede = paraTerra(mapaTerra, emp.x, emp.y);
+          const texto = emp.nome;
+          const larg = ctx.measureText(texto).width + 8 / z;
+          const alt = 15 / z;
+          const x = sede.x * width;
+          const y = sede.y * height - 30;
+          ctx.fillStyle = destaque ? 'rgba(15, 23, 42, 0.95)' : 'rgba(11, 15, 23, 0.72)';
+          ctx.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.lineWidth = 1 / z;
+          ctx.strokeRect(x - larg / 2, y - alt / 2, larg, alt);
+          ctx.fillStyle = '#BAE6FD';
+          ctx.fillText(texto, x, y + 0.5 / z);
+        }
         ctx.textBaseline = 'alphabetic';
       }
 
@@ -1455,6 +1490,33 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     }
 
     return { id: closestId, relX: mx, relY: my };
+  };
+
+  /** Empresa cujo prédio está sob o ponto da tela (coordenadas do mundo = tela desfeita do zoom) */
+  const findEmpresaAt = (clientX: number, clientY: number): number | null => {
+    const canvas = canvasRef.current;
+    const mapa = terrainCacheRef.current?.mapaTerra;
+    if (!canvas || !mapa) return null;
+    const rect = canvas.getBoundingClientRect();
+    const v = viewRef.current;
+    const wx = (clientX - rect.left - v.x) / v.z;
+    const wy = (clientY - rect.top - v.y) / v.z;
+    let melhor: number | null = null;
+    let melhorD = Infinity;
+    for (const emp of empresas) {
+      if (!emp.ativa) continue;
+      const sede = paraTerra(mapa, emp.x, emp.y);
+      const dx = wx - sede.x * rect.width;
+      const dy = wy - sede.y * rect.height;
+      if (dx >= -18 && dx <= 18 && dy >= -22 && dy <= 15) {
+        const d = Math.hypot(dx, dy + 4);
+        if (d < melhorD) {
+          melhorD = d;
+          melhor = emp.id;
+        }
+      }
+    }
+    return melhor;
   };
 
   const ehAgua = (x: number, y: number): boolean => {
@@ -1523,6 +1585,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     }
     const hit = findAgentAt(e.clientX, e.clientY);
     setHoveredId(hit.id);
+    const empHover = hit.id === null ? findEmpresaAt(e.clientX, e.clientY) : null;
+    if (empHover !== hoveredEmpresaId) setHoveredEmpresaId(empHover);
     if (hit.id !== null) {
       setTooltipPos({ x: hit.relX, y: hit.relY });
     } else {
@@ -1550,7 +1614,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       return;
     }
     const hit = findAgentAt(e.clientX, e.clientY);
-    onSelectCidadao(hit.id);
+    if (hit.id !== null) {
+      onSelectCidadao(hit.id);
+      return;
+    }
+    // Sem cidadão no ponto: tenta o prédio de uma empresa; clicar no vazio limpa as duas seleções
+    const emp = findEmpresaAt(e.clientX, e.clientY);
+    onSelectEmpresa?.(emp);
+    onSelectCidadao(null);
   };
 
   const vivos = cidadaos.filter((c) => c.vivo);
@@ -1568,11 +1639,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         onPointerCancel={handlePointerEnd}
         onPointerLeave={() => {
           setHoveredId(null);
+          setHoveredEmpresaId(null);
           setTooltipPos(null);
           setCursorPos(null);
         }}
         onClick={handleClick}
-        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
+        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : hoveredEmpresaId !== null ? 'cursor-pointer' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
         style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       />
 

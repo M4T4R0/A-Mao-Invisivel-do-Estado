@@ -27,6 +27,7 @@ import {
   sortearMapaSeed,
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
+import { EmpresaPanel } from './components/EmpresaPanel';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
@@ -58,6 +59,7 @@ export default function App() {
   const [periodo, setPeriodo] = useState<PeriodoVelocidade>(0);
   const [velocidade, setVelocidade] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
 
@@ -94,6 +96,7 @@ export default function App() {
   const handleSortearMapa = useCallback(() => {
     setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed() }));
     setSelectedId(null);
+    setEmpresaSelId(null);
   }, [popInicial]);
 
   const handleComecar = useCallback(() => {
@@ -111,6 +114,7 @@ export default function App() {
     setPeriodo(0);
     setFase('preparando');
     setSelectedId(null);
+    setEmpresaSelId(null);
     setModoAdicionar(null);
     setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed() }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -121,6 +125,7 @@ export default function App() {
     setFase('rodando');
     setPeriodo(0);
     setSelectedId(null);
+    setEmpresaSelId(null);
     setModoAdicionar(null);
     setMundosAberto(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -383,7 +388,21 @@ export default function App() {
           onAdicionarMob={handleAdicionarMob}
           pulsoMs={pulsoMs}
           ocultarControles={soMapa}
+          selectedEmpresaId={empresaSelId}
+          onSelectEmpresa={setEmpresaSelId}
         />
+
+        {/* Ficha da empresa clicada no mapa */}
+        {!preparando && !soMapa && empresaSelId !== null && (
+          <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
+            <EmpresaPanel
+              empresa={estado.empresas.find((e) => e.id === empresaSelId) ?? null}
+              cidadaos={estado.cidadaos}
+              onFechar={() => setEmpresaSelId(null)}
+              onSelectCidadao={setSelectedId}
+            />
+          </div>
+        )}
 
         {soMapa && !preparando && (
           <button
