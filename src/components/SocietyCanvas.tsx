@@ -995,6 +995,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         wtx: number;
         wty: number;
         proximaIdeia: number;
+        /** Instante do último quadro (o passeio anda por tempo real, não por quadro) */
+        tUlt: number;
         /** Velocidade de passo própria (pernas não balançam todas juntas) */
         cadencia: number;
       }
@@ -1222,6 +1224,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             wtx: 0,
             wty: 0,
             proximaIdeia: time + Math.random() * 4000,
+            tUlt: time,
             cadencia: 120 + Math.random() * 90,
           };
           posMap.set(c.id, p);
@@ -1263,22 +1266,25 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         p.ry = p.y0 + dy * suave + ny * arco;
         const naRota = k < 1 && dist > 0.004;
 
-        // Parado, cada um passeia à toa no seu tempo: às vezes dá uns passos, às vezes fica quieto
+        // Autonomia: independente da simulação (inclusive pausada), cada um decide sozinho quando dar uma volta
+        // e quando ficar parado, com raio, velocidade e pausas próprios. Nunca todos parados ao mesmo tempo.
+        const dtMs = Math.min(100, Math.max(0, time - p.tUlt));
+        p.tUlt = time;
         if (time >= p.proximaIdeia) {
-          const ficaQuieto = Math.random() < 0.4;
-          const raio = 0.004 + Math.random() * 0.008;
+          const ficaQuieto = Math.random() < 0.25;
+          const raio = 0.008 + Math.random() * 0.024;
           const ang = Math.random() * Math.PI * 2;
           p.wtx = ficaQuieto ? p.wx : Math.cos(ang) * raio;
           p.wty = ficaQuieto ? p.wy : Math.sin(ang) * raio * 0.8;
-          p.proximaIdeia = time + 1500 + Math.random() * 5000;
+          p.proximaIdeia = time + 700 + Math.random() * 3800;
         }
-        const passo = 0.0000035 * (0.6 + p.cadencia / 210);
+        const velocidade = 0.0045 * (0.7 + p.cadencia / 300); // unidades do mapa por segundo
         const faltaX = p.wtx - p.wx;
         const faltaY = p.wty - p.wy;
         const faltaD = Math.hypot(faltaX, faltaY);
         const andandoAtoa = faltaD > 0.0004;
         if (andandoAtoa) {
-          const mover = Math.min(faltaD, passo * 16);
+          const mover = Math.min(faltaD, (velocidade * dtMs) / 1000);
           p.wx += (faltaX / faltaD) * mover;
           p.wy += (faltaY / faltaD) * mover;
           if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
