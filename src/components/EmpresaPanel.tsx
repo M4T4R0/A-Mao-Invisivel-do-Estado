@@ -98,6 +98,16 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
       </Bloco>
 
       <Bloco titulo="Produção e vendas">
+        {empresa.setor === 'fazenda_avancada' && (
+          <>
+            <Linha rotulo="Colheita de hoje" valor={`+${(empresa.producaoDia ?? 0).toFixed(0)} grãos`} cor="text-lime-300" />
+            <Linha
+              rotulo="Armazém (grão / capacidade)"
+              valor={`${empresa.estoqueProduto.toFixed(0)} / ${empresa.capacidadeProducao ?? '—'}`}
+            />
+            <Linha rotulo="Total colhido" valor={`${(empresa.producaoTotal ?? 0).toFixed(0)} grãos`} />
+          </>
+        )}
         <Linha rotulo="Vendas hoje" valor={empresa.vendasDia} />
         <Linha rotulo={empresa.porto ? "Peixe no armazém" : "Estoque de insumo"} valor={empresa.estoqueInsumo.toFixed(0)} />
         <Linha

@@ -28,6 +28,7 @@ import {
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { EmpresaPanel } from './components/EmpresaPanel';
+import { CasaPanel } from './components/CasaPanel';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
@@ -61,6 +62,7 @@ export default function App() {
   const [velocidade, setVelocidade] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
+  const [casaSelId, setCasaSelId] = useState<number | null>(null);
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
 
@@ -390,8 +392,29 @@ export default function App() {
           pulsoMs={pulsoMs}
           ocultarControles={soMapa}
           selectedEmpresaId={empresaSelId}
-          onSelectEmpresa={setEmpresaSelId}
+          onSelectEmpresa={(id) => {
+            setEmpresaSelId(id);
+            if (id !== null) setCasaSelId(null);
+          }}
+          casas={estado.casas ?? []}
+          selectedCasaId={casaSelId}
+          onSelectCasa={(id) => {
+            setCasaSelId(id);
+            if (id !== null) setEmpresaSelId(null);
+          }}
         />
+
+        {/* Ficha da casa clicada no mapa */}
+        {!preparando && !soMapa && casaSelId !== null && (
+          <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
+            <CasaPanel
+              casa={(estado.casas ?? []).find((h) => h.id === casaSelId) ?? null}
+              cidadaos={estado.cidadaos}
+              onFechar={() => setCasaSelId(null)}
+              onSelectCidadao={setSelectedId}
+            />
+          </div>
+        )}
 
         {/* Ficha da empresa clicada no mapa */}
         {!preparando && !soMapa && empresaSelId !== null && (
@@ -573,6 +596,8 @@ export default function App() {
             aliquotaImposto={estado.aliquotaImposto}
             selectedId={selectedId}
             onSelectCidadao={setSelectedId}
+            casas={estado.casas ?? []}
+            onSelectCasa={setCasaSelId}
           />
 
           <GovernmentPanel

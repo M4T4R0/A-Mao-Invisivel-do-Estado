@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   calcularPrecoComImposto,
+  Casa,
+  nomeDaCasa,
   Cidadao,
   Empresa,
   EXPECTATIVA_MEDIA_VIDA,
@@ -38,6 +40,9 @@ interface SocietyCanvasProps {
   ocultarControles?: boolean;
   selectedEmpresaId?: number | null;
   onSelectEmpresa?: (id: number | null) => void;
+  casas?: Casa[];
+  selectedCasaId?: number | null;
+  onSelectCasa?: (id: number | null) => void;
 }
 
 interface CitizenPanelProps {
@@ -46,6 +51,8 @@ interface CitizenPanelProps {
   aliquotaImposto: number;
   selectedId: number | null;
   onSelectCidadao: (id: number | null) => void;
+  casas?: Casa[];
+  onSelectCasa?: (id: number | null) => void;
 }
 
 const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
@@ -779,6 +786,33 @@ function drawPixelHouse(
   ctx.fillRect(x + 6, y + 1, 3, 3);
 }
 
+/** Prédio de apartamentos: 3 andares, janelas acesas conforme a ocupação. */
+function drawPixelPredio(ctx: CanvasRenderingContext2D, hx: number, hy: number, ocupacao: number, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(x - 13, y + 6, 26, 4);
+  ctx.fillStyle = '#7C6F64';
+  ctx.fillRect(x - 12, y - 22, 24, 29);
+  ctx.fillStyle = '#A8A29E';
+  ctx.fillRect(x - 11, y - 21, 22, 27);
+  ctx.fillStyle = '#57534E';
+  ctx.fillRect(x - 13, y - 25, 26, 4);
+  ctx.fillStyle = '#B45309';
+  ctx.fillRect(x - 11, y - 27, 22, 2);
+  let k = 0;
+  for (let andar = 0; andar < 3; andar++) {
+    for (let col = 0; col < 3; col++) {
+      const acesa = (k + 1) / 9 <= ocupacao + 0.01 && (Math.floor(time / 900) + k) % 11 !== 0;
+      ctx.fillStyle = acesa ? '#FDE047' : '#334155';
+      ctx.fillRect(x - 9 + col * 7, y - 19 + andar * 8, 4, 5);
+      k++;
+    }
+  }
+  ctx.fillStyle = '#292524';
+  ctx.fillRect(x - 2, y + 1, 4, 6);
+}
+
 function drawInfrastructureOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1154,6 +1188,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ocultarControles = false,
   selectedEmpresaId = null,
   onSelectEmpresa,
+  casas = [],
+  selectedCasaId = null,
+  onSelectCasa,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1178,6 +1215,13 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaSelRef.current = selectedEmpresaId;
   const empresaHoverRef = useRef<number | null>(null);
   empresaHoverRef.current = hoveredEmpresaId;
+  const casasRef = useRef<Casa[]>(casas);
+  casasRef.current = casas;
+  const casaSelRef = useRef<number | null>(selectedCasaId);
+  casaSelRef.current = selectedCasaId;
+  const [hoveredCasaId, setHoveredCasaId] = useState<number | null>(null);
+  const casaHoverRef = useRef<number | null>(null);
+  casaHoverRef.current = hoveredCasaId;
   // Rótulos de nome: sempre no cidadão selecionado e no que está sob o cursor; "Nomes" mostra todos
   const [mostrarNomes, setMostrarNomes] = useState(false);
   const mostrarNomesRef = useRef(false);
@@ -1412,15 +1456,50 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         time
       );
 
-      // 1. Draw Houses & Active Companies sorted by Y
-      const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
-      for (const c of sortedHomes) {
-        const casa = casaEmTerra(c);
-        // Agricultura familiar: a roça fica ao lado da casa e amadurece conforme o grão que a família tem guardado
-        if (c.profissao === 'fazendeiro' && c.empresaId === null && c.idadeDias >= 16 * 365) {
-          drawLavoura(ctx, casa.x * width + 11, casa.y * height - 7, 20, 12, c.graos / 30);
+      // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
+      const casasLista = casasRef.current;
+      if (casasLista.length > 0) {
+        const porIdC = new Map(list.map((c) => [c.id, c]));
+        const ordenadas = [...casasLista].sort((a, b) => a.y - b.y);
+        for (const h of ordenadas) {
+          const pos = paraTerra(mapaTerra, h.x, h.y);
+          const hx = pos.x * width;
+          const hy = pos.y * height;
+          const dono = h.donoId !== null ? porIdC.get(h.donoId) : undefined;
+          const ref = dono ?? porIdC.get(h.moradoresIds[0]);
+          if (!h.predio && dono && dono.profissao === 'fazendeiro' && dono.empresaId === null && dono.idadeDias >= 16 * 365) {
+            drawLavoura(ctx, hx + 11, hy - 7, 20, 12, dono.graos / 30);
+          }
+          if (h.predio) drawPixelPredio(ctx, hx, hy, h.moradoresIds.length / Math.max(1, h.capacidade), time);
+          else drawPixelHouse(ctx, hx, hy, h.nivel, ref?.tier ?? 'Classe Trabalhadora', ref?.profissao ?? 'artesao', time);
+          if (h.aVenda) {
+            // Placa de "vende-se"
+            ctx.fillStyle = '#78350F';
+            ctx.fillRect(Math.floor(hx) + 9, Math.floor(hy) - 6, 1, 9);
+            ctx.fillStyle = '#FDE047';
+            ctx.fillRect(Math.floor(hx) + 6, Math.floor(hy) - 9, 7, 4);
+            ctx.fillStyle = '#7C2D12';
+            ctx.fillRect(Math.floor(hx) + 8, Math.floor(hy) - 8, 3, 1);
+          }
+          if (casaSelRef.current === h.id || casaHoverRef.current === h.id) {
+            ctx.save();
+            ctx.strokeStyle = casaSelRef.current === h.id ? 'rgba(125,211,252,0.95)' : 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 2]);
+            const m = h.predio ? 15 : 12;
+            ctx.strokeRect(Math.floor(hx) - m, Math.floor(hy) - m - 4, m * 2, m * 2 + 6);
+            ctx.restore();
+          }
         }
-        drawPixelHouse(ctx, casa.x * width, casa.y * height, c.nivelCasa, c.tier, c.profissao, time);
+      } else {
+        const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
+        for (const c of sortedHomes) {
+          const casa = casaEmTerra(c);
+          if (c.profissao === 'fazendeiro' && c.empresaId === null && c.idadeDias >= 16 * 365) {
+            drawLavoura(ctx, casa.x * width + 11, casa.y * height - 7, 20, 12, c.graos / 30);
+          }
+          drawPixelHouse(ctx, casa.x * width, casa.y * height, c.nivelCasa, c.tier, c.profissao, time);
+        }
       }
 
       const activeCompanies = empresasRef.current.filter((e) => e.ativa);
@@ -1810,6 +1889,33 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     return melhor;
   };
 
+  /** Casa ou prédio sob o ponto da tela */
+  const findCasaAt = (clientX: number, clientY: number): number | null => {
+    const canvas = canvasRef.current;
+    const cacheT = terrainCacheRef.current;
+    if (!canvas || !cacheT) return null;
+    const rect = canvas.getBoundingClientRect();
+    const v = viewRef.current;
+    const wx = (clientX - rect.left - v.x) / v.z;
+    const wy = (clientY - rect.top - v.y) / v.z;
+    let melhor: number | null = null;
+    let melhorD = Infinity;
+    for (const h of casas) {
+      const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
+      const dx = wx - pos.x * rect.width;
+      const dy = wy - pos.y * rect.height;
+      const mx = h.predio ? 13 : 11;
+      if (dx >= -mx && dx <= mx && dy >= (h.predio ? -27 : -15) && dy <= 8) {
+        const d = Math.hypot(dx, dy + 6);
+        if (d < melhorD) {
+          melhorD = d;
+          melhor = h.id;
+        }
+      }
+    }
+    return melhor;
+  };
+
   const ehAgua = (x: number, y: number): boolean => {
     const cache = terrainCacheRef.current;
     const ctx = cache?.canvas.getContext('2d');
@@ -1878,6 +1984,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     setHoveredId(hit.id);
     const empHover = hit.id === null ? findEmpresaAt(e.clientX, e.clientY) : null;
     if (empHover !== hoveredEmpresaId) setHoveredEmpresaId(empHover);
+    const casaHover = hit.id === null && empHover === null ? findCasaAt(e.clientX, e.clientY) : null;
+    if (casaHover !== hoveredCasaId) setHoveredCasaId(casaHover);
     if (hit.id !== null) {
       setTooltipPos({ x: hit.relX, y: hit.relY });
     } else {
@@ -1907,11 +2015,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     const hit = findAgentAt(e.clientX, e.clientY);
     if (hit.id !== null) {
       onSelectCidadao(hit.id);
+      onSelectCasa?.(null);
       return;
     }
     // Sem cidadão no ponto: tenta o prédio de uma empresa; clicar no vazio limpa as duas seleções
     const emp = findEmpresaAt(e.clientX, e.clientY);
+    const casaClicada = emp === null ? findCasaAt(e.clientX, e.clientY) : null;
     onSelectEmpresa?.(emp);
+    onSelectCasa?.(casaClicada);
     onSelectCidadao(null);
   };
 
@@ -1931,11 +2042,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         onPointerLeave={() => {
           setHoveredId(null);
           setHoveredEmpresaId(null);
+          setHoveredCasaId(null);
           setTooltipPos(null);
           setCursorPos(null);
         }}
         onClick={handleClick}
-        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : hoveredEmpresaId !== null ? 'cursor-pointer' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
+        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : (hoveredEmpresaId !== null || hoveredCasaId !== null) ? 'cursor-pointer' : zoomUi > 1 ? 'cursor-grab' : 'cursor-pointer'}`}
         style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       />
 
@@ -2045,6 +2157,8 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
   aliquotaImposto,
   selectedId,
   onSelectCidadao,
+  casas = [],
+  onSelectCasa,
 }) => {
   const vivos = cidadaos.filter((c) => c.vivo);
 
@@ -2229,7 +2343,27 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                         {profLabel(selectedAgent.profissao)}
                       </span>
                     )}{' '}
-                    · {NOMES_NIVEL_CASA[selectedAgent.nivelCasa]}
+                    ·{' '}
+                    {(() => {
+                      const casaDele = casas.find((h) => h.id === selectedAgent.casaId);
+                      if (!casaDele) return NOMES_NIVEL_CASA[selectedAgent.nivelCasa];
+                      const rel =
+                        casaDele.donoId === selectedAgent.id
+                          ? 'própria'
+                          : casaDele.predio
+                            ? 'alugada'
+                            : 'dos pais/família';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onSelectCasa?.(casaDele.id)}
+                          title="Ver a casa no mapa"
+                          className="underline decoration-dotted underline-offset-2 hover:text-sky-300"
+                        >
+                          {nomeDaCasa(casaDele)} ({rel})
+                        </button>
+                      );
+                    })()}
                     {(selectedAgent.tier === 'Elite' || selectedAgent.tier === 'Magnatas') && (
                       <span className="text-amber-300 font-medium">
                         {' '}· Perfil Familiar: {selectedAgent.perfilFamiliar} (
@@ -2329,6 +2463,11 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                     {selectedChainInfo && (
                       <div className="text-[11px] text-sky-300/90 font-mono-tabular">
                         Custo: ${selectedChainInfo.custo.toFixed(2)} · Margem {selectedChainInfo.margemPct}% · Preço: ${selectedChainInfo.preco.toFixed(2)} (Est: {selectedChainInfo.estoque})
+                      </div>
+                    )}
+                    {(selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'pescador') && (
+                      <div className="text-[11px] text-lime-300/90 font-mono-tabular">
+                        {selectedAgent.profissao === 'fazendeiro' ? 'Lavoura familiar' : 'Pesca'}: +{(selectedAgent.producaoDia ?? 0).toFixed(0)}/dia · total {(selectedAgent.producaoTotal ?? 0).toFixed(0)} · vendas {selectedAgent.vendasRealizadas}
                       </div>
                     )}
                     {(selectedAgent.beneficioSocialMes > 0 || selectedAgent.beneficioPrevidenciaMes > 0) && (

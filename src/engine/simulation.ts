@@ -128,6 +128,10 @@ export interface Empresa {
   dividaGoverno?: number;
   /** Porto: padaria que recebe peixe (dos pescadores e da própria frota) em vez de grão. */
   porto?: boolean;
+  /** Fazenda grande: colheita do último dia, capacidade de armazenagem e total colhido. */
+  producaoDia?: number;
+  capacidadeProducao?: number;
+  producaoTotal?: number;
 }
 
 /** Por onde o dinheiro impresso entrou na economia (efeito Cantillon). */
@@ -144,6 +148,28 @@ export interface CanaisImpressao {
   obras: number;
 }
 
+/** Uma moradia: casa avulsa (1 família) ou prédio de apartamentos (várias famílias, pagam aluguel). */
+export interface Casa {
+  id: number;
+  nivel: NivelCasa;
+  predio: boolean;
+  x: number;
+  y: number;
+  /** Quem é o dono (null = Estado, herança vacante). */
+  donoId: number | null;
+  moradoresIds: number[];
+  /** Quantas famílias cabem (1 na casa, 5 no prédio). */
+  capacidade: number;
+  valor: number;
+  aVenda: boolean;
+  preco: number;
+  /** Aluguel mensal por família (só prédio). */
+  aluguel: number;
+  construtorId: number | null;
+  diaConstrucao: number;
+  autoconstruida?: boolean;
+}
+
 export interface Cidadao {
   id: number;
   nome: string;
@@ -151,6 +177,13 @@ export interface Cidadao {
   profissao: Profissao;
   aparencia: AparenciaCidadao;
   nivelCasa: NivelCasa;
+  /** Casa onde mora (saves antigos não têm: a moradia é montada no primeiro dia). */
+  casaId?: number | null;
+  /** Produção de grão/pescado do último dia e acumulada (agricultura familiar e pesca). */
+  producaoDia?: number;
+  producaoTotal?: number;
+  /** Dias seguidos sem teto (adulto sem casa tenta comprar, alugar ou montar uma tenda). */
+  diasSemCasa?: number;
   dinheiro: number;
   /** Dinheiro guardado no banco (depósito / poupança). Rende juros de mercado. */
   poupanca: number;
@@ -280,6 +313,9 @@ export interface EstadoSimulacao {
   taxaDesempregoPct: number;
   totalOuroGarimpado: number;
   casasConstruidas: number;
+  /** Todas as moradias do mapa (saves antigos não têm). */
+  casas?: Casa[];
+  nextCasaId?: number;
   falencias: number;
   totalSubiramTier: number;
   totalCairamTier: number;
@@ -1510,6 +1546,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     taxaDesempregoPct: taxaDesempInit,
   });
 
+  criarMoradiaInicial(estado);
   return estado;
 }
 
@@ -2015,6 +2052,371 @@ function executarMercadoBancario(
     estado.creditoBancarioTotal * estado.jurosEmprestimoMes + estado.dividaPublica * selicMes;
   const jurosPoupancaFinanciavel = receitaJurosMes / Math.max(1, estado.depositosBanco);
   estado.jurosPoupancaMes = Number(Math.min(jurosPoupancaDesejado, jurosPoupancaFinanciavel).toFixed(4));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MORADIA: casas são entidades com dono e moradores. Ninguém ganha casa do nada:
+// quem já nasce no cenário recebe a sua; filhos moram com os pais e herdam; os demais
+// compram de um construtor (artesão com recursos), alugam apartamento ou, no limite, montam uma tenda.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const NOMES_TIPO_CASA = [
+  'Tenda de Lona',
+  'Cabana de Madeira',
+  'Casa de Alvenaria',
+  'Mansão Nobre',
+] as const;
+export const NOME_PREDIO = 'Prédio de Apartamentos';
+export function nomeDaCasa(casa: Casa): string {
+  return casa.predio ? NOME_PREDIO : NOMES_TIPO_CASA[casa.nivel];
+}
+
+const VALOR_BASE_CASA: Record<NivelCasa, number> = { 0: 25, 1: 90, 2: 190, 3: 380 };
+const VALOR_BASE_PREDIO = 420;
+const CAPACIDADE_PREDIO = 8;
+const ALUGUEL_BASE_PREDIO = 7;
+const MARGEM_CONSTRUTOR = 1.3;
+const CUSTO_OBRA_SOBRE_VALOR = 0.74;
+const DIAS_ATE_TENDA = 25;
+
+function escalaPrecoMoradia(estado: EstadoSimulacao): number {
+  return limitar((estado.precoMedioComida || 4.4) / 4.4, 1, 30);
+}
+
+function novaCasa(
+  estado: EstadoSimulacao,
+  dados: Pick<Casa, 'nivel' | 'predio' | 'x' | 'y' | 'donoId'> & Partial<Casa>
+): Casa {
+  if (!estado.casas) estado.casas = [];
+  const escala = escalaPrecoMoradia(estado);
+  const valor = Math.round((dados.predio ? VALOR_BASE_PREDIO : VALOR_BASE_CASA[dados.nivel]) * escala);
+  const casa: Casa = {
+    id: estado.nextCasaId ?? 1,
+    moradoresIds: [],
+    capacidade: dados.predio ? CAPACIDADE_PREDIO : 1,
+    valor,
+    aVenda: false,
+    preco: 0,
+    aluguel: dados.predio ? Math.round(ALUGUEL_BASE_PREDIO * escala) : 0,
+    construtorId: null,
+    diaConstrucao: estado.dia,
+    ...dados,
+  };
+  estado.nextCasaId = casa.id + 1;
+  estado.casas.push(casa);
+  return casa;
+}
+
+function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }): { x: number; y: number } {
+  const casas = estado.casas ?? [];
+  const base = ref ?? (casas.length > 0 ? pick(casas) : { x: 0.5, y: 0.5 });
+  let melhor = { x: base.x, y: base.y };
+  let melhorD = -1;
+  for (let t = 0; t < 10; t++) {
+    const x = limitar(base.x + (Math.random() - 0.5) * 0.12, 0.1, 0.9);
+    const y = limitar(base.y + (Math.random() - 0.5) * 0.1, 0.1, 0.9);
+    let d = Math.hypot(x - 0.5, (y - 0.5) * 1.2) < 0.08 ? 0 : 1; // praça central livre
+    for (const o of casas) d = Math.min(d, Math.hypot(x - o.x, y - o.y));
+    for (const e of estado.empresas) if (e.ativa) d = Math.min(d, Math.hypot(x - e.x, y - e.y) * 0.8);
+    if (d > melhorD) {
+      melhorD = d;
+      melhor = { x, y };
+    }
+  }
+  return melhor;
+}
+
+function sairDaCasa(c: Cidadao, porId: Map<number, Casa>): void {
+  if (c.casaId == null) return;
+  const velha = porId.get(c.casaId);
+  if (velha) velha.moradoresIds = velha.moradoresIds.filter((id) => id !== c.id);
+  c.casaId = null;
+}
+
+function mudarPara(c: Cidadao, casa: Casa, porId: Map<number, Casa>): void {
+  sairDaCasa(c, porId);
+  c.casaId = casa.id;
+  c.diasSemCasa = 0;
+  if (!casa.moradoresIds.includes(c.id)) casa.moradoresIds.push(c.id);
+  c.nivelCasa = casa.nivel;
+  c.homeX = casa.x;
+  c.homeY = casa.y;
+}
+
+/** Quem já existe quando o mapa começa recebe casa: adultos a sua própria, crianças a dos pais. */
+export function criarMoradiaInicial(estado: EstadoSimulacao): void {
+  estado.casas = [];
+  estado.nextCasaId = 1;
+  const porId = new Map<number, Casa>();
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  const adultos = vivos.filter((c) => c.idadeDias >= 18 * 365);
+  for (const c of adultos) {
+    const ordem = ORDEM_TIERS[c.tier];
+    const nivel: NivelCasa =
+      ordem <= 0 ? (Math.random() < 0.4 ? 0 : 1) : ordem === 1 ? 1 : ordem === 2 ? 2 : 3;
+    const casa = novaCasa(estado, { nivel, predio: false, x: c.homeX, y: c.homeY, donoId: c.id, diaConstrucao: -3650 });
+    porId.set(casa.id, casa);
+    mudarPara(c, casa, porId);
+  }
+  for (const c of vivos) {
+    if (c.casaId != null) continue;
+    const pai = vivos.find((p) => p.id === c.maeId) ?? vivos.find((p) => p.id === c.paiId);
+    if (pai && pai.casaId != null) mudarPara(c, porId.get(pai.casaId)!, porId);
+  }
+}
+
+function moradiaHerdeiros(falecidoDono: number, estado: EstadoSimulacao, vivosPorId: Map<number, Cidadao>): Cidadao[] {
+  const f = estado.cidadaos.find((x) => x.id === falecidoDono);
+  if (!f) return [];
+  const filhos = f.filhosIds.map((id) => vivosPorId.get(id)).filter((x): x is Cidadao => !!x);
+  if (filhos.length > 0) {
+    return filhos.sort((a, b) => b.idadeDias - a.idadeDias);
+  }
+  const pais = [f.paiId, f.maeId].map((id) => (id != null ? vivosPorId.get(id) : undefined)).filter((x): x is Cidadao => !!x);
+  if (pais.length > 0) return pais;
+  const irmaos: Cidadao[] = [];
+  for (const pid of [f.paiId, f.maeId]) {
+    const pai = pid != null ? estado.cidadaos.find((x) => x.id === pid) : undefined;
+    if (pai) for (const fid of pai.filhosIds) if (fid !== f.id) { const ir = vivosPorId.get(fid); if (ir) irmaos.push(ir); }
+  }
+  return irmaos;
+}
+
+function pagarPorImovel(
+  estado: EstadoSimulacao,
+  comprador: Cidadao,
+  valor: number,
+  vendedor: Cidadao | undefined,
+  taxaImposto: number
+): void {
+  comprador.dinheiro -= valor;
+  comprador.totalGasto += valor;
+  const imp = valor - valor / (1 + taxaImposto);
+  if (vendedor) {
+    vendedor.dinheiro += valor - imp;
+    vendedor.totalGanho += valor - imp;
+    estado.caixaGoverno += imp;
+    estado.arrecadacaoCiclo += imp;
+  } else {
+    estado.caixaGoverno += valor; // herança vacante: o Estado vende e embolsa
+    estado.arrecadacaoCiclo += valor;
+  }
+}
+
+export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxaImposto: number): void {
+  if (!estado.casas || estado.casas.length === 0) criarMoradiaInicial(estado);
+  const casas = estado.casas!;
+  const porId = new Map<number, Casa>(casas.map((h) => [h.id, h]));
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  const vivosPorId = new Map<number, Cidadao>(vivos.map((c) => [c.id, c]));
+  const folga = avgPrice * 5;
+  const escala = escalaPrecoMoradia(estado);
+
+  // 1. Moradores mortos saem; casas cujo dono morreu vão para os herdeiros
+  for (const casa of casas) {
+    casa.moradoresIds = casa.moradoresIds.filter((id) => vivosPorId.get(id)?.casaId === casa.id);
+    if (casa.donoId !== null && !vivosPorId.has(casa.donoId)) {
+      const herdeiros = moradiaHerdeiros(casa.donoId, estado, vivosPorId);
+      const moradorAdulto = casa.moradoresIds
+        .map((id) => vivosPorId.get(id)!)
+        .find((m) => herdeiros.some((h) => h.id === m.id));
+      const sucessor =
+        moradorAdulto ?? herdeiros.find((h) => h.idadeDias >= 18 * 365 && h.casaId == null) ?? herdeiros[0];
+      if (sucessor) {
+        casa.donoId = sucessor.id;
+        casa.aVenda = false;
+        if (!casa.predio && sucessor.casaId == null && sucessor.idadeDias >= 16 * 365) mudarPara(sucessor, casa, porId);
+        if (!casa.predio && casa.moradoresIds.length === 0) {
+          casa.aVenda = true; // herdeiro já tem casa: coloca a herdada à venda
+          casa.preco = Math.round(casa.valor * 1.05);
+        }
+      } else {
+        casa.donoId = null;
+        if (!casa.predio && casa.moradoresIds.length === 0) {
+          casa.aVenda = true;
+          casa.preco = Math.round(casa.valor * 0.9);
+        }
+      }
+    }
+  }
+
+  // 2. Aluguel mensal dos apartamentos (adultos pagam ao dono do prédio)
+  if (estado.dia % 30 === 0) {
+    for (const casa of casas) {
+      if (!casa.predio) continue;
+      const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
+      for (const id of casa.moradoresIds) {
+        const m = vivosPorId.get(id);
+        if (!m || m.idadeDias < 18 * 365) continue;
+        if (m.dinheiro < casa.aluguel) sacarPoupanca(estado, m, casa.aluguel - m.dinheiro);
+        const pago = Math.max(0, Math.min(casa.aluguel, m.dinheiro));
+        m.dinheiro -= pago;
+        m.totalGasto += pago;
+        if (dono) {
+          dono.dinheiro += pago;
+          dono.totalGanho += pago;
+        } else estado.caixaGoverno += pago;
+      }
+    }
+  }
+
+  // 3. Quem não tem casa (ou ainda mora com os pais) tenta comprar, alugar ou, em último caso, montar uma tenda
+  const aVenda = () => casas.filter((h) => h.aVenda && !h.predio);
+  for (const c of vivos) {
+    const atual = c.casaId != null ? porId.get(c.casaId) : undefined;
+    if (c.casaId != null && !atual) c.casaId = null;
+    const adulto = c.idadeDias >= 18 * 365;
+
+    if (!adulto) {
+      if (c.casaId == null) {
+        const parenteCasa = [c.maeId, c.paiId]
+          .map((id) => (id != null ? vivosPorId.get(id) : undefined))
+          .map((p) => (p && p.casaId != null ? porId.get(p.casaId) : undefined))
+          .find((h): h is Casa => !!h);
+        if (parenteCasa) mudarPara(c, parenteCasa, porId);
+        else {
+          // Órfão ou sem parentes no mapa: é acolhido por uma família da vila
+          const acolhedoras = casas.filter((h) => !h.predio && h.moradoresIds.length > 0 && h.moradoresIds.length < 5);
+          if (acolhedoras.length > 0) mudarPara(c, pick(acolhedoras), porId);
+        }
+      }
+      continue;
+    }
+
+    // Já tem casa própria: nada a fazer; só mantém coordenadas e nível em dia
+    if (atual && atual.donoId === c.id) {
+      c.homeX = atual.x;
+      c.homeY = atual.y;
+      c.nivelCasa = atual.nivel;
+      continue;
+    }
+
+    // Mora de favor (pais) / aluguel / sem teto: procura imóvel à venda
+    const disp = c.dinheiro + (c.poupanca || 0);
+    const querMudar = !atual || (atual.predio ? disp > 5 * atual.aluguel + 1.2 * VALOR_BASE_CASA[1] * escala : true);
+    if (atual) {
+      c.homeX = atual.x;
+      c.homeY = atual.y;
+      c.nivelCasa = atual.nivel;
+    }
+    if (!querMudar || Math.random() > 0.35) {
+      if (!atual) c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
+      if (!atual && (c.diasSemCasa ?? 0) >= DIAS_ATE_TENDA) {
+        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
+        const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
+        porId.set(tenda.id, tenda);
+        mudarPara(c, tenda, porId);
+        c.ultimaAcao = 'Sem casa à venda nem aluguel: montou uma tenda de lona';
+      }
+      continue;
+    }
+    const orcamento = disp * 0.8 - folga;
+    const opcoes = aVenda().filter((h) => h.donoId !== c.id && h.preco <= orcamento);
+    if (opcoes.length > 0) {
+      const alvo = opcoes.sort((a, b) => b.preco - a.preco)[0];
+      if (c.dinheiro < alvo.preco + folga) sacarPoupanca(estado, c, alvo.preco + folga - c.dinheiro);
+      if (c.dinheiro >= alvo.preco) {
+        const vendedor = alvo.donoId !== null ? vivosPorId.get(alvo.donoId) : undefined;
+        pagarPorImovel(estado, c, alvo.preco, vendedor, taxaImposto);
+        const velha = atual;
+        alvo.donoId = c.id;
+        alvo.aVenda = false;
+        mudarPara(c, alvo, porId);
+        c.ultimaAcao = `Comprou ${nomeDaCasa(alvo)} ($${alvo.preco})`;
+        if (velha && !velha.predio && velha.donoId === c.id && velha.moradoresIds.length === 0) {
+          velha.aVenda = true;
+          velha.preco = Math.round(velha.valor * 1.05);
+        }
+        continue;
+      }
+    }
+    if (!atual) {
+      const apto = casas.find((h) => h.predio && h.moradoresIds.length < h.capacidade && disp >= h.aluguel * 3);
+      if (apto) {
+        mudarPara(c, apto, porId);
+        c.ultimaAcao = `Alugou um apartamento ($${apto.aluguel}/mês)`;
+        continue;
+      }
+      c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
+      if ((c.diasSemCasa ?? 0) >= DIAS_ATE_TENDA) {
+        const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY });
+        const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
+        porId.set(tenda.id, tenda);
+        mudarPara(c, tenda, porId);
+        c.ultimaAcao = 'Sem casa à venda nem aluguel: montou uma tenda de lona';
+      }
+    }
+  }
+
+  // 4. Construtores (artesãos com dinheiro) erguem casas ou prédios quando há demanda
+  const semTeto = vivos.filter((c) => c.idadeDias >= 18 * 365 && (c.casaId == null || porId.get(c.casaId!)?.donoId !== c.id));
+  const demandaRica = semTeto
+    .map((c) => c.dinheiro + (c.poupanca || 0))
+    .filter((d) => d >= VALOR_BASE_CASA[1] * escala * MARGEM_CONSTRUTOR + folga)
+    .sort((a, b) => b - a);
+  const demandaPobre = semTeto.filter(
+    (c) => c.dinheiro + (c.poupanca || 0) < VALOR_BASE_CASA[1] * escala * MARGEM_CONSTRUTOR + folga
+  ).length;
+  const casasAVenda = aVenda().length;
+  const vagasPredio = casas.filter((h) => h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
+  const querCasa = demandaRica.length > casasAVenda;
+  const querPredio = demandaPobre - vagasPredio >= 3;
+  if ((querCasa || querPredio) && Math.random() < 0.3) {
+    const candidatos = vivos.filter(
+      (c) => c.profissao === 'artesao' && c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.comida >= 1
+    );
+    if (candidatos.length > 0) {
+      const b = pick(candidatos);
+      const construiu = casas.filter((h) => h.construtorId === b.id && h.aVenda).length;
+      const ehPredio = querPredio && (!querCasa || Math.random() < 0.5);
+      let nivel: NivelCasa = 1;
+      if (!ehPredio) {
+        const medio = demandaRica[Math.floor(demandaRica.length / 2)] ?? 0;
+        nivel = 1;
+        for (const n of [2, 3] as NivelCasa[]) {
+          if (VALOR_BASE_CASA[n] * escala * MARGEM_CONSTRUTOR + folga <= medio) nivel = n;
+        }
+      }
+      const valor = (ehPredio ? VALOR_BASE_PREDIO : VALOR_BASE_CASA[nivel]) * escala;
+      const custo = Math.round(valor * CUSTO_OBRA_SOBRE_VALOR);
+      const dispB = b.dinheiro + (b.poupanca || 0);
+      if (construiu < 2 && dispB >= custo + folga * 2) {
+        if (b.dinheiro < custo + folga) sacarPoupanca(estado, b, custo + folga - b.dinheiro);
+        if (b.dinheiro >= custo) {
+          b.dinheiro -= custo;
+          b.totalGasto += custo;
+          const imp = custo - custo / (1 + taxaImposto);
+          estado.caixaGoverno += imp;
+          estado.arrecadacaoCiclo += imp;
+          const operarios = vivos.filter((c) => c.id !== b.id && c.idadeDias >= 16 * 365 && (c.profissao === 'artesao' || c.profissao === 'garimpeiro'));
+          const alvos = operarios.length > 0 ? Array.from({ length: 3 }, () => pick(operarios)) : [pick(vivos)];
+          const parte = (custo - imp) / alvos.length;
+          for (const o of alvos) {
+            o.dinheiro += parte;
+            o.totalGanho += parte;
+          }
+          const pos = posicaoNovaCasa(estado, { x: b.homeX, y: b.homeY });
+          const nova = novaCasa(estado, {
+            nivel: ehPredio ? 2 : nivel,
+            predio: ehPredio,
+            x: pos.x,
+            y: pos.y,
+            donoId: b.id,
+            construtorId: b.id,
+          });
+          if (!ehPredio) {
+            nova.aVenda = true;
+            nova.preco = Math.round(nova.valor * MARGEM_CONSTRUTOR);
+          }
+          estado.casasConstruidas += 1;
+          b.ultimaAcao = ehPredio ? `Construiu um prédio de apartamentos ($${custo})` : `Construiu ${NOMES_TIPO_CASA[nivel]} para vender ($${custo})`;
+          if (ehPredio || nivel === 3) {
+            adicionarLog(estado, 'construcao', `Dia ${estado.dia}: ${b.nome} construiu ${ehPredio ? 'um prédio de apartamentos' : 'uma mansão'} para ${ehPredio ? 'alugar' : 'vender'}.`);
+          }
+        }
+      }
+    }
+  }
 }
 
 function executarUmDiaMutavel(
@@ -2532,7 +2934,10 @@ function executarUmDiaMutavel(
       // Sob congelamento o fazendeiro não decide por "expectativa": se as padarias param de comprar,
       // o grão acumula em casa e o fatorEstoque acima já faz ele plantar menos
       const rendimento = sorteioProducao(rendimentoBase);
+      const antesG = c.graos;
       c.graos = Math.min(42, c.graos + rendimento);
+      c.producaoDia = c.graos - antesG;
+      c.producaoTotal = (c.producaoTotal ?? 0) + c.producaoDia;
     } else if (
       c.empresaId === null &&
       c.cargo === 'Autônomo' &&
@@ -2547,6 +2952,8 @@ function executarUmDiaMutavel(
         Math.max(3, Math.round((4.0 + (c.esforco / 100) * 2.4) * fatorEstoquePesca * multUrgenciaOferta * fatorMar))
       );
       c.peixe = Math.min(40, peixeAtual + pesca);
+      c.producaoDia = c.peixe - peixeAtual;
+      c.producaoTotal = (c.producaoTotal ?? 0) + c.producaoDia;
     } else if (
       c.empresaId === null &&
       c.cargo === 'Autônomo' &&
@@ -2613,6 +3020,9 @@ function executarUmDiaMutavel(
         emp.custoUnitario = atualizarCustoMedio(emp.estoqueProduto, emp.custoUnitario, graosGerados, custoUnit);
         emp.estoqueProduto += graosGerados;
       }
+      emp.producaoDia = graosGerados;
+      emp.capacidadeProducao = capFazenda;
+      emp.producaoTotal = (emp.producaoTotal ?? 0) + graosGerados;
     }
   }
 
@@ -4115,6 +4525,13 @@ function executarUmDiaMutavel(
         }
         emp.dividaBanco = 0;
         dono.nivelCasa = 0;
+        {
+          const cs = estado.casas?.find((h) => h.id === dono.casaId);
+          if (cs && cs.donoId === dono.id && !cs.predio) {
+            cs.nivel = 0;
+            cs.valor = Math.round(25 * limitar((estado.precoMedioComida || 4.4) / 4.4, 1, 30));
+          }
+        }
         dono.empresaId = null;
         dono.cargo = 'Desempregado';
         dono.diasDesempregado = 0;
@@ -4758,10 +5175,16 @@ function executarUmDiaMutavel(
     executarMercadoBancario(estado, vivos, avgPriceTemp, estado.dia % 30 === 0);
   }
 
-  // 10. House Construction
+  // 9d. Moradia: herança, aluguel, compra de casas, construtores
+  processarMoradia(estado, avgPriceTemp, taxaImposto);
+  const casasPorId = new Map<number, Casa>((estado.casas ?? []).map((h) => [h.id, h]));
+
+  // 10. House Construction (o dono reforma a própria casa; quem mora de favor ou de aluguel não)
   const construtoresDisponiveis = vivos.filter((c) => c.profissao === 'artesao');
   for (const c of vivos) {
     if (c.idadeDias < 16 * 365 || c.comida < 1 || c.diasSemComer > 0) continue;
+    const minhaCasa = c.casaId != null ? casasPorId.get(c.casaId) : undefined;
+    if (!minhaCasa || minhaCasa.donoId !== c.id || minhaCasa.predio) continue;
 
     const folgaComida = avgPriceTemp * 5.0;
     // Casa é compra grande: conta o dinheiro em mãos + a poupança
@@ -4788,6 +5211,10 @@ function executarUmDiaMutavel(
       c.dinheiro -= custo;
       c.totalGasto += custo;
       c.nivelCasa = prox;
+      minhaCasa.nivel = prox;
+      minhaCasa.valor = Math.round(
+        { 0: 25, 1: 90, 2: 190, 3: 380 }[prox] * limitar((estado.precoMedioComida || 4.4) / 4.4, 1, 30)
+      );
       estado.casasConstruidas += 1;
       c.ultimaAcao = `Construiu ${NOMES_NIVEL_CASA[prox]} ($${custo})`;
 
@@ -5505,6 +5932,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
   const estado: EstadoSimulacao = {
     ...estadoAtual,
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
+    casas: (estadoAtual.casas ?? []).map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
       funcionariosIds: [...e.funcionariosIds],
