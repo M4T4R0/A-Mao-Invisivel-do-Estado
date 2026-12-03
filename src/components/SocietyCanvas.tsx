@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  anualizarMes,
   calcularPrecoComImposto,
   Casa,
+  impaciencia,
+  taxaDescontoMes,
+  TipoCapitalId,
   nomeDaCasa,
   Cidadao,
   Empresa,
@@ -43,6 +47,8 @@ interface SocietyCanvasProps {
   casas?: Casa[];
   selectedCasaId?: number | null;
   onSelectCasa?: (id: number | null) => void;
+  /** Esqueletos de obras abandonadas (malinvestimento) */
+  ruinas?: { x: number; y: number; dia: number; nome: string }[];
 }
 
 interface CitizenPanelProps {
@@ -786,6 +792,116 @@ function drawPixelHouse(
   ctx.fillRect(x + 6, y + 1, 3, 3);
 }
 
+/** Ícone pequeno de um bem de capital pronto, ao lado da empresa. */
+function drawBemCapital(ctx: CanvasRenderingContext2D, hx: number, hy: number, tipo: TipoCapitalId, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 4, y + 3, 9, 2);
+  if (tipo === 'moinho') {
+    ctx.fillStyle = '#E7E5E4';
+    ctx.fillRect(x - 2, y - 7, 5, 10);
+    ctx.fillStyle = '#78350F';
+    const a = (time / 600) % (Math.PI * 2);
+    for (let k = 0; k < 4; k++) {
+      const ang = a + (k * Math.PI) / 2;
+      ctx.fillRect(Math.round(x + Math.cos(ang) * 4), Math.round(y - 7 + Math.sin(ang) * 4), 2, 2);
+    }
+  } else if (tipo === 'estaleiro') {
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(x - 1, y - 9, 2, 12);
+    ctx.fillRect(x - 1, y - 9, 7, 2);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x + 5, y - 7, 1, 4);
+  } else if (tipo === 'irrigacao') {
+    ctx.fillStyle = '#A8A29E';
+    ctx.fillRect(x - 3, y - 8, 6, 11);
+    ctx.fillStyle = '#57534E';
+    ctx.fillRect(x - 3, y - 9, 6, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x - 5, y + 2, 11, 1);
+  } else if (tipo === 'maquinas') {
+    ctx.fillStyle = '#44403C';
+    ctx.fillRect(x - 3, y - 3, 7, 6);
+    ctx.fillRect(x + 1, y - 9, 2, 6);
+    const puff = Math.floor((time / 300) % 3);
+    ctx.fillStyle = 'rgba(226,232,240,0.5)';
+    ctx.fillRect(x + 1 + puff, y - 12 - puff, 2, 2);
+  } else if (tipo === 'barcos') {
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 4, y, 9, 2);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x, y - 5, 1, 5);
+    ctx.fillRect(x + 1, y - 4, 2, 3);
+  } else if (tipo === 'arado') {
+    ctx.fillStyle = '#78716C';
+    ctx.fillRect(x - 4, y, 8, 2);
+    ctx.fillRect(x + 2, y - 3, 2, 3);
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(x - 5, y - 2, 4, 1);
+  } else if (tipo === 'forno') {
+    ctx.fillStyle = '#9A3412';
+    ctx.fillRect(x - 3, y - 4, 7, 7);
+    ctx.fillStyle = (Math.floor(time / 250) % 2 === 0) ? '#FB923C' : '#FDBA74';
+    ctx.fillRect(x - 1, y - 1, 3, 2);
+  } else {
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(x - 3, y - 3, 7, 6);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(x - 1, y - 1, 3, 2);
+  }
+}
+
+/** Obra de capital: andaime de madeira, guindaste e barra de progresso (vermelha quando parada). */
+function drawObraCapital(
+  ctx: CanvasRenderingContext2D,
+  hx: number,
+  hy: number,
+  progresso: number,
+  parada: boolean,
+  time: number
+) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  const altura = Math.max(3, Math.round(14 * progresso));
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 8, y + 2, 17, 3);
+  ctx.fillStyle = '#A8A29E';
+  ctx.fillRect(x - 6, y + 2 - altura, 12, altura);
+  ctx.fillStyle = '#B45309';
+  for (let k = -7; k <= 7; k += 7) ctx.fillRect(x + k, y - 14, 1, 16);
+  ctx.fillRect(x - 7, y - 14, 15, 1);
+  ctx.fillRect(x - 7, y - 7, 15, 1);
+  // guindaste balançando
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(x + 7, y - 20, 1, 7);
+  ctx.fillRect(x - 2, y - 20, 10, 1);
+  if (!parada) {
+    const balanco = Math.round(Math.sin(time / 500) * 2);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(x - 2 + balanco, y - 19, 1, 4);
+  }
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(x - 8, y + 6, 17, 2);
+  ctx.fillStyle = parada ? '#F43F5E' : '#FBBF24';
+  ctx.fillRect(x - 8, y + 6, Math.max(1, Math.round(17 * progresso)), 2);
+}
+
+/** Esqueleto de obra abandonada: pilares cinzentos sem telhado. */
+function drawRuina(ctx: CanvasRenderingContext2D, hx: number, hy: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 8, y + 2, 17, 3);
+  ctx.fillStyle = '#57534E';
+  ctx.fillRect(x - 7, y - 8, 2, 10);
+  ctx.fillRect(x + 5, y - 5, 2, 7);
+  ctx.fillRect(x - 1, y - 11, 2, 13);
+  ctx.fillStyle = '#78716C';
+  ctx.fillRect(x - 7, y - 8, 9, 1);
+  ctx.fillRect(x - 3, y + 1, 4, 1);
+}
+
 /** Prédio de apartamentos: 3 andares, janelas acesas conforme a ocupação. */
 function drawPixelPredio(ctx: CanvasRenderingContext2D, hx: number, hy: number, ocupacao: number, time: number) {
   const x = Math.floor(hx);
@@ -1189,6 +1305,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   selectedEmpresaId = null,
   onSelectEmpresa,
   casas,
+  ruinas = [],
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1215,6 +1332,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaSelRef.current = selectedEmpresaId;
   const empresaHoverRef = useRef<number | null>(null);
   empresaHoverRef.current = hoveredEmpresaId;
+  const ruinasRef = useRef(ruinas);
+  ruinasRef.current = ruinas;
   const casasRef = useRef<Casa[] | undefined>(casas);
   casasRef.current = casas;
   const casaSelRef = useRef<number | null>(selectedCasaId);
@@ -1511,6 +1630,20 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         } else {
           drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
         }
+        // Bens de capital prontos ao lado do prédio e obra em andamento (andaime + barra de progresso)
+        (emp.capital ?? []).forEach((b, k) => {
+          drawBemCapital(ctx, sede.x * width - 24 - k * 11, sede.y * height + 4, b.tipo, time);
+        });
+        if (emp.obra) {
+          drawObraCapital(
+            ctx,
+            sede.x * width + 24,
+            sede.y * height + 6,
+            emp.obra.diasFeitos / Math.max(1, emp.obra.diasPrazo),
+            emp.obra.diasParada > 0,
+            time
+          );
+        }
         if (empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id) {
           const sel = empresaSelRef.current === emp.id;
           ctx.strokeStyle = sel ? 'rgba(250, 204, 21, 0.95)' : 'rgba(226, 232, 240, 0.7)';
@@ -1519,6 +1652,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
           ctx.setLineDash([]);
         }
+      }
+
+      // Esqueletos de obras abandonadas: o malinvestimento fica visível no mapa por alguns meses
+      for (const r of ruinasRef.current) {
+        const p = paraTerra(mapaTerra, r.x, r.y);
+        drawRuina(ctx, p.x * width + 24, p.y * height + 6);
       }
 
       // 1.5 Draw Live Supply-Chain Trade Flows (Elo 1 -> Elo 2 -> Elo 3 Stores -> Citizens)
@@ -2527,6 +2666,16 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                       <div className="h-full bg-amber-400" style={{ width: `${selectedAgent.ambicao}%` }} />
                     </div>
                     <span className="text-slate-200 w-10 text-right">{selectedAgent.ambicao}/{selectedAgent.sorte}</span>
+                  </div>
+                  <div
+                    className="flex items-center justify-between gap-2"
+                    title={`Impaciência ${impaciencia(selectedAgent)}/100: exige ${anualizarMes(taxaDescontoMes(selectedAgent)).toFixed(0)}% ao ano para adiar consumo. Quem é paciente poupa mais e topa juro menor.`}
+                  >
+                    <span className="text-slate-300">Impaciência</span>
+                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-violet-400" style={{ width: `${impaciencia(selectedAgent)}%` }} />
+                    </div>
+                    <span className="text-slate-200 w-10 text-right">{impaciencia(selectedAgent)}</span>
                   </div>
                 </div>
               </div>

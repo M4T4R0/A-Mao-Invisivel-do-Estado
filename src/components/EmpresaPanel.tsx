@@ -1,6 +1,6 @@
 import React from 'react';
 import { Building2, X } from 'lucide-react';
-import { Cidadao, Empresa, NOMES_SETOR_EMPRESA } from '../engine/simulation';
+import { anualizarMes, Cidadao, Empresa, multiplicadorCapital, NOMES_SETOR_EMPRESA, TIPOS_CAPITAL } from '../engine/simulation';
 
 interface EmpresaPanelProps {
   empresa: Empresa | null;
@@ -121,6 +121,50 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
           <Linha rotulo="Dias com estoque encalhado" valor={empresa.encalheDias} cor="text-amber-300" />
         )}
       </Bloco>
+
+      {((empresa.capital?.length ?? 0) > 0 || empresa.obra) && (
+        <Bloco titulo="Bens de capital">
+          {(empresa.capital ?? []).map((b) => (
+            <Linha
+              key={b.tipo}
+              rotulo={`${TIPOS_CAPITAL[b.tipo].nome} (ordem ${TIPOS_CAPITAL[b.tipo].ordem})`}
+              valor={`+${Math.round(b.ganho * 100)}% · ${b.mesesRestantes} meses`}
+              cor="text-sky-300"
+            />
+          ))}
+          {(empresa.capital?.length ?? 0) > 0 && (
+            <Linha rotulo="Produtividade com capital" valor={`×${multiplicadorCapital(empresa).toFixed(2)}`} cor="text-emerald-300" />
+          )}
+          {empresa.obra && (
+            <div className="mt-1 flex flex-col gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 p-2">
+              <div className="flex items-baseline justify-between text-xs">
+                <span className="font-medium text-amber-200">Obra: {TIPOS_CAPITAL[empresa.obra.tipo].nome}</span>
+                <span className="font-mono-tabular text-amber-300">
+                  {Math.round((empresa.obra.diasFeitos / empresa.obra.diasPrazo) * 100)}%
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded bg-slate-800">
+                <div
+                  className="h-full bg-amber-400"
+                  style={{ width: `${Math.min(100, (empresa.obra.diasFeitos / empresa.obra.diasPrazo) * 100)}%` }}
+                />
+              </div>
+              <Linha rotulo="Gasto / orçamento" valor={`${dinheiro(empresa.obra.pago)} / ${dinheiro(empresa.obra.custoTotal)}`} />
+              <Linha rotulo="Financiado pelo banco" valor={dinheiro(empresa.obra.financiadoBanco)} />
+              <Linha
+                rotulo="Juro na decisão × natural"
+                valor={`${anualizarMes(empresa.obra.juroNaDecisao).toFixed(0)}% × ${anualizarMes(empresa.obra.juroNaturalNaDecisao).toFixed(0)}%`}
+                cor={empresa.obra.juroNaDecisao < empresa.obra.juroNaturalNaDecisao - 0.001 ? 'text-rose-300' : 'text-slate-100'}
+              />
+              {empresa.obra.diasParada > 0 && (
+                <div className="text-[11px] text-rose-300">
+                  Parada há {empresa.obra.diasParada} dias ({empresa.obra.motivoParada === 'minerio' ? 'sem minério' : 'sem dinheiro/crédito'}) — abandona aos 30.
+                </div>
+              )}
+            </div>
+          )}
+        </Bloco>
+      )}
 
       <Bloco titulo={`Trabalhadores (${funcionarios.length})`}>
         <Linha rotulo="Salário base" valor={`${dinheiro(empresa.salarioBase)}/mês`} />

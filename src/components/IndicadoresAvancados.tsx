@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { EstadoSimulacao, inflacaoDoCopom } from '../engine/simulation';
+import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, TIPOS_CAPITAL } from '../engine/simulation';
 
 const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
@@ -47,6 +47,19 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const riqueza = Math.max(1, liquido + poupado);
     const ativas = estado.empresas.filter((e) => e.ativa);
     const capitalProd = ativas.reduce((s, e) => s + e.valorMercado, 0);
+    // Bens de capital por ordem (3 = perto do consumo, 4 = longe: obras longas e mais sensíveis ao juro)
+    let cap3 = 0, cap4 = 0, emObra = 0, obrasAndando = 0, obrasLongas = 0;
+    for (const e of ativas) {
+      for (const b of e.capital ?? []) {
+        if (TIPOS_CAPITAL[b.tipo].ordem === 4) cap4 += b.valor;
+        else cap3 += b.valor;
+      }
+      if (e.obra) {
+        obrasAndando++;
+        emObra += e.obra.pago;
+        if (TIPOS_CAPITAL[e.obra.tipo].ordem === 4) obrasLongas++;
+      }
+    }
     const bensSuperiores = ativas.reduce((s, e) => s + e.estoqueBens + e.estoqueInsumo, 0);
 
     // Peso do Estado: quem consome sem produzir para o mercado vs. massa de renda privada
@@ -104,6 +117,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const pibMes = salariosPriv + rendaAutonomos + proLabores + lucros + massaEstatal;
 
     return {
+      cap3, cap4, emObra, obrasAndando, obrasLongas,
       pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
       pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
       inflMensal, infl, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
@@ -118,7 +132,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
   return (
     <section
       aria-label="Indicadores econômicos avançados"
-      className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4 lg:grid-cols-5"
+      className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4 lg:grid-cols-6"
     >
       <Card
         titulo="Inflação mensal"
@@ -150,15 +164,71 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       />
       <Card
         titulo="Capital (ordem superior)"
-        valor={dinheiro(ind.capitalProd)}
+        valor={dinheiro(ind.cap3 + ind.cap4)}
         cor="text-sky-400"
         linhas={[
-          `${estado.empresas.filter((e) => e.ativa).length} empresas · ${estado.casas?.length ?? 0} moradias`,
-          estado.modoJogo === 'sobrevivencia' && estado.selvagemMax
-            ? `Fartura da mata ${((100 * (estado.selvagem ?? 0)) / estado.selvagemMax).toFixed(0)}%`
-            : `Insumos e bens em estoque: ${Math.round(ind.bensSuperiores)}`,
+          `Perto do consumo ${dinheiro(ind.cap3)} · longe ${dinheiro(ind.cap4)}`,
+          ind.obrasAndando > 0
+            ? `${ind.obrasAndando} obras (${ind.obrasLongas} longas) · ${dinheiro(ind.emObra)} gastos`
+            : estado.modoJogo === 'sobrevivencia' && estado.selvagemMax
+              ? `Fartura da mata ${((100 * (estado.selvagem ?? 0)) / estado.selvagemMax).toFixed(0)}%`
+              : `Empresas valem ${dinheiro(ind.capitalProd)}`,
         ]}
-        ajuda="Capital produtivo: valor de mercado das empresas ativas, mais seus estoques de insumos e bens de produção."
+        ajuda="Bens de capital prontos (arado, barcos, forno, moinho, máquinas), divididos entre os de ordem 3 (obra curta, perto do consumo) e ordem 4 (obra longa, longe do consumo). Obras longas são as que mais dependem do juro."
+      />
+      <Card
+        titulo="Juro de mercado × natural"
+        valor={
+          estado.juroNaturalMes === undefined
+            ? '—'
+            : `${pct(anualizarMes(estado.jurosEmprestimoMes), 0)} × ${pct(anualizarMes(estado.juroNaturalMes), 0)}`
+        }
+        cor={
+          estado.juroNaturalMes === undefined
+            ? 'text-slate-400'
+            : estado.jurosEmprestimoMes < estado.juroNaturalMes - 0.002
+              ? 'text-rose-400'
+              : estado.jurosEmprestimoMes > estado.juroNaturalMes + 0.004
+                ? 'text-amber-300'
+                : 'text-emerald-400'
+        }
+        linhas={[
+          estado.juroNaturalMes === undefined
+            ? 'Calculando com a poupança…'
+            : estado.jurosEmprestimoMes < estado.juroNaturalMes - 0.002
+              ? 'Crédito barato demais: boom artificial'
+              : estado.jurosEmprestimoMes > estado.juroNaturalMes + 0.004
+                ? 'Crédito caro: investimento freia'
+                : 'Perto do equilíbrio',
+          `Selic ${pct(estado.selicAnualPct ?? 0)} · ${estado.modoCopom === 'livre' ? 'juro livre' : estado.modoCopom === 'manual' ? 'fixada' : 'Copom'}`,
+        ]}
+        ajuda="Juro de mercado = o que o banco cobra. Juro natural = a taxa que equilibra a poupança real com a procura por crédito (a impaciência do poupador marginal). Quando o de mercado fica abaixo do natural, obras longas parecem lucrativas sem que exista poupança para elas: é o começo do ciclo austríaco."
+      />
+      <Card
+        titulo="Ciclo econômico"
+        valor={
+          estado.faseCiclo === 'boom'
+            ? 'Boom artificial'
+            : estado.faseCiclo === 'crise'
+              ? 'Crise'
+              : estado.faseCiclo === 'aperto'
+                ? 'Crédito caro'
+                : 'Equilíbrio'
+        }
+        cor={
+          estado.faseCiclo === 'boom'
+            ? 'text-amber-300'
+            : estado.faseCiclo === 'crise'
+              ? 'text-rose-400'
+              : estado.faseCiclo === 'aperto'
+                ? 'text-sky-300'
+                : 'text-emerald-400'
+        }
+        linhas={[
+          `${estado.capitalStats?.obrasConcluidas ?? 0} obras prontas · ${estado.capitalStats?.obrasAbandonadas ?? 0} abandonadas`,
+          `Malinvestimento ${dinheiro(estado.capitalStats?.malinvestimento ?? 0)}`,
+        ]}
+        ajuda="Boom: juro abaixo do natural e obras começando. Crise: obras abandonadas (o dinheiro gasto nelas é malinvestimento). Crédito caro: juro acima do natural ou banco sem capital para emprestar."
       />
       <Card
         titulo="Peso parasitário do Estado"

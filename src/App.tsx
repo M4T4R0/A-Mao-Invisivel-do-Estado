@@ -219,6 +219,7 @@ export default function App() {
       selicAnualPct?: number;
       metaInflacaoPct?: number;
       ritmoMonetario?: RitmoMonetario;
+      resgateBancario?: boolean;
     }) => {
       setEstado((prev) => alterarPoliticaMonetaria(prev, campos));
     },
@@ -412,6 +413,7 @@ export default function App() {
             if (id !== null) setCasaSelId(null);
           }}
           casas={estado.casas}
+          ruinas={estado.ruinas}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);

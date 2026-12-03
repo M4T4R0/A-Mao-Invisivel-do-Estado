@@ -27,7 +27,8 @@ export type ModoProgramaSocial = 'desligado' | 'focalizado' | 'rbu';
 export type ModoPrevidencia = 'nenhuma' | 'estatal' | 'privada' | 'ambas';
 
 /** Quem decide a Selic: o jogador (manual) ou o Copom seguindo a meta de inflação (automático). */
-export type ModoCopom = 'manual' | 'automatico';
+/** automatico = Copom persegue a meta de inflação; manual = o jogador fixa; livre = o juro acompanha o juro natural (sem manipulação). */
+export type ModoCopom = 'manual' | 'automatico' | 'livre';
 
 /**
  * Velocidade da política monetária. 'jogo': o Copom se reúne a cada 15 dias, olha a inflação de curto
@@ -128,10 +129,67 @@ export interface Empresa {
   dividaGoverno?: number;
   /** Porto: padaria que recebe peixe (dos pescadores e da própria frota) em vez de grão. */
   porto?: boolean;
+  /** Bens de capital prontos (arado, barcos, moinho, máquinas...): aumentam a produtividade enquanto duram. */
+  capital?: BemCapital[];
+  /** Obra de capital em andamento (leva meses: só depois de pronta produz mais). */
+  obra?: ObraCapital | null;
   /** Fazenda grande: colheita do último dia, capacidade de armazenagem e total colhido. */
   producaoDia?: number;
   capacidadeProducao?: number;
   producaoTotal?: number;
+}
+
+export type TipoCapitalId =
+  | 'arado'
+  | 'irrigacao'
+  | 'barcos'
+  | 'estaleiro'
+  | 'forno'
+  | 'moinho'
+  | 'ferramentas'
+  | 'maquinas';
+
+export interface BemCapital {
+  tipo: TipoCapitalId;
+  ganho: number;
+  valorOriginal: number;
+  valor: number;
+  vidaMeses: number;
+  mesesRestantes: number;
+}
+
+export interface ObraCapital {
+  tipo: TipoCapitalId;
+  custoTotal: number;
+  custoMaoDeObra: number;
+  pago: number;
+  minerioNec: number;
+  minerioRecebido: number;
+  diasPrazo: number;
+  diasFeitos: number;
+  diasParada: number;
+  diaInicio: number;
+  financiadoBanco: number;
+  /** Dinheiro separado para a obra (aporte do dono + empréstimo). Não se mistura com o caixa da empresa. */
+  fundo?: number;
+  /** Juro do banco (ao mês) quando a obra foi decidida: mostra se nasceu de crédito barato. */
+  juroNaDecisao: number;
+  juroNaturalNaDecisao: number;
+  /** Por que está parada: sem minério na praça ou sem dinheiro/crédito para pagar. */
+  motivoParada?: 'minerio' | 'credito';
+}
+
+export type FaseCiclo = 'equilibrio' | 'boom' | 'aperto' | 'crise';
+
+export interface EstatisticasCapital {
+  obrasIniciadas: number;
+  obrasConcluidas: number;
+  obrasAbandonadas: number;
+  /** Dinheiro gasto em obras que nunca ficaram prontas (malinvestimento). */
+  malinvestimento: number;
+  /** Obras iniciadas com juro do banco abaixo do juro natural. */
+  obrasComCreditoBarato: number;
+  diasAbandonos: number[];
 }
 
 /** Por onde o dinheiro impresso entrou na economia (efeito Cantillon). */
@@ -184,6 +242,8 @@ export interface Cidadao {
   /** Produção de grão/pescado do último dia e acumulada (agricultura familiar e pesca). */
   producaoDia?: number;
   producaoTotal?: number;
+  /** Impaciência (preferência temporal) de 0 a 100: quem é paciente poupa mais e aceita juro menor. */
+  preferenciaTemporal?: number;
   /** Dias seguidos sem teto (adulto sem casa tenta comprar, alugar ou montar uma tenda). */
   diasSemCasa?: number;
   dinheiro: number;
@@ -293,6 +353,10 @@ export interface PontoHistorico {
   selicAnualPct?: number;
   inflacao12mPct?: number;
   metaInflacaoPct?: number;
+  juroNaturalAnualPct?: number;
+  capitalInstalado?: number;
+  capitalEmObra?: number;
+  malinvestimento?: number;
 }
 
 export interface EstadoSimulacao {
@@ -322,6 +386,27 @@ export interface EstadoSimulacao {
   selvagemMax?: number;
   /** Sobrevivência: dia em que a primeira loja/padaria abriu. Antes disso o preço é o da feira, e a troca de regime não é inflação. */
   diaInicioVarejo?: number;
+  /** Juro natural (ao mês): a taxa do poupador marginal que cobre a procura por crédito com poupança real. */
+  juroNaturalMes?: number;
+  /** Procura por crédito novo nos últimos ~30 dias (aberturas e obras que queriam financiamento). */
+  demandaCreditoNova?: number;
+  demandaCreditoAcum?: number;
+  faseCiclo?: FaseCiclo;
+  diaFaseCiclo?: number;
+  capitalStats?: EstatisticasCapital;
+  /** Obras abandonadas que ainda aparecem no mapa como esqueletos. */
+  ruinas?: { x: number; y: number; dia: number; nome: string }[];
+  precoMinerioMedio?: number;
+  /** O Banco Central salva o banco quebrado imprimindo dinheiro (true) ou deixa a crise de crédito seguir (false). */
+  resgateBancario?: boolean;
+  /** Dinheiro impresso pelo Banco Central para tapar o rombo do banco (resgates), acumulado. */
+  totalResgatesBanco?: number;
+  ultimoDiaResgate?: number;
+  /** O banco deve mais do que tem: não empresta nada até se recompor. */
+  bancoInsolvente?: boolean;
+  diaInsolvencia?: number;
+  /** Quanto os depositantes perderam em liquidações do banco (sem resgate). */
+  totalPerdasDepositantes?: number;
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
@@ -935,6 +1020,7 @@ function criarCidadao(
     ambicao: genetica ? genetica.ambicao : Math.floor(Math.random() * 101),
     altruismo: genetica ? genetica.altruismo : Math.floor(Math.random() * 101),
     perfilFamiliar: Math.random() < 0.5 ? 'Dinastia' : 'Focado',
+    preferenciaTemporal: 12 + Math.floor(Math.random() * 76),
     paiId: genetica ? genetica.paiId : null,
     maeId: genetica ? genetica.maeId : null,
     filhosIds: [],
@@ -1806,9 +1892,9 @@ function parametrosRitmo(estado: EstadoSimulacao): ParametrosRitmo {
         diasGastoImpressao: 150,
       }
     : {
-        intervaloCopomDias: 15,
-        passoMaximo: 5,
-        pesoDesvioMeta: 2,
+        intervaloCopomDias: 30,
+        passoMaximo: 3,
+        pesoDesvioMeta: 1.5,
         intervaloBancoDias: 10,
         suavizacaoJuros: 0.6,
         diasGastoImpressao: 60,
@@ -2068,18 +2154,78 @@ function executarMercadoBancario(
   // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
   const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
   const reservaConsumo = Math.max(30, precoComida * diasEmMaos);
-  const propensaoPoupar = limitar(0.03 + estado.jurosPoupancaMes * 25, 0.02, 0.8);
+  // Preferência temporal: cada um compara o que o banco paga com a própria impaciência.
+  // Paciente + juro acima da sua taxa = guarda muito. Impaciente + juro baixo = gasta e até saca.
+  const jPoup = estado.jurosPoupancaMes;
   for (const c of vivos) {
     if (c.idadeDias < 16 * 365) continue;
     const excesso = c.dinheiro - reservaConsumo;
+    const rPessoal = taxaDescontoMes(c);
     if (excesso > 5) {
       const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
-      depositarPoupanca(estado, c, excesso * propensaoPoupar * fatorClasse);
-    } else if (c.poupanca > 0 && estado.jurosPoupancaMes < 0.004) {
-      sacarPoupanca(estado, c, c.poupanca * 0.15);
+      const paciencia = 1 - impaciencia(c) / 100;
+      const atratividade = limitar((jPoup + 0.004) / (rPessoal + 0.004), 0.15, 2.5);
+      const propensao = limitar(0.02 + 0.35 * paciencia * atratividade, 0.01, 0.85);
+      depositarPoupanca(estado, c, excesso * propensao * fatorClasse);
+    } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * 0.5) {
+      sacarPoupanca(estado, c, c.poupanca * 0.1);
     }
   }
   estado.depositosBanco = somarDepositos(estado, vivos);
+
+  // (b2) Banco quebrado: calotes de empresas falidas comeram o capital próprio (o banco deve mais aos
+  //      depositantes do que tem em caixa + créditos). Sem resgate, ele para de emprestar até se recompor
+  //      (a liquidação austríaca). Com resgate ligado, o Banco Central imprime e o recapitaliza: o crédito
+  //      volta logo, mas a base monetária cresce e as empresas ruins continuam recebendo dinheiro.
+  {
+    const creditoAtual = estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0);
+    const patrimonio = estado.reservaBanco + creditoAtual - estado.depositosBanco;
+    const minimo = estado.depositosBanco * 0.06;
+    if (patrimonio < 0 && !estado.bancoInsolvente) estado.diaInsolvencia = estado.dia;
+    estado.bancoInsolvente = patrimonio < 0;
+    // Sem resgate: depois de 30 dias quebrado, o banco é liquidado e os depositantes absorvem o prejuízo
+    // (cada poupança perde a mesma fração). O dinheiro que só existia no papel some: crédito e preços encolhem.
+    if (
+      !estado.resgateBancario &&
+      estado.bancoInsolvente &&
+      estado.depositosBanco > 200 &&
+      estado.dia - (estado.diaInsolvencia ?? estado.dia) >= 30
+    ) {
+      const perda = Math.min(estado.depositosBanco * 0.9, minimo - patrimonio);
+      const fator = 1 - perda / estado.depositosBanco;
+      for (const c of vivos) {
+        if (c.poupanca > 0) c.poupanca *= fator;
+        if ((c.fundoPrevidencia || 0) > 0) c.fundoPrevidencia *= fator;
+      }
+      estado.depositoTesouro = (estado.depositoTesouro || 0) * fator;
+      estado.depositosBanco = somarDepositos(estado, vivos);
+      estado.bancoInsolvente = false;
+      estado.totalPerdasDepositantes = (estado.totalPerdasDepositantes ?? 0) + perda;
+      adicionarLog(
+        estado,
+        'crise',
+        `Dia ${estado.dia}: Banco liquidado — os calotes do boom comeram o capital e ninguém veio salvá-lo. Cada poupança perdeu ${((1 - fator) * 100).toFixed(1).replace('.', ',')}% ($${Math.round(perda)} no total). O crédito volta a partir de um banco saneado.`
+      );
+    }
+    if (
+      estado.resgateBancario &&
+      estado.depositosBanco > 200 &&
+      patrimonio < minimo &&
+      estado.dia - (estado.ultimoDiaResgate ?? -999) >= 60
+    ) {
+      const resgate = Math.round(estado.depositosBanco * 0.1 - patrimonio);
+      estado.reservaBanco += resgate;
+      estado.totalResgatesBanco = (estado.totalResgatesBanco ?? 0) + resgate;
+      estado.ultimoDiaResgate = estado.dia;
+      if (!estado.impressaoPorCanal) estado.impressaoPorCanal = { politica: 0, social: 0, contratos: 0, credito: 0, obras: 0 };
+      estado.impressaoPorCanal.credito += resgate;
+      adicionarLog(
+        estado,
+        'crise',
+        `Dia ${estado.dia}: Banco insolvente — os calotes das empresas falidas comeram o capital. O Banco Central imprimiu $${resgate} para recapitalizá-lo (resgate). O dinheiro novo volta a circular pelo crédito.`
+      );
+    }
+  }
 
   // (c) Juro de mercado: sobe quando o crédito disponível está quase todo emprestado e com inflação;
   //     cai quando sobra dinheiro parado no banco
@@ -2095,8 +2241,13 @@ function executarMercadoBancario(
   );
   // Juro do banco = Selic (custo do dinheiro) + spread. O spread sobe quando o banco já emprestou
   // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
+  // Juro livre: sem Banco Central fixando preço do dinheiro, a taxa básica segue o juro natural da poupança
+  if (estado.modoCopom === 'livre' && estado.juroNaturalMes !== undefined) {
+    const alvoLivre = limitar(anualizarMes(Math.max(0.0003, estado.juroNaturalMes - 0.003)), SELIC_MIN_PCT, SELIC_MAX_PCT);
+    estado.selicAnualPct = Number((estado.selicAnualPct * 0.5 + alvoLivre * 0.5).toFixed(2));
+  }
   const selicMes = selicMensal(estado.selicAnualPct);
-  const jurosAlvo = selicMes + 0.003 + 0.05 * utilizacao * utilizacao;
+  const jurosAlvo = selicMes + 0.003 + 0.02 * utilizacao * utilizacao;
   estado.jurosEmprestimoMes = Number(
     limitar(
       estado.jurosEmprestimoMes * (1 - ritmo.suavizacaoJuros) + jurosAlvo * ritmo.suavizacaoJuros,
@@ -2119,6 +2270,7 @@ function executarMercadoBancario(
     estado.creditoBancarioTotal * estado.jurosEmprestimoMes + estado.dividaPublica * selicMes;
   const jurosPoupancaFinanciavel = receitaJurosMes / Math.max(1, estado.depositosBanco);
   estado.jurosPoupancaMes = Number(Math.min(jurosPoupancaDesejado, jurosPoupancaFinanciavel).toFixed(4));
+  calcularJuroNatural(estado, vivos);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2557,6 +2709,520 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     c.ultimaAcao = fartura > 0.5 ? 'Coletou frutos e caçou na mata' : 'A mata está esgotada: coletou o pouco que achou';
   }
   estado.selvagem = Math.max(0, pool - retirado);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEORIA AUSTRÍACA DO CAPITAL E DO CICLO
+// 1. Cada pessoa tem uma preferência temporal (impaciência). Quem é paciente poupa e aceita juro menor.
+// 2. Juro natural: a taxa do poupador marginal quando a poupança real cobre a procura por crédito.
+// 3. Estrutura de produção com tempo: empresas investem em bens de capital que levam meses para ficar
+//    prontos (arado, barcos, moinho, máquinas). Só depois produzem mais. Quanto mais longa a obra
+//    (ordem mais alta), mais o juro pesa na conta.
+// 4. Ciclo: juro de mercado abaixo do natural torna viáveis obras longas que a poupança real não sustenta.
+//    Elas disputam minério e trabalho, os preços sobem, o crédito encarece ou acaba e as obras param:
+//    malinvestimento, falências concentradas em quem investiu em bens de capital.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Impaciência do cidadão (0 a 100). Saves antigos não têm: deriva um valor estável do id. */
+export function impaciencia(c: Cidadao): number {
+  return c.preferenciaTemporal ?? 25 + ((c.id * 37) % 50);
+}
+
+/** Taxa de desconto pessoal ao mês: quanto a pessoa exige para adiar consumo. */
+export function taxaDescontoMes(c: Cidadao): number {
+  const i = impaciencia(c) / 100;
+  return 0.002 + i * i * 0.045;
+}
+
+export const anualizarMes = (m: number) => (Math.pow(1 + m, 12) - 1) * 100;
+
+interface InfoTipoCapital {
+  nome: string;
+  ordem: 3 | 4;
+  setor: 'fazenda' | 'porto' | 'padaria' | 'fabrica';
+  prazoDias: number;
+  /** Custo da obra em meses de folha de pagamento da empresa (obras longas custam mais). */
+  mesesDeFolha: number;
+  minerio: number;
+  ganho: number;
+  vidaMeses: number;
+}
+
+export const TIPOS_CAPITAL: Record<TipoCapitalId, InfoTipoCapital> = {
+  arado: { nome: 'Arado e tração', ordem: 3, setor: 'fazenda', prazoDias: 45, mesesDeFolha: 4.0, minerio: 6, ganho: 0.3, vidaMeses: 24 },
+  irrigacao: { nome: 'Canais de irrigação e silo', ordem: 4, setor: 'fazenda', prazoDias: 150, mesesDeFolha: 7.7, minerio: 14, ganho: 0.3, vidaMeses: 48 },
+  barcos: { nome: 'Barcos e redes', ordem: 3, setor: 'porto', prazoDias: 45, mesesDeFolha: 4.0, minerio: 6, ganho: 0.3, vidaMeses: 24 },
+  estaleiro: { nome: 'Estaleiro', ordem: 4, setor: 'porto', prazoDias: 150, mesesDeFolha: 7.7, minerio: 14, ganho: 0.3, vidaMeses: 48 },
+  forno: { nome: 'Forno industrial', ordem: 3, setor: 'padaria', prazoDias: 45, mesesDeFolha: 4.0, minerio: 6, ganho: 0.3, vidaMeses: 24 },
+  moinho: { nome: 'Moinho de pedra', ordem: 4, setor: 'padaria', prazoDias: 150, mesesDeFolha: 7.7, minerio: 14, ganho: 0.3, vidaMeses: 48 },
+  ferramentas: { nome: 'Ferramentas e bancadas', ordem: 3, setor: 'fabrica', prazoDias: 45, mesesDeFolha: 4.0, minerio: 6, ganho: 0.3, vidaMeses: 24 },
+  maquinas: { nome: 'Máquina a vapor', ordem: 4, setor: 'fabrica', prazoDias: 180, mesesDeFolha: 8.5, minerio: 16, ganho: 0.35, vidaMeses: 48 },
+};
+
+function setorCapital(emp: Empresa): InfoTipoCapital['setor'] | null {
+  if (emp.porto) return 'porto';
+  if (emp.setor === 'fazenda_avancada') return 'fazenda';
+  if (emp.setor === 'padaria') return 'padaria';
+  if (emp.setor === 'fabrica' || emp.setor === 'luxo') return 'fabrica';
+  return null;
+}
+
+/** Multiplicador de produtividade dos bens de capital prontos da empresa. */
+export function multiplicadorCapital(emp: Empresa): number {
+  const cap = emp.capital;
+  if (!cap || cap.length === 0) return 1;
+  return Math.min(1.9, 1 + cap.reduce((s, b) => s + b.ganho, 0));
+}
+
+function statsCapital(estado: EstadoSimulacao): EstatisticasCapital {
+  if (!estado.capitalStats) {
+    estado.capitalStats = {
+      obrasIniciadas: 0,
+      obrasConcluidas: 0,
+      obrasAbandonadas: 0,
+      malinvestimento: 0,
+      obrasComCreditoBarato: 0,
+      diasAbandonos: [],
+    };
+  }
+  return estado.capitalStats;
+}
+
+/**
+ * Juro natural (Wicksell): ordena os poupadores do mais paciente ao mais impaciente e acumula a poupança
+ * real até cobrir a procura por crédito. A taxa de desconto de quem fecha a conta é o juro natural.
+ * Se a procura passa de toda a poupança, o juro natural sobe além do mais impaciente.
+ */
+function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
+  const poupadores = vivos
+    .filter((c) => c.idadeDias >= 16 * 365 && (c.poupanca || 0) + (c.fundoPrevidencia || 0) > 1)
+    .map((c) => ({ r: taxaDescontoMes(c), s: (c.poupanca || 0) + (c.fundoPrevidencia || 0) }));
+  // O capital próprio do banco também é poupança de verdade (dos donos do banco), emprestada a juro baixo
+  const creditoBanco = estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0);
+  const capitalBanco = estado.reservaBanco + creditoBanco - (estado.depositosBanco || 0);
+  if (capitalBanco > 0) poupadores.push({ r: 0.004, s: capitalBanco });
+  poupadores.sort((a, b) => a.r - b.r);
+  const totalPoupado = poupadores.reduce((s, p) => s + p.s, 0);
+  const procura = creditoBanco + (estado.demandaCreditoNova ?? 0);
+  let natural: number;
+  if (poupadores.length === 0 || totalPoupado <= 1) {
+    natural = 0.04;
+  } else {
+    // Mesmo sem procura, o juro não cai abaixo do que os 10% mais pacientes exigem
+    const alvo = Math.max(procura, totalPoupado * 0.1);
+    if (alvo >= totalPoupado) {
+      const rMax = poupadores[poupadores.length - 1].r;
+      natural = Math.min(0.05, rMax * Math.sqrt(alvo / totalPoupado));
+    } else {
+      let acum = 0;
+      natural = poupadores[poupadores.length - 1].r;
+      for (const p of poupadores) {
+        acum += p.s;
+        if (acum >= alvo) {
+          natural = p.r;
+          break;
+        }
+      }
+    }
+  }
+  // O banco cobra um spread normal por cima do que paga ao poupador: compara-se com o juro do empréstimo
+  const naturalEmprestimo = natural + 0.003;
+  estado.juroNaturalMes = Number(
+    (estado.juroNaturalMes === undefined
+      ? naturalEmprestimo
+      : estado.juroNaturalMes * 0.6 + naturalEmprestimo * 0.4
+    ).toFixed(4)
+  );
+}
+
+/** Valor presente do ganho de uma obra: só rende depois de pronta, por `vida` meses, descontado ao juro `r`. */
+function vplObra(custoRestante: number, ganhoMes: number, mesesAtePronta: number, vidaMeses: number, r: number): number {
+  const rr = Math.max(0.0005, r);
+  const anuidade = (1 - Math.pow(1 + rr, -vidaMeses)) / rr;
+  return -custoRestante + (ganhoMes * anuidade) / Math.pow(1 + rr, mesesAtePronta);
+}
+
+function precoMinerioAtual(estado: EstadoSimulacao, garimpeiros: Cidadao[]): number {
+  const comEstoque = garimpeiros;
+  if (comEstoque.length === 0) return estado.precoMinerioMedio ?? 3.5;
+  return (
+    comEstoque.reduce(
+      (s, g) => s + calcularPrecoComImposto(g.custoUnitario, g.margemLucro, estado.aliquotaImposto).precoVenda,
+      0
+    ) / comEstoque.length
+  );
+}
+
+function abandonarObra(estado: EstadoSimulacao, emp: Empresa, motivo: string): void {
+  const obra = emp.obra;
+  if (!obra) return;
+  const st = statsCapital(estado);
+  st.obrasAbandonadas += 1;
+  st.malinvestimento += obra.pago;
+  st.diasAbandonos.push(estado.dia);
+  if (st.diasAbandonos.length > 60) st.diasAbandonos.shift();
+  if (!estado.ruinas) estado.ruinas = [];
+  estado.ruinas.push({ x: emp.x, y: emp.y, dia: estado.dia, nome: TIPOS_CAPITAL[obra.tipo].nome });
+  if (estado.ruinas.length > 40) estado.ruinas.shift();
+  adicionarLog(
+    estado,
+    'crise',
+    `Dia ${estado.dia}: ${emp.nome} abandonou a obra (${TIPOS_CAPITAL[obra.tipo].nome}) com ${Math.round((obra.diasFeitos / obra.diasPrazo) * 100)}% feita — $${Math.round(obra.pago)} perdidos (${motivo}).`
+  );
+  // O dinheiro que sobrou da obra volta ao caixa e quita o que der da dívida
+  emp.caixa += obra.fundo ?? 0;
+  const folha = emp.proLabore + emp.salarioBase * emp.funcionariosIds.length;
+  const devolver = Math.min(emp.dividaBanco, Math.max(0, emp.caixa - folha));
+  if (devolver > 0) {
+    emp.caixa -= devolver;
+    emp.dividaBanco -= devolver;
+    estado.reservaBanco += devolver;
+  }
+  emp.obra = null;
+}
+
+/** Paga uma despesa da obra: primeiro o fundo da obra, depois o caixa acima da folha, por último crédito novo. */
+function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, valor: number): boolean {
+  const folha = emp.proLabore + emp.salarioBase * emp.funcionariosIds.length;
+  const doFundo = Math.min(valor, obra.fundo ?? 0);
+  let falta = valor - doFundo;
+  const doCaixa = Math.min(falta, Math.max(0, emp.caixa - folha));
+  falta -= doCaixa;
+  if (falta > 0.01) {
+    estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + falta;
+    const obtido = emprestarParaEmpresa(estado, emp, falta * 3); // estouro de orçamento: pede um pouco a mais
+    obra.financiadoBanco += obtido;
+    if (obtido < falta) {
+      // não conseguiu: devolve o que veio e a obra para
+      const devolve = Math.min(obtido, emp.caixa);
+      emp.caixa -= devolve;
+      emp.dividaBanco -= devolve;
+      estado.reservaBanco += devolve;
+      obra.financiadoBanco -= devolve;
+      return false;
+    }
+    emp.caixa -= obtido;
+    obra.fundo = (obra.fundo ?? 0) + obtido - falta;
+  }
+  obra.fundo = (obra.fundo ?? 0) - doFundo;
+  emp.caixa -= doCaixa;
+  obra.pago += valor;
+  return true;
+}
+
+/**
+ * De manhã, antes das fábricas, as obras compram o minério que precisam. Pagam o preço do garimpeiro e,
+ * quando o minério some, o garimpeiro sobe o preço: é a disputa por recursos entre bens de capital (obras)
+ * e bens de consumo (fábricas) que a teoria austríaca descreve no boom.
+ */
+function comprarMinerioParaObras(estado: EstadoSimulacao, vivos: Cidadao[]): void {
+  const obras = estado.empresas.filter((e) => e.ativa && e.obra && e.obra.minerioRecebido < e.obra.minerioNec);
+  if (obras.length === 0) return;
+  const taxa = Math.max(0, estado.aliquotaImposto / 100);
+  const vendedores = vivos
+    .filter((g) => g.profissao === 'garimpeiro' && g.empresaId === null && g.minerio >= 1)
+    .map((g) => ({ g, preco: calcularPrecoComImposto(g.custoUnitario, g.margemLucro, estado.aliquotaImposto).precoVenda }))
+    .sort((a, b) => a.preco - b.preco);
+  for (const emp of obras) {
+    const obra = emp.obra!;
+    const minAteHoje = Math.ceil((obra.minerioNec * (obra.diasFeitos + 1)) / obra.diasPrazo);
+    let falta = Math.max(0, minAteHoje - obra.minerioRecebido);
+    obra.motivoParada = undefined;
+    for (const v of vendedores) {
+      while (falta > 0 && v.g.minerio >= 1) {
+        if (!pagarDaObra(estado, emp, obra, v.preco)) {
+          obra.motivoParada = 'credito';
+          falta = 0;
+          break;
+        }
+        const imp = v.preco - v.preco / (1 + taxa);
+        obra.minerioRecebido += 1;
+        v.g.minerio -= 1;
+        v.g.dinheiro += v.preco - imp;
+        v.g.totalGanho += v.preco - imp;
+        v.g.rendaAutonomaCiclo += v.preco - imp;
+        v.g.vendasRealizadas += 1;
+        estado.caixaGoverno += imp;
+        estado.arrecadacaoCiclo += imp;
+        falta -= 1;
+        if (v.g.minerio <= 0) v.g.margemLucro = Number(Math.min(1.2, v.g.margemLucro * 1.04 + 0.01).toFixed(3));
+      }
+      if (falta <= 0) break;
+    }
+    if (falta > 0 && !obra.motivoParada) obra.motivoParada = 'minerio';
+  }
+}
+
+/**
+ * Decisões de investimento (mensais) e andamento das obras (diário).
+ * Paga trabalho a artesãos e garimpeiros, compra minério dos garimpeiros, toma crédito no banco quando o caixa
+ * não basta. Obras sem dinheiro, sem minério ou que deixaram de compensar no juro atual param e, paradas
+ * por 30 dias, são abandonadas.
+ */
+function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
+  const st = statsCapital(estado);
+  const taxa = Math.max(0, estado.aliquotaImposto / 100);
+  const escala = limitar((estado.precoMedioComida || 4.4) / 4.4, 0.6, 30);
+  const garimpeiros = vivos.filter(
+    (c) => c.profissao === 'garimpeiro' && c.empresaId === null && c.idadeDias >= 16 * 365
+  );
+  const operarios = vivos.filter(
+    (c) =>
+      c.idadeDias >= 16 * 365 &&
+      c.idadeDias < 70 * 365 &&
+      (c.profissao === 'artesao' || c.profissao === 'garimpeiro') &&
+      c.cargo !== 'Dono / CEO' &&
+      c.cargo !== 'Político' &&
+      c.cargo !== 'Servidor Público'
+  );
+  const precoMin = precoMinerioAtual(estado, garimpeiros);
+  estado.precoMinerioMedio = Number(((estado.precoMinerioMedio ?? precoMin) * 0.9 + precoMin * 0.1).toFixed(2));
+  const juroMercado = estado.jurosEmprestimoMes;
+  const juroNatural = estado.juroNaturalMes ?? juroMercado;
+  const premioRisco = 0.004;
+  const mensal = estado.dia % 30 === 0;
+  const empregaMinerio = garimpeiros.length > 0;
+
+  // Fecha a contagem de procura por crédito do mês
+  if (mensal) {
+    estado.demandaCreditoNova = Math.round(
+      (estado.demandaCreditoNova ?? 0) * 0.5 + (estado.demandaCreditoAcum ?? 0) * 0.5
+    );
+    estado.demandaCreditoAcum = 0;
+  }
+
+  for (const emp of estado.empresas) {
+    // Empresa que fechou leva a obra junto
+    if (!emp.ativa) {
+      if (emp.obra) abandonarObra(estado, emp, 'a empresa fechou');
+      continue;
+    }
+
+    // Depreciação mensal: o capital se desgasta e precisa ser reposto
+    if (mensal && emp.capital && emp.capital.length > 0) {
+      for (const b of emp.capital) {
+        b.mesesRestantes -= 1;
+        b.valor = Math.max(0, (b.valorOriginal * b.mesesRestantes) / b.vidaMeses);
+      }
+      const gastos = emp.capital.filter((b) => b.mesesRestantes <= 0);
+      if (gastos.length > 0) {
+        emp.capital = emp.capital.filter((b) => b.mesesRestantes > 0);
+        adicionarLog(
+          estado,
+          'empresa',
+          `Dia ${estado.dia}: ${emp.nome} — ${gastos.map((b) => TIPOS_CAPITAL[b.tipo].nome).join(', ')} chegou ao fim da vida útil.`
+        );
+      }
+    }
+
+    const setorCap = setorCapital(emp);
+    if (!setorCap) continue;
+    // Capital substitui trabalho: a mesma produção com menos gente. O ganho esperado é a folha que deixa de pagar.
+    const folhaMensal = Math.max(90 * escala, emp.proLabore + emp.salarioBase * emp.funcionariosIds.length);
+    const receitaRef = folhaMensal;
+    const ganhoMesDe = (info: InfoTipoCapital) => (info.ganho / (1 + info.ganho)) * folhaMensal;
+
+    // ---- Decisão de investir (uma vez por mês) ----
+    if (mensal && !emp.obra && emp.encalheDias < 3 && emp.ciclosPrejuizo === 0) {
+      const tem = new Set((emp.capital ?? []).map((b) => b.tipo));
+      const opcoes = (Object.keys(TIPOS_CAPITAL) as TipoCapitalId[]).filter(
+        (t) => TIPOS_CAPITAL[t].setor === setorCap && !tem.has(t)
+      );
+      // O empresário compara a obra mais longa e a mais curta e fica com a de maior VPL no juro do banco
+      let melhor: { tipo: TipoCapitalId; vpl: number; custo: number; custoMO: number; min: number } | null = null;
+      for (const t of opcoes) {
+        const info = TIPOS_CAPITAL[t];
+        const custoBase = info.mesesDeFolha * folhaMensal;
+        const minNec = empregaMinerio ? info.minerio : 0;
+        const custoMin = minNec * precoMin;
+        const custoMO = custoBase * 0.75;
+        const custo = custoMO + custoMin;
+        const vpl = vplObra(custo, ganhoMesDe(info), info.prazoDias / 30, info.vidaMeses, juroMercado + premioRisco);
+        if (vpl > 0 && (!melhor || vpl / custo > melhor.vpl / melhor.custo)) {
+          melhor = { tipo: t, vpl, custo, custoMO, min: minNec };
+        }
+      }
+      const dono = vivos.find((c) => c.id === emp.donoId);
+      const animo = dono ? 0.25 + dono.ambicao / 200 : 0.3;
+      if (melhor && Math.random() < animo) {
+        const reservaCaixa = emp.salarioBase * (emp.funcionariosIds.length + 1);
+        const doBanco = Math.max(0, melhor.custo - Math.max(0, emp.caixa - reservaCaixa));
+        estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + doBanco;
+        // O banco libera o financiamento inteiro no começo (linha de crédito da obra). Se não tiver, a obra nem começa.
+        let liberado = 0;
+        if (doBanco > 0) {
+          liberado = emprestarParaEmpresa(estado, emp, doBanco);
+          if (liberado < doBanco * 0.8) {
+            emp.caixa -= liberado;
+            emp.dividaBanco -= liberado;
+            estado.reservaBanco += liberado;
+            liberado = -1;
+          }
+        }
+        if (liberado >= 0) {
+          // Separa o dinheiro da obra: empréstimo + aporte próprio vão para o fundo da obra
+          const aporte = Math.max(0, Math.min(melhor.custo - liberado, emp.caixa - liberado - reservaCaixa));
+          const fundo = liberado + aporte;
+          emp.caixa -= fundo;
+          const info = TIPOS_CAPITAL[melhor.tipo];
+          emp.obra = {
+            tipo: melhor.tipo,
+            custoTotal: Math.round(melhor.custo),
+            custoMaoDeObra: Math.round(melhor.custoMO),
+            pago: 0,
+            minerioNec: melhor.min,
+            minerioRecebido: 0,
+            diasPrazo: info.prazoDias,
+            diasFeitos: 0,
+            diasParada: 0,
+            diaInicio: estado.dia,
+            financiadoBanco: liberado,
+            fundo,
+            juroNaDecisao: juroMercado,
+            juroNaturalNaDecisao: juroNatural,
+          };
+          st.obrasIniciadas += 1;
+          if (juroMercado < juroNatural - 0.001) st.obrasComCreditoBarato += 1;
+          if (info.ordem === 4 || st.obrasIniciadas <= 3) {
+            adicionarLog(
+              estado,
+              'empresa',
+              `Dia ${estado.dia}: ${emp.nome} começou a construir ${info.nome} ($${Math.round(melhor.custo)}, ${Math.round(info.prazoDias / 30)} meses) com juro de ${anualizarMes(juroMercado).toFixed(1)}% a.a.${juroMercado < juroNatural - 0.001 ? ' — abaixo do juro natural' : ''}.`
+            );
+          }
+        }
+      }
+    }
+
+    // ---- Andamento da obra (diário) ----
+    const obra = emp.obra;
+    if (!obra) continue;
+    const info = TIPOS_CAPITAL[obra.tipo];
+
+    // Reavaliação mensal: com o juro de hoje, ainda compensa terminar? (o que já foi gasto não volta)
+    if (mensal && obra.diasFeitos > 0) {
+      const restante = Math.max(0, obra.custoTotal - obra.pago);
+      const vplResto = vplObra(
+        restante,
+        ganhoMesDe(info),
+        Math.max(0, obra.diasPrazo - obra.diasFeitos) / 30,
+        info.vidaMeses,
+        juroMercado + premioRisco
+      );
+      // O que já foi gasto não volta: só importa se o restante ainda compensa com o juro e os preços de hoje
+      if (vplResto < -0.15 * restante) {
+        abandonarObra(
+          estado,
+          emp,
+          juroMercado > obra.juroNaDecisao + 0.002
+            ? `o juro subiu de ${anualizarMes(obra.juroNaDecisao).toFixed(0)}% para ${anualizarMes(juroMercado).toFixed(0)}% a.a. e terminar deixou de compensar`
+            : 'os custos subiram e terminar deixou de compensar'
+        );
+        continue;
+      }
+      if (emp.ciclosPrejuizo >= 3 && emp.dividaBanco > receitaRef * 2) {
+        abandonarObra(estado, emp, 'a empresa afundou em dívida');
+        continue;
+      }
+    }
+
+    // Material: o minério é comprado de manhã (antes das fábricas) em comprarMinerioParaObras
+    const minAteHoje = Math.ceil((obra.minerioNec * (obra.diasFeitos + 1)) / obra.diasPrazo);
+    const faltaMin = Math.max(0, minAteHoje - obra.minerioRecebido);
+    const parcelaMO = obra.custoMaoDeObra / obra.diasPrazo;
+    let parado = faltaMin > 0;
+    const custoMinHoje = 0;
+    const precisa = parado ? 0 : parcelaMO + custoMinHoje;
+    // A obra nunca come o dinheiro da folha: paga do fundo dela, depois do caixa que sobra, depois do banco
+    if (!parado && !pagarDaObra(estado, emp, obra, precisa)) {
+      parado = true;
+      obra.motivoParada = 'credito';
+    }
+
+    if (parado) {
+      obra.diasParada += 1;
+      if (obra.diasParada >= 30) {
+        abandonarObra(
+          estado,
+          emp,
+          faltaMin > 0 && obra.motivoParada !== 'credito'
+            ? 'faltou minério: as obras disputaram o mesmo insumo e ele acabou'
+            : 'o crédito secou e o caixa acabou'
+        );
+      }
+      continue;
+    }
+
+    // Paga os operários (artesãos e garimpeiros contratados por empreitada)
+    if (operarios.length > 0) {
+      const n = Math.min(3, operarios.length);
+      const imp = parcelaMO - parcelaMO / (1 + taxa);
+      const porOp = (parcelaMO - imp) / n;
+      for (let k = 0; k < n; k++) {
+        const o = operarios[Math.floor(Math.random() * operarios.length)];
+        o.dinheiro += porOp;
+        o.totalGanho += porOp;
+        if (o.empresaId === null) o.rendaAutonomaCiclo += porOp;
+      }
+      estado.caixaGoverno += imp;
+      estado.arrecadacaoCiclo += imp;
+    } else {
+      estado.caixaGoverno += parcelaMO; // ninguém para contratar: sobra em taxa (raro)
+    }
+    obra.diasFeitos += 1;
+    obra.diasParada = 0;
+
+    if (obra.diasFeitos >= obra.diasPrazo) {
+      if (!emp.capital) emp.capital = [];
+      emp.capital.push({
+        tipo: obra.tipo,
+        ganho: info.ganho,
+        valorOriginal: Math.round(obra.pago),
+        valor: Math.round(obra.pago),
+        vidaMeses: info.vidaMeses,
+        mesesRestantes: info.vidaMeses,
+      });
+      st.obrasConcluidas += 1;
+      emp.valorMercado += Math.round(obra.pago * 0.8);
+      emp.caixa += obra.fundo ?? 0;
+      adicionarLog(
+        estado,
+        'empresa',
+        `Dia ${estado.dia}: ${emp.nome} inaugurou ${info.nome} — produtividade +${Math.round(info.ganho * 100)}% por ${Math.round(info.vidaMeses / 12)} anos.`
+      );
+      emp.obra = null;
+    }
+  }
+
+  // Fase do ciclo (mensal), com aviso quando muda
+  if (mensal) {
+    const abandonosRecentes = st.diasAbandonos.filter((d) => estado.dia - d <= 75).length;
+    const obrasAtivas = estado.empresas.filter((e) => e.ativa && e.obra).length;
+    const gap = juroMercado - juroNatural;
+    const creditoTravado = estado.bancoInsolvente || (capacidadeEmprestimo(estado) < 1 && estado.depositosBanco > 200);
+    const nova: FaseCiclo =
+      abandonosRecentes >= 2
+        ? 'crise'
+        : gap < -0.002 && obrasAtivas >= 1
+          ? 'boom'
+          : gap > 0.004 || creditoTravado
+            ? 'aperto'
+            : 'equilibrio';
+    if (nova !== estado.faseCiclo) {
+      const textos: Record<FaseCiclo, string> = {
+        boom: 'Boom artificial: o juro do banco está abaixo do juro natural e as empresas começam obras longas que a poupança real não sustenta.',
+        crise: 'Crise: obras de capital sendo abandonadas. O dinheiro investido nelas virou malinvestimento.',
+        aperto: 'Crédito caro ou travado: o juro do banco está acima do natural, ou o banco perdeu o capital com calotes e parou de emprestar. A economia reduz investimento e liquida os erros do boom.',
+        equilibrio: 'Juro de mercado perto do natural: investimento sustentado pela poupança real.',
+      };
+      if (estado.faseCiclo !== undefined) {
+        adicionarLog(estado, nova === 'crise' ? 'crise' : 'politica', `Dia ${estado.dia}: ${textos[nova]}`);
+      }
+      estado.faseCiclo = nova;
+      estado.diaFaseCiclo = estado.dia;
+    }
+    if (estado.ruinas) estado.ruinas = estado.ruinas.filter((r) => estado.dia - r.dia <= 240);
+  }
 }
 
 function executarUmDiaMutavel(
@@ -3141,8 +3807,8 @@ function executarUmDiaMutavel(
       for (const m of membros) {
         prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
       }
-      prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta;
-      const capFazenda = Math.max(54, Math.round(membros.length * 14 * infraFator));
+      prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta * multiplicadorCapital(emp);
+      const capFazenda = Math.max(54, Math.round(membros.length * 14 * infraFator * multiplicadorCapital(emp)));
       const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
       const graosGerados = Math.min(
         espacoLivre,
@@ -3165,6 +3831,9 @@ function executarUmDiaMutavel(
       emp.producaoTotal = (emp.producaoTotal ?? 0) + graosGerados;
     }
   }
+
+  // 2b. Obras de capital compram minério antes das fábricas (disputa por recursos)
+  comprarMinerioParaObras(estado, vivos);
 
   // 3. B2B STAGE 1 (Elo 1 -> Elo 2): Padarias & Fábricas compram Grãos/Minério (pagando imposto do Elo 1!)
   interface OfertaElo1 {
@@ -3352,7 +4021,7 @@ function executarUmDiaMutavel(
     for (const m of membros) {
       prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
     }
-    prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0);
+    prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp);
 
     // Frota do porto: os barcos do próprio porto saem ao mar e trazem peixe para o armazém
     if (emp.porto) {
@@ -5211,6 +5880,7 @@ function executarUmDiaMutavel(
           dono.dinheiro -= capProprio;
         } else {
           const necessario = Math.round(custo - Math.max(30, dono.dinheiro * 0.55));
+          estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + necessario;
           // Com juro alto o empreendedor desiste de abrir negócio financiado
           const topaJuros = Math.random() < limitar(1.4 - estado.jurosEmprestimoMes * 20, 0.15, 1);
           if (topaJuros && capacidadeEmprestimo(estado) >= necessario) {
@@ -5315,6 +5985,9 @@ function executarUmDiaMutavel(
   if (estado.dia % parametrosRitmo(estado).intervaloBancoDias === 0) {
     executarMercadoBancario(estado, vivos, avgPriceTemp, estado.dia % 30 === 0);
   }
+
+  // 9c2. Capital: obras de bens de capital, investimento e ciclo econômico
+  executarCapital(estado, vivos);
 
   // 9d. Moradia: herança, aluguel, compra de casas, construtores
   processarMoradia(estado, avgPriceTemp, taxaImposto);
@@ -5787,6 +6460,10 @@ function executarUmDiaMutavel(
           genetica
         );
         aplicarAjusteExpectativaSaude(estado, novo);
+        // Preferência temporal: puxa a média dos pais (hábito de poupar passa em casa), com variação própria
+        novo.preferenciaTemporal = Math.round(
+          limitar((impaciencia(mae) + impaciencia(pai)) / 2 + (Math.random() - 0.5) * 36, 5, 95)
+        );
         novo.ultimaAcao =
           pai.id !== mae.id
             ? `Nasceu filho(a) de ${mae.nome.split(' ')[0]} & ${pai.nome.split(' ')[0]}`
@@ -6019,6 +6696,15 @@ function executarUmDiaMutavel(
       selicAnualPct: estado.selicAnualPct,
       inflacao12mPct: inflacaoDoCopom(estado).medida ? inflacaoDoCopom(estado).valor : undefined,
       metaInflacaoPct: estado.metaInflacaoPct,
+      juroNaturalAnualPct:
+        estado.juroNaturalMes !== undefined
+          ? Number(((Math.pow(1 + estado.juroNaturalMes, 12) - 1) * 100).toFixed(1))
+          : undefined,
+      capitalInstalado: Math.round(
+        estado.empresas.reduce((s2, e) => s2 + (e.ativa ? (e.capital ?? []).reduce((a, b) => a + b.valor, 0) : 0), 0)
+      ),
+      capitalEmObra: Math.round(estado.empresas.reduce((s2, e) => s2 + (e.ativa && e.obra ? e.obra.pago : 0), 0)),
+      malinvestimento: Math.round(estado.capitalStats?.malinvestimento ?? 0),
     });
     if (estado.historico.length > 240) {
       estado.historico.shift();
@@ -6279,7 +6965,7 @@ export function alterarAlavancagem(estadoAtual: EstadoSimulacao, novaAlavancagem
 
 export function alterarPoliticaMonetaria(
   estadoAtual: EstadoSimulacao,
-  campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct' | 'ritmoMonetario'>>
+  campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct' | 'ritmoMonetario' | 'resgateBancario'>>
 ): EstadoSimulacao {
   const ritmoMonetario = campos.ritmoMonetario ?? estadoAtual.ritmoMonetario ?? 'jogo';
   const modoCopom = campos.modoCopom ?? estadoAtual.modoCopom ?? 'automatico';
@@ -6295,15 +6981,32 @@ export function alterarPoliticaMonetaria(
     selicAnualPct,
     metaInflacaoPct,
     ritmoMonetario,
+    resgateBancario: campos.resgateBancario ?? estadoAtual.resgateBancario ?? false,
     logs: [...estadoAtual.logs],
   };
+  if (modoCopom !== estadoAtual.modoCopom && modoCopom === 'livre') {
+    adicionarLog(
+      estado,
+      'politica',
+      `Dia ${estado.dia}: Juro livre — o Banco Central deixa de fixar a Selic. A taxa básica passa a acompanhar o juro natural, definido pelo quanto as pessoas poupam.`
+    );
+  }
+  if (campos.resgateBancario !== undefined && campos.resgateBancario !== (estadoAtual.resgateBancario ?? false)) {
+    adicionarLog(
+      estado,
+      'politica',
+      campos.resgateBancario
+        ? `Dia ${estado.dia}: O Banco Central passa a salvar o banco se ele quebrar, imprimindo dinheiro (emprestador de última instância).`
+        : `Dia ${estado.dia}: Fim dos resgates: se o banco quebrar, ele fica sem emprestar até se recompor (liquidação).`
+    );
+  }
   if (ritmoMonetario !== estadoAtual.ritmoMonetario) {
     adicionarLog(
       estado,
       'politica',
       ritmoMonetario === 'realista'
         ? `Dia ${estado.dia}: Política monetária em modo realista — Copom a cada 45 dias, olhando a inflação de 12 meses; a Selic leva meses para fazer efeito.`
-        : `Dia ${estado.dia}: Política monetária em modo jogo — Copom a cada 15 dias e a Selic chega rápido ao crédito e à poupança.`
+        : `Dia ${estado.dia}: Política monetária em modo jogo — Copom a cada 30 dias e a Selic chega rápido ao crédito e à poupança.`
     );
   }
   if (modoCopom !== estadoAtual.modoCopom) {

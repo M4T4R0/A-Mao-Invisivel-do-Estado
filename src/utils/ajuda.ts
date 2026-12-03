@@ -128,7 +128,7 @@ export const AJUDA: Record<string, TextoAjuda> = {
   copom: {
     titulo: 'Quem define a Selic',
     texto:
-      'Copom (meta): o Banco Central é independente. A cada reunião ele olha a inflação e ajusta a Selic para levá-la à meta (sobe quando a inflação passa da meta, corta quando fica abaixo). Presidente decide: você fixa a Selic na mão, inclusive em valores que nenhum Banco Central sério escolheria.',
+      'Copom (meta): o Banco Central é independente. A cada reunião ele olha a inflação e ajusta a Selic para levá-la à meta (sobe quando a inflação passa da meta, corta quando fica abaixo). Presidente: você fixa a Selic na mão, inclusive em valores que nenhum Banco Central sério escolheria. Juro livre: ninguém fixa o preço do dinheiro; a taxa básica acompanha o juro natural, que nasce de quanto as pessoas poupam (cada uma com sua impaciência) e de quanto as empresas querem pegar emprestado. Juro abaixo do natural faz obras longas parecerem lucrativas sem poupança para sustentá-las: é o boom artificial da teoria austríaca, que termina em obras abandonadas e falências.',
   },
   selic: {
     titulo: 'Taxa Selic',

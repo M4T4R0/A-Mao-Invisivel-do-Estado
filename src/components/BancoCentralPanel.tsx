@@ -1,6 +1,7 @@
 import React from 'react';
 import { Gauge } from 'lucide-react';
 import {
+  anualizarMes,
   EstadoSimulacao,
   inflacaoDoCopom,
   ModoCopom,
@@ -17,12 +18,14 @@ interface BancoCentralPanelProps {
     selicAnualPct?: number;
     metaInflacaoPct?: number;
     ritmoMonetario?: RitmoMonetario;
+    resgateBancario?: boolean;
   }) => void;
 }
 
 const MODOS: { valor: ModoCopom; label: string }[] = [
   { valor: 'automatico', label: 'Copom (meta)' },
-  { valor: 'manual', label: 'Presidente decide' },
+  { valor: 'manual', label: 'Presidente' },
+  { valor: 'livre', label: 'Juro livre' },
 ];
 
 const RITMOS: { valor: RitmoMonetario; label: string }[] = [
@@ -112,7 +115,7 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
       <div className="text-xs text-slate-300">
         <InfoTip ajuda="copom">Quem define a Selic</InfoTip>
       </div>
-      <div className="grid grid-cols-2 gap-1 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
         {MODOS.map((m) => (
           <button
             key={m.valor}
@@ -127,7 +130,35 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
         ))}
       </div>
 
-      {modo === 'manual' ? (
+      {/* Juro de mercado contra juro natural: a régua da teoria austríaca do ciclo */}
+      {estado.juroNaturalMes !== undefined && (
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-800 bg-[#0B0F17] p-2 text-xs">
+          <div>
+            <div className="text-[11px] text-slate-400">Juro do banco</div>
+            <div className="font-mono-tabular font-semibold text-amber-300">
+              {pct(anualizarMes(estado.jurosEmprestimoMes))}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-slate-400">Juro natural (poupança)</div>
+            <div className="font-mono-tabular font-semibold text-violet-300">{pct(anualizarMes(estado.juroNaturalMes))}</div>
+          </div>
+          <div className="col-span-2 text-[11px] text-slate-400">
+            {estado.jurosEmprestimoMes < estado.juroNaturalMes - 0.002
+              ? 'Crédito mais barato do que a poupança real justifica: obras longas parecem lucrativas e o boom é artificial.'
+              : estado.jurosEmprestimoMes > estado.juroNaturalMes + 0.004
+                ? 'Crédito mais caro do que o natural: menos investimento, a economia freia.'
+                : 'Juro do banco perto do natural: o investimento cabe na poupança que existe.'}
+          </div>
+        </div>
+      )}
+
+      {modo === 'livre' ? (
+        <div className="text-[11px] text-slate-400">
+          Sem Banco Central fixando o preço do dinheiro: a Selic acompanha o juro natural, que nasce de quanto as pessoas
+          poupam e de quanto as empresas querem emprestar. Agora: {pct(selic, 2)} a.a.
+        </div>
+      ) : modo === 'manual' ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between text-xs">
             <InfoTip ajuda="selic" className="text-slate-300">
@@ -206,7 +237,37 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
         <div className="text-[11px] text-slate-500">
           {ritmo === 'realista'
             ? 'Copom a cada 45 dias, inflação de 12 meses e passos de até 1,5 ponto: a Selic leva meses para agir.'
-            : 'Copom a cada 15 dias, inflação de curto prazo e passos de até 5 pontos: dá para ver o efeito em poucas semanas.'}
+            : 'Copom a cada 30 dias, inflação de curto prazo e passos de até 3 pontos: dá para ver o efeito em poucas semanas.'}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-800/80">
+        <div className="text-xs text-slate-300">Se o banco quebrar</div>
+        <div className="grid grid-cols-2 gap-1 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
+          {[
+            { v: false, l: 'Deixar quebrar' },
+            { v: true, l: 'Resgatar (imprimir)' },
+          ].map((o) => (
+            <button
+              key={o.l}
+              type="button"
+              onClick={() => onChange({ resgateBancario: o.v })}
+              className={`py-1.5 px-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                (estado.resgateBancario ?? false) === o.v
+                  ? o.v
+                    ? 'bg-rose-400 text-slate-950 font-semibold'
+                    : 'bg-slate-200 text-slate-950 font-semibold'
+                  : 'text-slate-300 hover:bg-slate-800/70'
+              }`}
+            >
+              {o.l}
+            </button>
+          ))}
+        </div>
+        <div className="text-[11px] text-slate-500">
+          {estado.resgateBancario
+            ? `O Banco Central cobre o rombo imprimindo dinheiro: ninguém perde a poupança, mas a base monetária cresce e as empresas ruins continuam recebendo crédito.${estado.totalResgatesBanco ? ` Já impresso em resgates: $${Math.round(estado.totalResgatesBanco)}.` : ''}`
+            : `Banco quebrado é liquidado: os depositantes absorvem a perda e o crédito volta saneado.${estado.totalPerdasDepositantes ? ` Perdas dos depositantes até agora: $${Math.round(estado.totalPerdasDepositantes)}.` : ''}`}
         </div>
       </div>
     </section>
