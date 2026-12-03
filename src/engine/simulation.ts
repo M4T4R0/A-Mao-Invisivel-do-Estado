@@ -29,6 +29,13 @@ export type ModoPrevidencia = 'nenhuma' | 'estatal' | 'privada' | 'ambas';
 /** Quem decide a Selic: o jogador (manual) ou o Copom seguindo a meta de inflação (automático). */
 export type ModoCopom = 'manual' | 'automatico';
 
+/**
+ * Velocidade da política monetária. 'jogo': o Copom se reúne a cada 15 dias, olha a inflação de curto
+ * prazo e a Selic chega rápido ao crédito e à poupança. 'realista': reunião a cada 45 dias, inflação de
+ * 12 meses e as defasagens de meses de uma economia de verdade.
+ */
+export type RitmoMonetario = 'jogo' | 'realista';
+
 export interface OrcamentoMensal {
   diaReferencia: number;
   arrecadacao: number;
@@ -288,6 +295,12 @@ export interface EstadoSimulacao {
   somaPrecoMes: number;
   diasPrecoMes: number;
   ultimoDiaCopom: number;
+  ritmoMonetario: RitmoMonetario;
+  /** Médias móveis do preço da comida (30 e 180 dias) para a inflação de curto prazo do modo jogo. */
+  precoMediaCurta: number;
+  precoMediaLonga: number;
+  /** Inflação anualizada de curto prazo (%), comparando o último mês com o último semestre. */
+  inflacaoCurtaPct: number;
   ultimoDiaCorridaBancaria: number;
   /** Superávit do governo aplicado no banco (vira crédito para as empresas e rende juros ao Tesouro). */
   depositoTesouro: number;
@@ -1282,6 +1295,10 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     somaPrecoMes: 0,
     diasPrecoMes: 0,
     ultimoDiaCopom: 0,
+    ritmoMonetario: 'jogo',
+    precoMediaCurta: 0,
+    precoMediaLonga: 0,
+    inflacaoCurtaPct: 0,
     ultimoDiaCorridaBancaria: -999,
     depositoTesouro: 0,
     modoPrevidencia: 'estatal',
@@ -1598,6 +1615,32 @@ function aplicarAjusteExpectativaSaude(estado: EstadoSimulacao, c: Cidadao): voi
   c.expectativaVidaAnos = Number((c.expectativaBaseAnos * bonusSaude).toFixed(1));
 }
 
+interface ParametrosRitmo {
+  intervaloCopomDias: number;
+  passoMaximo: number;
+  pesoDesvioMeta: number;
+  intervaloBancoDias: number;
+  suavizacaoJuros: number;
+}
+
+function parametrosRitmo(estado: EstadoSimulacao): ParametrosRitmo {
+  return estado.ritmoMonetario === 'realista'
+    ? { intervaloCopomDias: 45, passoMaximo: 1.5, pesoDesvioMeta: 1.0, intervaloBancoDias: 30, suavizacaoJuros: 0.3 }
+    : { intervaloCopomDias: 15, passoMaximo: 5, pesoDesvioMeta: 2, intervaloBancoDias: 10, suavizacaoJuros: 0.6 };
+}
+
+/** A inflação que o Copom usa: 12 meses no modo realista, curto prazo (anualizada) no modo jogo. */
+export function inflacaoDoCopom(estado: EstadoSimulacao): { valor: number; medida: boolean; rotulo: string } {
+  if (estado.ritmoMonetario === 'realista') {
+    return {
+      valor: estado.inflacao12mPct ?? 0,
+      medida: (estado.precosMensais?.length ?? 0) >= 8,
+      rotulo: 'Inflação 12 meses',
+    };
+  }
+  return { valor: estado.inflacaoCurtaPct ?? 0, medida: estado.dia >= 120, rotulo: 'Inflação anualizada' };
+}
+
 /**
  * IPCA do simulador: preço médio da comida no mês. A inflação em 12 meses compara o mês atual com o
  * mesmo mês do ano anterior (antes de completar 1 ano, anualiza o que já existe).
@@ -1608,6 +1651,19 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
   estado.somaPrecoMes = (estado.somaPrecoMes || 0) + precoDia;
   estado.diasPrecoMes = (estado.diasPrecoMes || 0) + 1;
   if (!Array.isArray(estado.precosMensais)) estado.precosMensais = [];
+
+  // Médias móveis para a inflação de curto prazo (começam depois que a economia se acomoda)
+  if (estado.dia > 60) {
+    if (!(estado.precoMediaCurta > 0) || !(estado.precoMediaLonga > 0)) {
+      estado.precoMediaCurta = precoDia;
+      estado.precoMediaLonga = precoDia;
+    }
+    estado.precoMediaCurta += (precoDia - estado.precoMediaCurta) / 30;
+    estado.precoMediaLonga += (precoDia - estado.precoMediaLonga) / 180;
+    // A média de 30 dias está ~2,5 meses "à frente" da de 180 dias: anualiza essa diferença
+    const razao = estado.precoMediaCurta / Math.max(0.01, estado.precoMediaLonga);
+    estado.inflacaoCurtaPct = Number(limitar((Math.pow(razao, 12 / 2.5) - 1) * 100, -60, 500).toFixed(1));
+  }
 
   // Os 2 primeiros meses são a economia se acomodando (preços iniciais arbitrários): não entram no IPCA
   if (estado.dia % 30 === 0 && estado.dia <= 60) {
@@ -1632,19 +1688,25 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
     }
   }
 
+  const ritmo = parametrosRitmo(estado);
+  const referencia = inflacaoDoCopom(estado);
   if (
     estado.modoCopom === 'automatico' &&
-    estado.dia - (estado.ultimoDiaCopom || 0) >= 45 &&
-    (estado.precosMensais?.length ?? 0) >= 8
+    estado.dia - (estado.ultimoDiaCopom || 0) >= ritmo.intervaloCopomDias &&
+    referencia.medida
   ) {
     estado.ultimoDiaCopom = estado.dia;
-    const inflacao = limitar(estado.inflacao12mPct, -20, 200);
+    const inflacao = limitar(referencia.valor, -20, 200);
     const alvo = limitar(
-      JURO_REAL_NEUTRO_PCT + inflacao + (inflacao - estado.metaInflacaoPct),
+      JURO_REAL_NEUTRO_PCT + inflacao + ritmo.pesoDesvioMeta * (inflacao - estado.metaInflacaoPct),
       2,
       SELIC_MAX_PCT
     );
-    const passo = limitar(Math.round((alvo - estado.selicAnualPct) * 4) / 4, -1.5, 1.5);
+    const passo = limitar(
+      Math.round((alvo - estado.selicAnualPct) * 4) / 4,
+      -ritmo.passoMaximo,
+      ritmo.passoMaximo
+    );
     if (passo !== 0) {
       const anterior = estado.selicAnualPct;
       estado.selicAnualPct = Number(limitar(anterior + passo, SELIC_MIN_PCT, SELIC_MAX_PCT).toFixed(2));
@@ -1661,6 +1723,87 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
       );
     }
   }
+}
+
+/**
+ * Mercado bancário: rendimento da poupança (no fechamento do mês), decisão de poupar ou sacar, juro do
+ * empréstimo (Selic + spread) e juro da poupança. No modo jogo roda a cada 10 dias (a Selic chega rápido);
+ * no realista, uma vez por mês.
+ */
+function executarMercadoBancario(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  precoComida: number,
+  fechamentoMes: boolean
+): void {
+  const ritmo = parametrosRitmo(estado);
+  if (fechamentoMes) {
+    // (a) Poupança rende o juro do mês (o banco passa a dever mais aos depositantes)
+    for (const c of vivos) {
+      if (c.poupanca > 0 && estado.jurosPoupancaMes > 0) {
+        const rendimento = c.poupanca * estado.jurosPoupancaMes;
+        c.poupanca += rendimento;
+        c.totalGanho += rendimento;
+      }
+      if ((c.fundoPrevidencia || 0) > 0 && estado.jurosPoupancaMes > 0) {
+        c.fundoPrevidencia += c.fundoPrevidencia * estado.jurosPoupancaMes;
+      }
+    }
+    if (estado.depositoTesouro > 0 && estado.jurosPoupancaMes > 0) {
+      estado.depositoTesouro += estado.depositoTesouro * estado.jurosPoupancaMes;
+    }
+  }
+  // (b) Decisão de poupar: guarda parte do que sobra além da reserva de comida em mãos.
+  //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
+  // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
+  // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
+  const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
+  const reservaConsumo = Math.max(30, precoComida * diasEmMaos);
+  const propensaoPoupar = limitar(0.03 + estado.jurosPoupancaMes * 25, 0.02, 0.8);
+  for (const c of vivos) {
+    if (c.idadeDias < 16 * 365) continue;
+    const excesso = c.dinheiro - reservaConsumo;
+    if (excesso > 5) {
+      const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
+      depositarPoupanca(estado, c, excesso * propensaoPoupar * fatorClasse);
+    } else if (c.poupanca > 0 && estado.jurosPoupancaMes < 0.004) {
+      sacarPoupanca(estado, c, c.poupanca * 0.15);
+    }
+  }
+  estado.depositosBanco = somarDepositos(estado, vivos);
+
+  // (c) Juro de mercado: sobe quando o crédito disponível está quase todo emprestado e com inflação;
+  //     cai quando sobra dinheiro parado no banco
+  estado.creditoBancarioTotal = estado.empresas
+    .filter((e) => e.ativa)
+    .reduce((acc, e) => acc + e.dividaBanco, 0);
+  const livreParaEmprestar = capacidadeEmprestimo(estado);
+  const utilizacao = estado.creditoBancarioTotal / Math.max(1, estado.creditoBancarioTotal + livreParaEmprestar);
+  // Inflação do mês: preço médio deste mês contra o do mês anterior (registrado no IPCA logo abaixo)
+  estado.precoComidaMesAnterior = Number(
+    ((estado.precoComidaMesAnterior > 0 ? estado.precoComidaMesAnterior : precoComida) * 0.6 +
+      estado.precoMedioComida * 0.4).toFixed(3)
+  );
+  // Juro do banco = Selic (custo do dinheiro) + spread. O spread sobe quando o banco já emprestou
+  // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
+  const selicMes = selicMensal(estado.selicAnualPct);
+  const jurosAlvo = selicMes + 0.003 + 0.05 * utilizacao * utilizacao;
+  estado.jurosEmprestimoMes = Number(
+    limitar(
+      estado.jurosEmprestimoMes * (1 - ritmo.suavizacaoJuros) + jurosAlvo * ritmo.suavizacaoJuros,
+      Math.max(0.001, selicMes),
+      0.15
+    ).toFixed(4)
+  );
+  // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
+  // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
+  const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
+  estado.jurosPoupancaMes = Number(
+    Math.min(
+      estado.jurosEmprestimoMes * 0.9,
+      Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
+    ).toFixed(4)
+  );
 }
 
 function executarUmDiaMutavel(
@@ -4300,69 +4443,11 @@ function executarUmDiaMutavel(
         }
       }
     }
+  }
 
-    // 9c. MERCADO BANCÁRIO
-    // (a) Poupança rende o juro do mês (o banco passa a dever mais aos depositantes)
-    for (const c of vivos) {
-      if (c.poupanca > 0 && estado.jurosPoupancaMes > 0) {
-        const rendimento = c.poupanca * estado.jurosPoupancaMes;
-        c.poupanca += rendimento;
-        c.totalGanho += rendimento;
-      }
-      if ((c.fundoPrevidencia || 0) > 0 && estado.jurosPoupancaMes > 0) {
-        c.fundoPrevidencia += c.fundoPrevidencia * estado.jurosPoupancaMes;
-      }
-    }
-    if (estado.depositoTesouro > 0 && estado.jurosPoupancaMes > 0) {
-      estado.depositoTesouro += estado.depositoTesouro * estado.jurosPoupancaMes;
-    }
-    // (b) Decisão de poupar: guarda parte do que sobra além da reserva de comida em mãos.
-    //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
-    // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
-    // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
-    const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
-    const reservaConsumo = Math.max(30, avgPriceTemp * diasEmMaos);
-    const propensaoPoupar = limitar(0.03 + estado.jurosPoupancaMes * 25, 0.02, 0.8);
-    for (const c of vivos) {
-      if (c.idadeDias < 16 * 365) continue;
-      const excesso = c.dinheiro - reservaConsumo;
-      if (excesso > 5) {
-        const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
-        depositarPoupanca(estado, c, excesso * propensaoPoupar * fatorClasse);
-      } else if (c.poupanca > 0 && estado.jurosPoupancaMes < 0.004) {
-        sacarPoupanca(estado, c, c.poupanca * 0.15);
-      }
-    }
-    estado.depositosBanco = somarDepositos(estado, vivos);
-
-    // (c) Juro de mercado: sobe quando o crédito disponível está quase todo emprestado e com inflação;
-    //     cai quando sobra dinheiro parado no banco
-    estado.creditoBancarioTotal = estado.empresas
-      .filter((e) => e.ativa)
-      .reduce((acc, e) => acc + e.dividaBanco, 0);
-    const livreParaEmprestar = capacidadeEmprestimo(estado);
-    const utilizacao = estado.creditoBancarioTotal / Math.max(1, estado.creditoBancarioTotal + livreParaEmprestar);
-    // Inflação do mês: preço médio deste mês contra o do mês anterior (registrado no IPCA logo abaixo)
-    estado.precoComidaMesAnterior = Number(
-      ((estado.precoComidaMesAnterior > 0 ? estado.precoComidaMesAnterior : avgPriceTemp) * 0.6 +
-        estado.precoMedioComida * 0.4).toFixed(3)
-    );
-    // Juro do banco = Selic (custo do dinheiro) + spread. O spread sobe quando o banco já emprestou
-    // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
-    const selicMes = selicMensal(estado.selicAnualPct);
-    const jurosAlvo = selicMes + 0.003 + 0.05 * utilizacao * utilizacao;
-    estado.jurosEmprestimoMes = Number(
-      limitar(estado.jurosEmprestimoMes * 0.7 + jurosAlvo * 0.3, Math.max(0.001, selicMes), 0.15).toFixed(4)
-    );
-    // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
-    // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
-    const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
-    estado.jurosPoupancaMes = Number(
-      Math.min(
-        estado.jurosEmprestimoMes * 0.9,
-        Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
-      ).toFixed(4)
-    );
+  // 9c. Mercado bancário: a cada 30 dias no modo realista, a cada 10 dias no modo jogo
+  if (estado.dia % parametrosRitmo(estado).intervaloBancoDias === 0) {
+    executarMercadoBancario(estado, vivos, avgPriceTemp, estado.dia % 30 === 0);
   }
 
   // 10. House Construction
@@ -5046,7 +5131,7 @@ function executarUmDiaMutavel(
       precoMercadoNegro: estado.precoMercadoNegro,
       depositoTesouro: Number(estado.depositoTesouro.toFixed(2)),
       selicAnualPct: estado.selicAnualPct,
-      inflacao12mPct: estado.precosMensais.length >= 8 ? estado.inflacao12mPct : undefined,
+      inflacao12mPct: inflacaoDoCopom(estado).medida ? inflacaoDoCopom(estado).valor : undefined,
       metaInflacaoPct: estado.metaInflacaoPct,
     });
     if (estado.historico.length > 240) {
@@ -5318,8 +5403,9 @@ export function alterarAlavancagem(estadoAtual: EstadoSimulacao, novaAlavancagem
 
 export function alterarPoliticaMonetaria(
   estadoAtual: EstadoSimulacao,
-  campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct'>>
+  campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct' | 'ritmoMonetario'>>
 ): EstadoSimulacao {
+  const ritmoMonetario = campos.ritmoMonetario ?? estadoAtual.ritmoMonetario ?? 'jogo';
   const modoCopom = campos.modoCopom ?? estadoAtual.modoCopom ?? 'automatico';
   const selicAnualPct = Number(
     limitar(campos.selicAnualPct ?? estadoAtual.selicAnualPct ?? SELIC_INICIAL_PCT, SELIC_MIN_PCT, SELIC_MAX_PCT).toFixed(2)
@@ -5332,8 +5418,18 @@ export function alterarPoliticaMonetaria(
     modoCopom,
     selicAnualPct,
     metaInflacaoPct,
+    ritmoMonetario,
     logs: [...estadoAtual.logs],
   };
+  if (ritmoMonetario !== estadoAtual.ritmoMonetario) {
+    adicionarLog(
+      estado,
+      'politica',
+      ritmoMonetario === 'realista'
+        ? `Dia ${estado.dia}: Política monetária em modo realista — Copom a cada 45 dias, olhando a inflação de 12 meses; a Selic leva meses para fazer efeito.`
+        : `Dia ${estado.dia}: Política monetária em modo jogo — Copom a cada 15 dias e a Selic chega rápido ao crédito e à poupança.`
+    );
+  }
   if (modoCopom !== estadoAtual.modoCopom) {
     adicionarLog(
       estado,
