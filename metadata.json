@@ -1,0 +1,6 @@
+{
+  "name": "Economia ACE — Simulador Baseado em Agentes",
+  "description": "Simulador interativo de sociedade e economia baseada em agentes (ABM/ACE) com mercado dinâmico, mapa 2D em tempo real e painel de intervenção governamental.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
