@@ -153,6 +153,124 @@ export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: numb
   return { x: nx / mapa.width, y: ny / mapa.height };
 }
 
+
+/** Cache do terreno desenhado, com os dados derivados dele (costa, pontos de pesca). */
+interface CacheTerreno {
+  seed: number;
+  w: number;
+  h: number;
+  canvas: HTMLCanvasElement;
+  mapaTerra: MapaTerra | null;
+  pixels?: Uint8ClampedArray;
+  margens?: Map<string, Margem>;
+  pescas?: Map<number, PontoPesca>;
+}
+
+/** Ponto onde a terra encontra o mar numa direção (a partir da praça) e o rumo para o mar aberto. */
+interface Margem {
+  cx: number;
+  cy: number;
+  dx: number;
+  dy: number;
+}
+
+interface PontoPesca {
+  portoId: number;
+  shore: { x: number; y: number };
+  sea: { x: number; y: number };
+}
+
+function ehAguaNoCache(cache: CacheTerreno, x: number, y: number): boolean {
+  if (!cache.pixels) {
+    const ctx = cache.canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    cache.pixels = ctx.getImageData(0, 0, cache.w, cache.h).data;
+  }
+  const px = Math.max(0, Math.min(cache.w - 1, Math.floor(x * cache.w)));
+  const py = Math.max(0, Math.min(cache.h - 1, Math.floor(y * cache.h)));
+  const i = (py * cache.w + px) * 4;
+  const d = cache.pixels;
+  return d[i + 2] > d[i] + 40 && d[i + 2] > d[i + 1];
+}
+
+/** Anda da praça para fora na direção de (x, y) e acha o último ponto que não é água. */
+function margemNaDirecao(cache: CacheTerreno, x: number, y: number): Margem {
+  const chave = `${Math.round(x * 400)},${Math.round(y * 400)}`;
+  if (!cache.margens) cache.margens = new Map();
+  const guardada = cache.margens.get(chave);
+  if (guardada) return guardada;
+  let ddx = x - 0.5;
+  let ddy = y - 0.5;
+  const len = Math.hypot(ddx, ddy) || 1;
+  ddx /= len;
+  ddy /= len;
+  let cx = 0.5;
+  let cy = 0.5;
+  for (let t = 0.05; t < 1.2; t += 0.004) {
+    const px = 0.5 + ddx * t;
+    const py = 0.5 + ddy * t;
+    if (px < 0.015 || px > 0.985 || py < 0.015 || py > 0.985) break;
+    if (!ehAguaNoCache(cache, px, py)) {
+      cx = px;
+      cy = py;
+    }
+  }
+  const m = { cx, cy, dx: ddx, dy: ddy };
+  cache.margens.set(chave, m);
+  return m;
+}
+
+/** Ponto de água aberta, mar adentro a partir da margem, espalhado por identificador para os barcos não se empilharem. */
+function pontoNoMar(cache: CacheTerreno, m: Margem, id: number): { x: number; y: number } {
+  const dist = 0.05 + (id % 5) * 0.013;
+  const lado = ((id % 9) - 4) * 0.011;
+  const nx = -m.dy;
+  const ny = m.dx;
+  for (let extra = 0; extra < 0.2; extra += 0.01) {
+    const x = Math.max(0.02, Math.min(0.98, m.cx + m.dx * (dist + extra) + nx * lado));
+    const y = Math.max(0.03, Math.min(0.97, m.cy + m.dy * (dist + extra) + ny * lado));
+    if (ehAguaNoCache(cache, x, y)) return { x, y };
+  }
+  return { x: Math.max(0.02, Math.min(0.98, m.cx + m.dx * 0.1)), y: Math.max(0.03, Math.min(0.97, m.cy + m.dy * 0.1)) };
+}
+
+/** Onde fica a sede da empresa no mapa: o porto fica na beira da água; as demais, em terra firme. */
+function sedeEmpresa(cache: CacheTerreno, emp: Empresa): { x: number; y: number } {
+  if (emp.porto) {
+    const m = margemNaDirecao(cache, emp.x, emp.y);
+    return { x: m.cx, y: m.cy };
+  }
+  return paraTerra(cache.mapaTerra, emp.x, emp.y);
+}
+
+/** Cais e mar de cada pescador: o porto da empresa dele ou o mais próximo; sem porto, a costa da própria casa. */
+function pontoDePesca(
+  cache: CacheTerreno,
+  c: Cidadao,
+  portos: Empresa[]
+): PontoPesca {
+  if (!cache.pescas) cache.pescas = new Map();
+  let porto: Empresa | null = null;
+  if (c.empresaId !== null) porto = portos.find((e) => e.id === c.empresaId) ?? null;
+  if (!porto && portos.length > 0) {
+    let melhor = Infinity;
+    for (const e of portos) {
+      const d = Math.hypot(e.x - c.homeX, e.y - c.homeY);
+      if (d < melhor) {
+        melhor = d;
+        porto = e;
+      }
+    }
+  }
+  const portoId = porto ? porto.id : -1;
+  const guardado = cache.pescas.get(c.id);
+  if (guardado && guardado.portoId === portoId) return guardado;
+  const m = margemNaDirecao(cache, porto ? porto.x : c.homeX, porto ? porto.y : c.homeY);
+  const novo: PontoPesca = { portoId, shore: { x: m.cx, y: m.cy }, sea: pontoNoMar(cache, m, c.id) };
+  cache.pescas.set(c.id, novo);
+  return novo;
+}
+
 function buildWorldMapCanvas(
   seed: number,
   width: number,
@@ -312,6 +430,128 @@ function buildWorldMapCanvas(
   return { canvas: off, mapaTerra: calcularMapaTerra(firme, cols, rows, tile, width, height) };
 }
 
+
+/** Lavoura em fileiras: verde quando nova, dourada quando madura (maturidade 0..1 = quanto há de colheita em estoque). */
+function drawLavoura(
+  ctx: CanvasRenderingContext2D,
+  lx: number,
+  ly: number,
+  w: number,
+  h: number,
+  maturidade: number
+) {
+  const m = Math.max(0, Math.min(1, maturidade));
+  const x = Math.floor(lx);
+  const y = Math.floor(ly);
+  ctx.fillStyle = '#5B3A1E';
+  ctx.fillRect(x, y, w, h);
+  const verde = [74, 222, 128];
+  const ouro = [234, 179, 8];
+  const cor = verde.map((v, i) => Math.round(v + (ouro[i] - v) * m));
+  const altura = 2 + Math.round(m * 3);
+  for (let fx = x + 2; fx < x + w - 1; fx += 3) {
+    for (let fy = y + 3; fy < y + h - 1; fy += 4) {
+      ctx.fillStyle = `rgb(${cor[0]},${cor[1]},${cor[2]})`;
+      ctx.fillRect(fx, fy - altura + 2, 2, altura);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(fx, fy + 2, 2, 1);
+    }
+  }
+  // cerca
+  ctx.fillStyle = '#92400E';
+  ctx.fillRect(x - 1, y - 1, w + 2, 1);
+  ctx.fillRect(x - 1, y + h, w + 2, 1);
+  ctx.fillRect(x - 1, y - 1, 1, h + 2);
+  ctx.fillRect(x + w, y - 1, 1, h + 2);
+}
+
+/** Barquinho de pesca com vela, balançando na água. O pescador é desenhado por cima, em pé nele. */
+function drawPixelBarco(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  time: number,
+  viradoDireita: boolean,
+  semente: number
+) {
+  const x = Math.floor(bx);
+  const bob = Math.round(Math.sin(time / 520 + semente) * 1);
+  const y = Math.floor(by) + bob;
+  // marola
+  ctx.fillStyle = Math.floor(time / 400 + semente) % 2 === 0 ? 'rgba(224,242,254,0.5)' : 'rgba(224,242,254,0.28)';
+  ctx.fillRect(x - 12, y + 5, 24, 1);
+  ctx.fillRect(x - 8, y + 7, 16, 1);
+  // casco
+  ctx.fillStyle = '#431407';
+  ctx.fillRect(x - 8, y + 3, 16, 2);
+  ctx.fillStyle = '#7C2D12';
+  ctx.fillRect(x - 10, y - 1, 20, 4);
+  ctx.fillStyle = '#B45309';
+  ctx.fillRect(x - 10, y - 1, 20, 1);
+  // mastro e vela
+  const sinal = viradoDireita ? 1 : -1;
+  ctx.fillStyle = '#451A03';
+  ctx.fillRect(x + sinal * 2 - 1, y - 16, 1, 16);
+  ctx.fillStyle = '#F8FAFC';
+  for (let i = 0; i < 9; i++) {
+    const larg = 8 - i;
+    ctx.fillRect(viradoDireita ? x + sinal * 2 : x + sinal * 2 - larg, y - 16 + i, larg, 1);
+  }
+}
+
+/** Porto: cais de madeira entrando no mar, armazém, caixas de peixe e um barco atracado. */
+function drawPixelPorto(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  rumoX: number,
+  rumoY: number,
+  time: number
+) {
+  ctx.save();
+  ctx.translate(Math.floor(px), Math.floor(py));
+  // o cais sai para o mar: gira o desenho em múltiplos de 90 graus
+  const ang = Math.abs(rumoX) >= Math.abs(rumoY) ? (rumoX >= 0 ? 0 : Math.PI) : rumoY >= 0 ? Math.PI / 2 : -Math.PI / 2;
+  ctx.rotate(ang);
+  // sombra na água
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(-2, 5, 34, 4);
+  // tábuas do cais
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(-4, -4, 34, 8);
+  ctx.fillStyle = '#A16207';
+  for (let i = -3; i < 30; i += 4) ctx.fillRect(i, -3, 3, 6);
+  // estacas
+  ctx.fillStyle = '#451A03';
+  for (let i = 0; i <= 28; i += 9) {
+    ctx.fillRect(i, -5, 2, 2);
+    ctx.fillRect(i, 4, 2, 2);
+  }
+  // armazém, no lado da terra
+  ctx.fillStyle = '#64748B';
+  ctx.fillRect(-20, -9, 17, 14);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(-19, -8, 15, 12);
+  ctx.fillStyle = '#1D4ED8';
+  ctx.fillRect(-21, -12, 19, 5);
+  ctx.fillStyle = '#3B82F6';
+  ctx.fillRect(-19, -14, 15, 3);
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(-14, -2, 5, 6);
+  // caixas de peixe no cais
+  ctx.fillStyle = '#0891B2';
+  ctx.fillRect(6, -3, 5, 4);
+  ctx.fillRect(12, -2, 4, 3);
+  ctx.fillStyle = '#A5F3FC';
+  ctx.fillRect(7, -2, 3, 1);
+  // bandeira
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(25, -12, 1, 9);
+  ctx.fillStyle = Math.floor(time / 450) % 2 === 0 ? '#EF4444' : '#DC2626';
+  ctx.fillRect(26, -12, 5, 3);
+  ctx.restore();
+}
+
 function drawPixelCompany(
   ctx: CanvasRenderingContext2D,
   ex: number,
@@ -326,6 +566,19 @@ function drawPixelCompany(
   ctx.fillRect(x - 15, y + 7, 30, 5);
 
   if (emp.setor === 'fazenda_avancada') {
+    // Fazenda grande (agronegócio): lavouras largas dos dois lados, trator e silo duplo.
+    // A colheita amadurece conforme o estoque de grão da fazenda.
+    const colheita = emp.estoqueProduto / 54;
+    drawLavoura(ctx, x + 20, y - 8, 34, 20, colheita);
+    drawLavoura(ctx, x - 52, y - 8, 34, 20, colheita);
+    const tx = Math.floor((time / 90) % 30);
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(x + 22 + tx, y - 12, 7, 4);
+    ctx.fillStyle = '#14532D';
+    ctx.fillRect(x + 22 + tx, y - 8, 2, 2);
+    ctx.fillRect(x + 27 + tx, y - 8, 2, 2);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x + 15, y - 10, 5, 17);
     // Barn + Grain Silo (Elo 1)
     ctx.fillStyle = '#991B1B';
     ctx.fillRect(x - 12, y - 6, 18, 13);
@@ -904,13 +1157,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const terrainCacheRef = useRef<{
-    seed: number;
-    w: number;
-    h: number;
-    canvas: HTMLCanvasElement;
-    mapaTerra: MapaTerra | null;
-  } | null>(null);
+  const terrainCacheRef = useRef<CacheTerreno | null>(null);
 
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -1126,6 +1373,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
       // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
       const mapaTerra = terrainCacheRef.current!.mapaTerra;
+      const cacheTerreno = terrainCacheRef.current!;
+      const portosAtivos = empresasRef.current.filter((e) => e.ativa && e.porto);
       const casaEmTerra = (c: Cidadao) => paraTerra(mapaTerra, c.homeX, c.homeY);
 
       const shimmerTick = Math.floor(time / 550) % 2;
@@ -1167,13 +1416,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
       for (const c of sortedHomes) {
         const casa = casaEmTerra(c);
+        // Agricultura familiar: a roça fica ao lado da casa e amadurece conforme o grão que a família tem guardado
+        if (c.profissao === 'fazendeiro' && c.empresaId === null && c.idadeDias >= 16 * 365) {
+          drawLavoura(ctx, casa.x * width + 11, casa.y * height - 7, 20, 12, c.graos / 30);
+        }
         drawPixelHouse(ctx, casa.x * width, casa.y * height, c.nivelCasa, c.tier, c.profissao, time);
       }
 
       const activeCompanies = empresasRef.current.filter((e) => e.ativa);
       for (const emp of activeCompanies) {
-        const sede = paraTerra(mapaTerra, emp.x, emp.y);
-        drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
+        const sede = sedeEmpresa(cacheTerreno, emp);
+        if (emp.porto) {
+          const rumo = margemNaDirecao(cacheTerreno, emp.x, emp.y);
+          drawPixelPorto(ctx, sede.x * width, sede.y * height, rumo.dx, rumo.dy, time);
+        } else {
+          drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
+        }
         if (empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id) {
           const sel = empresaSelRef.current === emp.id;
           ctx.strokeStyle = sel ? 'rgba(250, 204, 21, 0.95)' : 'rgba(226, 232, 240, 0.7)';
@@ -1237,6 +1495,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         facingRight: boolean;
         cadencia: number;
         phase: number;
+        /** Pescador no mar: desenhado dentro de um barco (0 = no cais) */
+        barco: boolean;
       }
       const renderList: RenderAgent[] = [];
 
@@ -1336,7 +1596,35 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const pe = paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
         p.x = pe.x;
         p.y = pe.y;
-        const isMoving = naRota || andandoAtoa;
+        let isMoving = naRota || andandoAtoa;
+
+        // Pescadores adultos saem de barco: ficam um tempo no cais, vão para o mar, pescam e voltam
+        let noBarco = false;
+        if (c.profissao === 'pescador' && c.idadeDias >= 16 * 365) {
+          const ponto = pontoDePesca(cacheTerreno, c, portosAtivos);
+          const periodo = 24000 + (c.id % 7) * 3500;
+          const fase = ((time + c.id * 977) % periodo) / periodo;
+          let u: number;
+          if (fase < 0.08) u = fase / 0.08;
+          else if (fase < 0.62) u = 1;
+          else if (fase < 0.7) u = 1 - (fase - 0.62) / 0.08;
+          else u = 0;
+          const us = u * u * (3 - 2 * u);
+          if (u > 0.02) {
+            const derivaX = Math.sin(time / 2300 + c.id) * 0.004 * us;
+            const derivaY = Math.cos(time / 2900 + c.id * 1.7) * 0.003 * us;
+            p.x = ponto.shore.x + (ponto.sea.x - ponto.shore.x) * us + derivaX;
+            p.y = ponto.shore.y + (ponto.sea.y - ponto.shore.y) * us + derivaY;
+            noBarco = true;
+            isMoving = false;
+            const indo = fase < 0.62;
+            p.facingRight = indo ? ponto.sea.x >= ponto.shore.x : ponto.shore.x >= ponto.sea.x;
+          } else {
+            // No cais, anda só um pouco pelas tábuas
+            p.x = ponto.shore.x + p.wx * 0.3;
+            p.y = ponto.shore.y + p.wy * 0.3;
+          }
+        }
 
         // Respiração leve, com frequência própria de cada um (só no desenho)
         const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
@@ -1349,6 +1637,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           facingRight: p.facingRight,
           cadencia: p.cadencia,
           phase: p.phase,
+          barco: noBarco,
         });
       }
 
@@ -1371,6 +1660,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.restore();
         }
 
+        if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);
         const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
         drawPixelCitizen(
           ctx,
@@ -1422,7 +1712,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           if (!emp.ativa) continue;
           const destaque = empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id;
           if (!destaque && !(mostrarNomesRef.current && visao.z >= 1.6)) continue;
-          const sede = paraTerra(mapaTerra, emp.x, emp.y);
+          const sede = sedeEmpresa(cacheTerreno, emp);
           const texto = emp.nome;
           const larg = ctx.measureText(texto).width + 8 / z;
           const alt = 15 / z;
@@ -1495,8 +1785,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   /** Empresa cujo prédio está sob o ponto da tela (coordenadas do mundo = tela desfeita do zoom) */
   const findEmpresaAt = (clientX: number, clientY: number): number | null => {
     const canvas = canvasRef.current;
-    const mapa = terrainCacheRef.current?.mapaTerra;
-    if (!canvas || !mapa) return null;
+    const cacheT = terrainCacheRef.current;
+    if (!canvas || !cacheT) return null;
     const rect = canvas.getBoundingClientRect();
     const v = viewRef.current;
     const wx = (clientX - rect.left - v.x) / v.z;
@@ -1505,10 +1795,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     let melhorD = Infinity;
     for (const emp of empresas) {
       if (!emp.ativa) continue;
-      const sede = paraTerra(mapa, emp.x, emp.y);
+      const sede = sedeEmpresa(cacheT, emp);
       const dx = wx - sede.x * rect.width;
       const dy = wy - sede.y * rect.height;
-      if (dx >= -18 && dx <= 18 && dy >= -22 && dy <= 15) {
+      const meia = emp.porto ? 26 : 18;
+      if (dx >= -meia && dx <= meia && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
         const d = Math.hypot(dx, dy + 4);
         if (d < melhorD) {
           melhorD = d;
@@ -1853,7 +2144,11 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
         estoque: Math.floor(selectedAgent.estoqueLojaComida),
       };
     }
-    if (selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'garimpeiro') {
+    if (
+      selectedAgent.profissao === 'fazendeiro' ||
+      selectedAgent.profissao === 'garimpeiro' ||
+      selectedAgent.profissao === 'pescador'
+    ) {
       const preco = calcularPrecoComImposto(
         selectedAgent.custoUnitario,
         selectedAgent.margemLucro,
@@ -1867,7 +2162,9 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
         estoque:
           selectedAgent.profissao === 'fazendeiro'
             ? Math.floor(selectedAgent.graos)
-            : Math.floor(selectedAgent.minerio),
+            : selectedAgent.profissao === 'pescador'
+              ? Math.floor(selectedAgent.peixe ?? 0)
+              : Math.floor(selectedAgent.minerio),
       };
     }
     return null;

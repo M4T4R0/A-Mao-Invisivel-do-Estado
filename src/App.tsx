@@ -48,6 +48,7 @@ const PROFISSOES_PALETA: { valor: Profissao; cor: string }[] = [
   { valor: 'artesao', cor: 'bg-orange-500' },
   { valor: 'comerciante', cor: 'bg-sky-400' },
   { valor: 'garimpeiro', cor: 'bg-slate-300' },
+  { valor: 'pescador', cor: 'bg-cyan-400' },
 ];
 
 export default function App() {

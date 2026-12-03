@@ -47,7 +47,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-slate-100">{empresa.nome}</div>
             <div className="text-[11px] text-slate-400">
-              {NOMES_SETOR_EMPRESA[empresa.setor]}
+              {empresa.porto ? 'Porto · pesca e processamento (Elo 2)' : NOMES_SETOR_EMPRESA[empresa.setor]}
               {!empresa.ativa && <span className="ml-1.5 font-medium text-rose-400">· fechou</span>}
             </div>
           </div>
@@ -99,8 +99,11 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
 
       <Bloco titulo="Produção e vendas">
         <Linha rotulo="Vendas hoje" valor={empresa.vendasDia} />
-        <Linha rotulo="Estoque de insumo" valor={empresa.estoqueInsumo.toFixed(0)} />
-        <Linha rotulo="Estoque de produto" valor={empresa.estoqueProduto.toFixed(0)} />
+        <Linha rotulo={empresa.porto ? "Peixe no armazém" : "Estoque de insumo"} valor={empresa.estoqueInsumo.toFixed(0)} />
+        <Linha
+          rotulo={empresa.setor === 'fazenda_avancada' ? 'Colheita em estoque (grão)' : 'Estoque de produto'}
+          valor={empresa.estoqueProduto.toFixed(0)}
+        />
         {empresa.estoqueBens > 0 && <Linha rotulo="Estoque de bens" valor={empresa.estoqueBens.toFixed(0)} />}
         <Linha rotulo="Custo por unidade" valor={`$${empresa.custoUnitario.toFixed(2)}`} />
         <Linha rotulo="Margem de lucro" valor={`${(empresa.margemLucro * 100).toFixed(0)}%`} />

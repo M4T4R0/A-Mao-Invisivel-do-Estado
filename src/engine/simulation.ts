@@ -1,4 +1,4 @@
-export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante';
+export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
 export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado';
 
@@ -126,6 +126,8 @@ export interface Empresa {
   encalheDias: number;
   /** Empréstimo subsidiado do governo (pago com dinheiro impresso), com juro abaixo da Selic. */
   dividaGoverno?: number;
+  /** Porto: padaria que recebe peixe (dos pescadores e da própria frota) em vez de grão. */
+  porto?: boolean;
 }
 
 /** Por onde o dinheiro impresso entrou na economia (efeito Cantillon). */
@@ -159,6 +161,8 @@ export interface Cidadao {
   comida: number;
   // 3-Tier Supply Chain inventory for autonomous producers (Elo 1) & merchants (Elo 3)
   graos: number;
+  /** Pescado guardado no barco, à venda para o porto (saves antigos não têm: tratar como 0). */
+  peixe: number;
   minerio: number;
   estoqueLojaComida: number;
   custoLojaComida: number;
@@ -408,6 +412,8 @@ const SOBRENOMES = [
 ];
 
 const APELIDOS_OPCIONAIS = ['da Serra', 'do Vale', 'do Campo', 'da Praça', 'da Ponte', 'do Moinho'];
+const PREFIXOS_PORTO = ['Porto', 'Cais', 'Pescados', 'Ancoradouro', 'Maré Cheia'];
+
 const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   fazenda_avancada: ['AgroVale', 'Colheita Real', 'Granja Dourada', 'Terras do Sul', 'Semente Forte'],
   padaria: ['Padaria Central', 'Moinho Dourado', 'Fornada Real', 'Panificadora', 'Boulangerie'],
@@ -443,6 +449,12 @@ const ROUPAS_GARIMPEIRO = [
   ['#854D0E', '#334155'],
 ];
 
+const ROUPAS_PESCADOR = [
+  ['#F59E0B', '#1E3A5F'],
+  ['#0EA5E9', '#0F172A'],
+  ['#E2E8F0', '#1E40AF'],
+];
+
 const ROUPAS_COMERCIANTE = [
   ['#0284C7', '#0F172A'],
   ['#0D9488', '#1E293B'],
@@ -458,7 +470,7 @@ export const NOMES_NIVEL_CASA: Record<NivelCasa, string> = {
 };
 
 export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
-  fazenda_avancada: 'Fazenda Avançada (Elo 1)',
+  fazenda_avancada: 'Fazenda Grande · agronegócio (Elo 1)',
   padaria: 'Padaria / Alimentos (Elo 2)',
   fabrica: 'Fábrica de Bens (Elo 2)',
   luxo: 'Atelier de Luxo (Elo 2)',
@@ -672,9 +684,11 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
       ? pick(ROUPAS_FAZENDEIRO)
       : profissao === 'garimpeiro'
         ? pick(ROUPAS_GARIMPEIRO)
-        : profissao === 'comerciante'
-          ? pick(ROUPAS_COMERCIANTE)
-          : pick(ROUPAS_ARTESAO);
+        : profissao === 'pescador'
+          ? pick(ROUPAS_PESCADOR)
+          : profissao === 'comerciante'
+            ? pick(ROUPAS_COMERCIANTE)
+            : pick(ROUPAS_ARTESAO);
 
   let acessorio: Acessorio = 'nenhum';
   const r = Math.random();
@@ -685,6 +699,10 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
   } else if (profissao === 'garimpeiro') {
     if (r < 0.72) acessorio = 'capacete';
     else acessorio = 'mochila';
+  } else if (profissao === 'pescador') {
+    if (r < 0.55) acessorio = 'boina';
+    else if (r < 0.80) acessorio = 'bandana';
+    else if (r < 0.90) acessorio = 'mochila';
   } else if (profissao === 'comerciante') {
     if (r < 0.55) acessorio = 'avental';
     else if (r < 0.85) acessorio = 'boina';
@@ -714,6 +732,17 @@ function posFazenda(idx: number, total: number, mapaSeed: number): { x: number; 
   return {
     x: Math.max(0.08, Math.min(0.92, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.10, Math.min(0.90, 0.5 + Math.sin(angle) * radius * 0.90)),
+  };
+}
+
+/** Pescadores moram na borda da ilha, perto da água (o mapa puxa a casa para a costa). */
+function posPescador(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
+  const offset = (mapaSeed % 91) * 0.069;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+  const radius = 0.40 + Math.random() * 0.07;
+  return {
+    x: Math.max(0.06, Math.min(0.94, 0.5 + Math.cos(angle) * radius * 1.12)),
+    y: Math.max(0.08, Math.min(0.92, 0.5 + Math.sin(angle) * radius * 0.92)),
   };
 }
 
@@ -765,6 +794,7 @@ function posHomePorProfissao(
 ): { x: number; y: number } {
   if (profissao === 'fazendeiro') return posFazenda(idx, total, mapaSeed);
   if (profissao === 'garimpeiro') return posGarimpo(idx, total, mapaSeed);
+  if (profissao === 'pescador') return posPescador(idx, total, mapaSeed);
   if (profissao === 'comerciante') return posComercio(idx, total, mapaSeed);
   return posOficina(idx, total, mapaSeed);
 }
@@ -838,12 +868,14 @@ function criarCidadao(
     aposentadoriaPrivadaMes: 0,
     comida: comidaInicial ?? 2.5,
     graos: profissao === 'fazendeiro' ? 5 : 0,
+    peixe: profissao === 'pescador' ? 4 : 0,
     minerio: profissao === 'garimpeiro' ? 3 : 0,
     estoqueLojaComida: profissao === 'comerciante' ? 6 : 0,
     custoLojaComida: 3.2,
     estoqueLojaBens: profissao === 'comerciante' ? 2 : 0,
     custoLojaBens: 4.8,
-    custoUnitario: profissao === 'fazendeiro' ? 1.35 : profissao === 'garimpeiro' ? 1.8 : 3.2,
+    custoUnitario:
+      profissao === 'fazendeiro' ? 1.35 : profissao === 'pescador' ? 1.45 : profissao === 'garimpeiro' ? 1.8 : 3.2,
     margemLucro: 0.16,
     preco_aceitavel: Number(precoInicial.toFixed(2)),
     preco_servico: Number((6.0 + Math.random() * 3.0).toFixed(2)),
@@ -892,7 +924,9 @@ function criarCidadao(
     ultimaAcao:
       profissao === 'comerciante'
         ? 'Montou banca de varejo na praça central'
-        : 'Montou acampamento inicial',
+        : profissao === 'pescador'
+          ? 'Armou o barco de pesca na costa'
+          : 'Montou acampamento inicial',
     comprouHoje: false,
     vendeuHoje: 0,
     foiAoMercadoHoje: false,
@@ -908,7 +942,8 @@ function criarEmpresaInicial(
   mapaSeed: number,
   idxLoja = 0,
   precoFatorInicial = 1.0,
-  salarioBaseOverride?: number
+  salarioBaseOverride?: number,
+  porto = false
 ): Empresa {
   const salarioBase =
     salarioBaseOverride ??
@@ -934,7 +969,9 @@ function criarEmpresaInicial(
 
   const emp: Empresa = {
     id: empresaId,
-    nome: `${pick(PREFIXOS_EMPRESA[setor])} ${dono.nome.split(' ')[0]}`,
+    nome: porto
+      ? `${pick(PREFIXOS_PORTO)} ${dono.nome.split(' ')[0]}`
+      : `${pick(PREFIXOS_EMPRESA[setor])} ${dono.nome.split(' ')[0]}`,
     setor,
     donoId: dono.id,
     caixa: caixaInicial,
@@ -980,6 +1017,7 @@ function criarEmpresaInicial(
     margemLucro: 0.16,
     vendasDia: 0,
     encalheDias: 0,
+    ...(porto ? { porto: true } : {}),
   };
 
   dono.empresaId = emp.id;
@@ -988,6 +1026,10 @@ function criarEmpresaInicial(
   if (setor === 'mercado') {
     dono.profissao = 'comerciante';
     dono.aparencia = gerarAparenciaUnica('comerciante');
+  }
+  if (porto && dono.profissao !== 'pescador') {
+    dono.profissao = 'pescador';
+    dono.aparencia = gerarAparenciaUnica('pescador');
   }
   return emp;
 }
@@ -1144,8 +1186,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   // Com 60 habitantes isso reproduz a divisão original (20 faz · 25 art · 12 com · 3 gar)
   const totalGarimpeiros = Math.max(3, Math.round(populacao * 0.05));
   const totalComerciantes = Math.max(6, Math.round(populacao * 0.2));
-  const totalFazendeiros = Math.round(populacao / 3);
-  const totalArtesaos = populacao - totalFazendeiros - totalComerciantes - totalGarimpeiros;
+  const totalPescadores = Math.max(4, Math.round(populacao * 0.08));
+  const totalFazendeiros = Math.round(populacao / 3) - totalPescadores;
+  const totalArtesaos = populacao - totalFazendeiros - totalComerciantes - totalGarimpeiros - totalPescadores;
   const cidadaos: Cidadao[] = [];
   const nomesUsados = new Set<string>();
   let nextId = 1;
@@ -1153,6 +1196,11 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   for (let i = 0; i < totalFazendeiros; i++) {
     cidadaos.push(
       criarCidadao(nextId++, 'fazendeiro', i, totalFazendeiros, mapaSeed, nomesUsados)
+    );
+  }
+  for (let i = 0; i < totalPescadores; i++) {
+    cidadaos.push(
+      criarCidadao(nextId++, 'pescador', i, totalPescadores, mapaSeed, nomesUsados)
     );
   }
   for (let i = 0; i < totalArtesaos; i++) {
@@ -1174,11 +1222,12 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   const empresas: Empresa[] = [];
   let nextEmpresaId = 1;
 
-  const setoresIniciais: SetorEmpresa[] = [
+  // 'porto' é uma padaria que recebe peixe: dos pescadores autônomos e da frota do próprio porto
+  const setoresIniciais: (SetorEmpresa | 'porto')[] = [
     'fazenda_avancada',
     'padaria',
     'padaria',
-    'padaria',
+    'porto',
     'fabrica',
     'luxo',
     'mercado',
@@ -1188,13 +1237,17 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
 
   // Mundos maiores começam com mais empresas, senão a cadeia de comida não alimenta ninguém
   const fatorEmpresas = Math.max(1, Math.round(populacao / 60));
-  const setoresDoMundo: SetorEmpresa[] = [];
+  const setoresDoMundo: (SetorEmpresa | 'porto')[] = [];
   for (let r = 0; r < fatorEmpresas; r++) setoresDoMundo.push(...setoresIniciais);
 
   let lojaIdx = 0;
-  for (const setor of setoresDoMundo) {
+  for (const setorMundo of setoresDoMundo) {
+    const ehPorto = setorMundo === 'porto';
+    const setor: SetorEmpresa = ehPorto ? 'padaria' : setorMundo;
     const profPreferida: Profissao =
-      setor === 'fazenda_avancada'
+      ehPorto
+        ? 'pescador'
+        : setor === 'fazenda_avancada'
         ? 'fazendeiro'
         : setor === 'mercado'
           ? 'comerciante'
@@ -1214,7 +1267,10 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       capProprio,
       220,
       mapaSeed,
-      setor === 'mercado' ? lojaIdx++ : 0
+      setor === 'mercado' ? lojaIdx++ : 0,
+      1.0,
+      undefined,
+      ehPorto
     );
     empresas.push(emp);
   }
@@ -1227,7 +1283,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
           ? 1
           : 2;
     const setorProf: Profissao =
-      emp.setor === 'fazenda_avancada'
+      emp.porto
+        ? 'pescador'
+        : emp.setor === 'fazenda_avancada'
         ? 'fazendeiro'
         : emp.setor === 'mercado'
           ? 'comerciante'
@@ -2216,19 +2274,32 @@ function executarUmDiaMutavel(
       c.idadeDias >= 16 * 365
   );
 
+  const pescadoresAutonomos = vivos.filter(
+    (c) =>
+      c.profissao === 'pescador' &&
+      c.empresaId === null &&
+      c.cargo === 'Autônomo' &&
+      c.idadeDias >= 16 * 365
+  );
+  const portosAtivos = empresasAtivas.filter((e) => e.porto);
   const fazendasAvancadas = empresasAtivas.filter((e) => e.setor === 'fazenda_avancada');
   const mercadosAtivos = empresasAtivas.filter((e) => e.setor === 'mercado');
   const padariasAtivas = empresasAtivas.filter((e) => e.setor === 'padaria');
 
   const trabalhadoresComida =
     fazendeirosAutonomos.length +
-    fazendasAvancadas.reduce((acc, e) => acc + e.funcionariosIds.length + 1, 0);
+    pescadoresAutonomos.length +
+    fazendasAvancadas.reduce((acc, e) => acc + e.funcionariosIds.length + 1, 0) +
+    portosAtivos.reduce((acc, e) => acc + e.funcionariosIds.length + 1, 0);
 
   // Terra cultivável é limitada: só cabem ~16 agricultores autônomos por 60 habitantes.
   // Sem esse limite, quem fica sem renda vira agricultor de subsistência, para de comprar comida e
   // a demanda das empresas desaba (era a causa do colapso do emprego).
   const limiteTerra = Math.max(8, Math.round(16 * escalaMundo(estado)));
   let vagasTerra = limiteTerra - fazendeirosAutonomos.length;
+  // O mar também tem limite: barcos demais dividem o mesmo cardume e cada um pesca menos
+  const limiteMar = Math.max(4, Math.round(8 * escalaMundo(estado)));
+  let vagasMar = limiteMar - pescadoresAutonomos.length;
 
   const razaoProdutores = trabalhadoresComida / Math.max(1, vivos.length);
   const escassezReal = estado.escassezUltimaRodada >= Math.max(2, Math.round(vivos.length * 0.06));
@@ -2243,6 +2314,19 @@ function executarUmDiaMutavel(
     vagasTerra -= qtdMigrar;
     for (let m = 0; m < qtdMigrar; m++) {
       const migrante = artesaosAutonomosElegiveis[m];
+      // Com porto aberto e mar livre, parte dos migrantes vai para o barco em vez da roça
+      if (portosAtivos.length > 0 && vagasMar > 0 && m % 2 === 1) {
+        vagasMar -= 1;
+        migrante.profissao = 'pescador';
+        migrante.aparencia = gerarAparenciaUnica('pescador');
+        migrante.custoUnitario = Number((1.55 * indiceMonetario).toFixed(2));
+        migrante.peixe = 0;
+        const novaCasa = posPescador(migrante.id, vivos.length, estado.mapaSeed);
+        migrante.homeX = novaCasa.x;
+        migrante.homeY = novaCasa.y;
+        migrante.ultimaAcao = 'Comprou um barco e passou a pescar para o porto (Elo 1)';
+        continue;
+      }
       migrante.profissao = 'fazendeiro';
       migrante.aparencia = gerarAparenciaUnica('fazendeiro');
       migrante.custoUnitario = Number((1.65 * indiceMonetario).toFixed(2));
@@ -2405,6 +2489,8 @@ function executarUmDiaMutavel(
   // Terra superlotada: o rendimento de cada agricultor autônomo cai
   const fatorTerra =
     fazendeirosAutonomos.length > limiteTerra ? limiteTerra / fazendeirosAutonomos.length : 1;
+  const nBarcos = pescadoresAutonomos.length + portosAtivos.reduce((a, e) => a + e.funcionariosIds.length + 1, 0);
+  const fatorMar = nBarcos > limiteMar * 1.5 ? (limiteMar * 1.5) / nBarcos : 1;
 
   for (const c of vivos) {
     c.comprouHoje = false;
@@ -2447,6 +2533,20 @@ function executarUmDiaMutavel(
       // o grão acumula em casa e o fatorEstoque acima já faz ele plantar menos
       const rendimento = sorteioProducao(rendimentoBase);
       c.graos = Math.min(42, c.graos + rendimento);
+    } else if (
+      c.empresaId === null &&
+      c.cargo === 'Autônomo' &&
+      c.profissao === 'pescador' &&
+      c.idadeDias >= 16 * 365
+    ) {
+      // Pesca: o pescador só enche o barco quando tem para quem vender (estoque alto = sai menos ao mar)
+      c.custoUnitario = Number((custoTrabalhoElo1 * (1.1 - (c.habilidade / 100) * 0.25)).toFixed(2));
+      const peixeAtual = c.peixe ?? 0;
+      const fatorEstoquePesca = peixeAtual >= 30 ? 0.45 : peixeAtual >= 18 ? 0.85 : 1.15;
+      const pesca = sorteioProducao(
+        Math.max(3, Math.round((4.0 + (c.esforco / 100) * 2.4) * fatorEstoquePesca * multUrgenciaOferta * fatorMar))
+      );
+      c.peixe = Math.min(40, peixeAtual + pesca);
     } else if (
       c.empresaId === null &&
       c.cargo === 'Autônomo' &&
@@ -2518,7 +2618,7 @@ function executarUmDiaMutavel(
 
   // 3. B2B STAGE 1 (Elo 1 -> Elo 2): Padarias & Fábricas compram Grãos/Minério (pagando imposto do Elo 1!)
   interface OfertaElo1 {
-    tipo: 'graos' | 'minerio';
+    tipo: 'graos' | 'minerio' | 'peixe';
     agente: Cidadao;
     empresa: Empresa | null;
     estoqueInicial: number;
@@ -2530,6 +2630,7 @@ function executarUmDiaMutavel(
 
   const ofertasGraos: OfertaElo1[] = [];
   const ofertasMinerio: OfertaElo1[] = [];
+  const ofertasPeixe: OfertaElo1[] = [];
 
   for (const c of vivos) {
     if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'fazendeiro' && c.graos >= 1) {
@@ -2540,6 +2641,16 @@ function executarUmDiaMutavel(
         empresa: null,
         estoqueInicial: c.graos,
         estoqueRestante: c.graos,
+        ...calc,
+      });
+    } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'pescador' && (c.peixe ?? 0) >= 1) {
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      ofertasPeixe.push({
+        tipo: 'peixe',
+        agente: c,
+        empresa: null,
+        estoqueInicial: c.peixe ?? 0,
+        estoqueRestante: c.peixe ?? 0,
         ...calc,
       });
     } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'garimpeiro' && c.minerio >= 1) {
@@ -2574,6 +2685,7 @@ function executarUmDiaMutavel(
 
   ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (Math.random() - 0.5) * 0.22);
   ofertasMinerio.sort((a, b) => a.precoVenda - b.precoVenda);
+  ofertasPeixe.sort((a, b) => a.precoVenda - b.precoVenda + (Math.random() - 0.5) * 0.22);
 
   let somaGraosValor = 0;
   let somaGraosUn = 0;
@@ -2596,7 +2708,13 @@ function executarUmDiaMutavel(
 
     const alvoInsumo = emp.setor === 'padaria' ? Math.max(20, membrosCount * 9) : Math.max(8, membrosCount * 4);
     const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo));
-    const listaOfertas = emp.setor === 'padaria' ? ofertasGraos : ofertasMinerio.length > 0 ? ofertasMinerio : ofertasGraos;
+    const listaOfertas = emp.porto
+      ? ofertasPeixe
+      : emp.setor === 'padaria'
+        ? ofertasGraos
+        : ofertasMinerio.length > 0
+          ? ofertasMinerio
+          : ofertasGraos;
 
     for (let k = 0; k < precisaComprar; k++) {
       const of = listaOfertas.find((o) => o.estoqueRestante >= 1 && emp.caixa >= o.precoVenda);
@@ -2616,6 +2734,7 @@ function executarUmDiaMutavel(
         of.agente.totalGanho += of.baseSemImposto;
         of.agente.rendaAutonomaCiclo += of.baseSemImposto;
         if (of.tipo === 'graos') of.agente.graos = Math.max(0, of.agente.graos - 1);
+        else if (of.tipo === 'peixe') of.agente.peixe = Math.max(0, (of.agente.peixe ?? 0) - 1);
         else of.agente.minerio = Math.max(0, of.agente.minerio - 1);
       }
       of.agente.vendasRealizadas += 1;
@@ -2644,7 +2763,7 @@ function executarUmDiaMutavel(
 
   // Update Elo 1 margins dynamically: scarce raises margin, excess stock aggressively cuts price by 10%-20%!
   const maxMargemDinamica = Math.min(1.65, 0.65 + Math.max(0, indiceMonetario - 1) * 0.45);
-  for (const of of [...ofertasGraos, ...ofertasMinerio]) {
+  for (const of of [...ofertasGraos, ...ofertasMinerio, ...ofertasPeixe]) {
     const vendido = of.estoqueInicial - of.estoqueRestante;
     const selRate = vendido / Math.max(1, of.estoqueInicial);
     const curM = of.empresa ? of.empresa.margemLucro : of.agente.margemLucro;
@@ -2685,6 +2804,20 @@ function executarUmDiaMutavel(
     }
     prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0);
 
+    // Frota do porto: os barcos do próprio porto saem ao mar e trazem peixe para o armazém
+    if (emp.porto) {
+      const alvoMax = Math.max(24, membros.length * 11);
+      const pesca = Math.min(
+        Math.max(0, Math.round(prodTotal * 3.2 * fatorMar)),
+        Math.max(0, alvoMax - emp.estoqueInsumo)
+      );
+      if (pesca >= 1) {
+        // Frota própria sai mais barata que comprar de terceiros: peixe do barco do porto custa só o trabalho
+        const custoPescaFrota = Math.max(1.2 * indiceMonetario, custoTrabalhoElo1 * 0.55);
+        emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, pesca, custoPescaFrota);
+        emp.estoqueInsumo += pesca;
+      }
+    }
     const capProd =
       emp.setor === 'padaria'
         ? Math.max(10, Math.round(prodTotal * 6.8))
@@ -2707,7 +2840,7 @@ function executarUmDiaMutavel(
         1.45 * indiceMonetario,
         Math.min(2.7 * indiceMonetario, folhaDiaria / Math.max(5, capProd))
       );
-      const custoUnidadePronta = emp.custoInsumoMedio + custoMaoObraUnit;
+      const custoUnidadePronta = emp.custoInsumoMedio + custoMaoObraUnit * (emp.porto ? 0.9 : 1);
 
       emp.custoUnitario = atualizarCustoMedio(
         emp.estoqueProduto,
@@ -4489,15 +4622,24 @@ function executarUmDiaMutavel(
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
+        // Quem vive da pesca abre um porto (se o mar comporta e o armazém dos portos não está encalhado)
+        const portosHoje = ativasHoje.filter((e) => e.porto);
+        const portoLivre =
+          dono.profissao === 'pescador' &&
+          portosHoje.length < Math.max(1, Math.round(vivos.length / 50)) &&
+          (portosHoje.length === 0 || portosHoje.reduce((s2, e) => s2 + e.encalheDias, 0) / portosHoje.length < 8);
         const preferidos: SetorEmpresa[] =
-          dono.profissao === 'comerciante'
+          dono.profissao === 'pescador'
+            ? ['padaria']
+            : dono.profissao === 'comerciante'
             ? ['mercado', 'padaria', 'fabrica']
             : dono.profissao === 'fazendeiro'
               ? ['fazenda_avancada', 'padaria', 'mercado']
               : ['padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
-        const setores = preferidos.filter(setorLivre);
+        const abrirPorto = dono.profissao === 'pescador';
+        const setores = abrirPorto ? (portoLivre ? preferidos : []) : preferidos.filter(setorLivre);
         if (setores.length === 0) continue; // mercado saturado: ninguém abre negócio novo
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
@@ -4545,15 +4687,16 @@ function executarUmDiaMutavel(
             estado.mapaSeed,
             lojasCount,
             haGiganteCaro ? 0.88 : 0.94,
-            salMercadoBase
+            salMercadoBase,
+            abrirPorto
           );
           estado.empresas.push(novaEmp);
           dono.diasDesempregado = 0;
-          dono.ultimaAcao = `Abriu ${novaEmp.nome} (${NOMES_SETOR_EMPRESA[setor]})`;
+          dono.ultimaAcao = `Abriu ${novaEmp.nome} (${novaEmp.porto ? 'Porto' : NOMES_SETOR_EMPRESA[setor]})`;
           adicionarLog(
             estado,
             'empresa',
-            `Dia ${estado.dia}: ${dono.nome} abriu ${novaEmp.nome} (${NOMES_SETOR_EMPRESA[setor]})${emprestimo > 0 ? ` com $${emprestimo} do banco` : ''}.`
+            `Dia ${estado.dia}: ${dono.nome} abriu ${novaEmp.nome} (${novaEmp.porto ? 'Porto' : NOMES_SETOR_EMPRESA[setor]})${emprestimo > 0 ? ` com $${emprestimo} do banco` : ''}.`
           );
         }
       }
@@ -5031,8 +5174,12 @@ function executarUmDiaMutavel(
         const comCount = vivosAtuais.filter((x) => x.profissao === 'comerciante').length;
         const propFaz = fazCount / Math.max(1, vivosAtuais.length);
         const propCom = comCount / Math.max(1, vivosAtuais.length);
+        const pescCount = vivosAtuais.filter((x) => x.profissao === 'pescador').length;
+        const temPorto = estado.empresas.some((e) => e.ativa && e.porto);
         const novaProfissao: Profissao =
-          propFaz < 0.34
+          temPorto && pescCount / Math.max(1, vivosAtuais.length) < 0.07
+            ? 'pescador'
+            : propFaz < 0.34
             ? 'fazendeiro'
             : propCom < 0.18
               ? 'comerciante'
@@ -5086,7 +5233,7 @@ function executarUmDiaMutavel(
   const limiarExtincao = Math.max(20, Math.round(30 * escalaPop));
   if (vivosCount < limiarExtincao && estado.dia - estado.ultimoDiaImigracao >= 15) {
     const qtdImigrantes = Math.min(Math.round(8 * escalaPop), limiarExtincao + 2 - vivosCount);
-    const profsImig: Profissao[] = ['fazendeiro', 'artesao', 'comerciante', 'fazendeiro'];
+    const profsImig: Profissao[] = ['fazendeiro', 'artesao', 'comerciante', 'pescador'];
     for (let k = 0; k < qtdImigrantes; k++) {
       const prof = profsImig[k % profsImig.length];
       const imig = criarCidadao(
@@ -5456,6 +5603,7 @@ export const NOMES_PROFISSAO: Record<Profissao, string> = {
   artesao: 'Artesão',
   garimpeiro: 'Garimpeiro',
   comerciante: 'Comerciante',
+  pescador: 'Pescador',
 };
 
 /** Coloca um novo cidadão adulto no mapa (posição normalizada 0..1), como no "spawn" do WorldBox. */
