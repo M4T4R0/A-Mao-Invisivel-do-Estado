@@ -7,10 +7,6 @@ import {
   HeartPulse,
   Landmark,
   Lock,
-  Pause,
-  Play,
-  RotateCcw,
-  StepForward,
   Unlock,
   Users,
 } from 'lucide-react';
@@ -20,13 +16,10 @@ import {
   VALOR_PROGRAMA_SOCIAL,
 } from '../engine/simulation';
 
-export type PeriodoVelocidade = 0 | 1 | 7 | 30 | 365;
+import { InfoTip } from './InfoTip';
 
 interface GovernmentPanelProps {
-  periodo: PeriodoVelocidade;
-  onChangePeriodo: (p: PeriodoVelocidade) => void;
-  onStepPeriod: () => void;
-  onReset: () => void;
+  precoMedioComida: number;
   aliquotaImposto: number;
   onChangeImposto: (val: number) => void;
   caixaGoverno: number;
@@ -66,13 +59,6 @@ interface GovernmentPanelProps {
   servidoresVivos: number;
 }
 
-const PERIODOS: { valor: Exclude<PeriodoVelocidade, 0>; label: string }[] = [
-  { valor: 1, label: 'Dia' },
-  { valor: 7, label: 'Semana' },
-  { valor: 30, label: 'Mês' },
-  { valor: 365, label: 'Ano' },
-];
-
 const MODOS_PROGRAMA_SOCIAL: { valor: ModoProgramaSocial; label: string }[] = [
   { valor: 'desligado', label: 'Desligado' },
   { valor: 'focalizado', label: 'Focalizado' },
@@ -80,10 +66,7 @@ const MODOS_PROGRAMA_SOCIAL: { valor: ModoProgramaSocial; label: string }[] = [
 ];
 
 export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
-  periodo,
-  onChangePeriodo,
-  onStepPeriod,
-  onReset,
+  precoMedioComida,
   aliquotaImposto,
   onChangeImposto,
   caixaGoverno,
@@ -130,90 +113,29 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   const valorBeneficioEst = Math.round(salRefPrivado * (valorBeneficioSocialPct / 100));
   const valorPrevidenciaEst = Math.round(salRefPrivado * (previdenciaPct / 100));
 
-  const labelPeriodo =
-    periodo === 0
-      ? 'Pausado'
-      : periodo === 1
-        ? '1 dia / pulso'
-        : periodo === 7
-          ? '7 dias / pulso'
-          : periodo === 30
-            ? '30 dias / pulso'
-            : '365 dias / pulso';
-
   return (
     <aside
       id="politica-fiscal"
-      className="flex flex-col bg-[#121824] border border-slate-800/80 rounded-xl overflow-hidden"
+      className="flex flex-col bg-[#121824] border border-slate-800/80 rounded-xl"
     >
       <div className="px-5 py-3.5 border-b border-slate-800/80">
         <h2 className="text-base font-semibold text-slate-100">
           Estado & Políticas Públicas
         </h2>
         <p className="text-xs text-slate-400">
-          Base em Estado de Natureza quando os controles estão zerados
+          Você é o Estado. Clique no nome de um controle para ver o que ele faz · tudo zerado = Estado de Natureza
         </p>
       </div>
 
-      <div className="p-5 flex flex-col gap-5">
-        {/* Período de Tempo e Execução */}
-        <section className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-300">Período da Simulação</span>
-            <span className="font-mono-tabular text-sky-400">{labelPeriodo}</span>
-          </div>
-
-          <div className="grid grid-cols-5 gap-1.5 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
-            <button
-              type="button"
-              onClick={() => onChangePeriodo(periodo === 0 ? 1 : 0)}
-              className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                periodo === 0
-                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                  : 'text-slate-300 hover:bg-slate-800/70'
-              }`}
-              title={periodo === 0 ? 'Retomar simulação' : 'Pausar simulação'}
-            >
-              {periodo === 0 ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              <span>{periodo === 0 ? 'Play' : 'Pausa'}</span>
-            </button>
-
-            {PERIODOS.map((item) => (
-              <button
-                key={item.valor}
-                type="button"
-                onClick={() => onChangePeriodo(item.valor)}
-                className={`py-2 px-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  periodo === item.valor
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800/70'
-                }`}
-                title={`Avançar ${item.valor} ${item.valor === 1 ? 'dia' : 'dias'} por pulso`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={onStepPeriod}
-            disabled={periodo !== 0}
-            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0B0F17] border border-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-800/70 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            <StepForward className="w-3.5 h-3.5" />
-            <span>Avançar +1 Dia Manualmente</span>
-          </button>
-        </section>
-
-        <div className="h-px bg-slate-800/80" />
-
+      <div className="p-5 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
         {/* 1. Classe Política (Custo de Representação) */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Landmark className="w-4 h-4 text-rose-400 shrink-0" />
-              <h3 className="text-sm font-medium text-slate-100">Classe Política</h3>
+              <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="classePolitica">Classe Política</InfoTip>
+              </h3>
             </div>
             <span className="font-mono-tabular text-xs text-slate-300">
               {politicosVivos} eleito(s)
@@ -222,9 +144,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="pol-size-slider" className="text-slate-300">
+              <InfoTip ajuda="polTamanho" className="text-slate-300">
                 Tamanho (% da população)
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-rose-300 font-semibold">
                 {tamanhoClassePoliticaPct.toFixed(1)}%
               </span>
@@ -245,9 +167,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="pol-wage-slider" className="text-slate-300">
+              <InfoTip ajuda="polSalario" className="text-slate-300">
                 Salário Político vs. Privado
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-amber-300 font-semibold">
                 {salarioPoliticoRelativoPct >= 0
                   ? `+${salarioPoliticoRelativoPct}%`
@@ -275,14 +197,14 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
-        <div className="h-px bg-slate-800/80" />
-
         {/* 2. Concurso Público Orgânico e Funcionalismo */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-sky-400 shrink-0" />
-              <h3 className="text-sm font-medium text-slate-100">Concurso & Funcionalismo</h3>
+              <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="funcionalismo">Concurso & Funcionalismo</InfoTip>
+              </h3>
             </div>
             <span className="font-mono-tabular text-xs text-slate-300">
               {servidoresVivos} servidor(es)
@@ -291,9 +213,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="serv-meta-slider" className="text-slate-300">
+              <InfoTip ajuda="servMeta" className="text-slate-300">
                 Meta de Servidores (% ativos)
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-sky-300 font-semibold">
                 {metaFuncionalismoPct}%
               </span>
@@ -314,9 +236,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="serv-premio-slider" className="text-slate-300">
+              <InfoTip ajuda="servPremio" className="text-slate-300">
                 Prêmio Salarial Público
-              </label>
+              </InfoTip>
               <span
                 className={`font-mono-tabular font-semibold ${
                   premioSalarialPublicoPct > 0 ? 'text-emerald-300' : 'text-slate-300'
@@ -348,19 +270,20 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
-        <div className="h-px bg-slate-800/80" />
-
         {/* 3. Programas Sociais & Previdência */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <HandCoins className="w-4 h-4 text-amber-400 shrink-0" />
               <h3 className="text-sm font-medium text-slate-100">
-                Programas Sociais & Previdência
+                <InfoTip ajuda="programasSociais">Programas Sociais & Previdência</InfoTip>
               </h3>
             </div>
           </div>
 
+          <div className="text-xs text-slate-300">
+            <InfoTip ajuda="modoSocial">Modo do programa</InfoTip>
+          </div>
           <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
             {MODOS_PROGRAMA_SOCIAL.map((m) => (
               <button
@@ -380,9 +303,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="social-benefit-slider" className="text-slate-300">
+              <InfoTip ajuda="beneficio" className="text-slate-300">
                 Valor do Benefício (% Sal. Privado)
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-amber-300 font-semibold">
                 {valorBeneficioSocialPct}%{' '}
                 <span className="text-slate-400 font-normal">(${valorBeneficioEst}/mês)</span>
@@ -404,9 +327,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="pension-slider" className="text-slate-300">
+              <InfoTip ajuda="previdencia" className="text-slate-300">
                 Previdência (+65 anos)
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-violet-300 font-semibold">
                 {previdenciaPct}%{' '}
                 <span className="text-slate-400 font-normal">(${valorPrevidenciaEst}/mês)</span>
@@ -427,20 +350,18 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
-        <div className="h-px bg-slate-800/80" />
-
         {/* 4. Serviços Públicos (Saúde, Educação, Infraestrutura) */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <h3 className="text-sm font-medium text-slate-100">
-            Investimento em Serviços Públicos
-          </h3>
+                <InfoTip ajuda="servicosPublicos">Investimento em Serviços Públicos</InfoTip>
+              </h3>
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="health-slider" className="flex items-center gap-1.5 text-slate-300">
+              <InfoTip ajuda="saude" className="flex items-center gap-1.5 text-slate-300">
                 <HeartPulse className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Saúde Pública (longevidade)</span>
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-emerald-300 font-semibold">
                 {investimentoSaudePct}%
               </span>
@@ -461,10 +382,10 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="edu-slider" className="flex items-center gap-1.5 text-slate-300">
+              <InfoTip ajuda="educacao" className="flex items-center gap-1.5 text-slate-300">
                 <GraduationCap className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Educação (habilidade &lt;16a)</span>
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-cyan-300 font-semibold">
                 {investimentoEducacaoPct}%
               </span>
@@ -485,10 +406,10 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="infra-slider" className="flex items-center gap-1.5 text-slate-300">
+              <InfoTip ajuda="infra" className="flex items-center gap-1.5 text-slate-300">
                 <Building2 className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Infraestrutura (produtividade)</span>
-              </label>
+              </InfoTip>
               <span className="font-mono-tabular text-indigo-300 font-semibold">
                 {investimentoInfraPct}%{' '}
                 <span className="text-slate-400 font-normal">
@@ -511,14 +432,12 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
-        <div className="h-px bg-slate-800/80" />
-
         {/* 5. Tributação & Intervenção Monetária */}
-        <section className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
-            <label htmlFor="tax-slider" className="text-sm font-medium text-slate-200">
+            <InfoTip ajuda="imposto" className="text-sm font-medium text-slate-200">
               Imposto em Cascata (por Elo)
-            </label>
+            </InfoTip>
             <span
               className={`font-mono-tabular text-sm font-semibold ${
                 aliquotaImposto >= 80
@@ -552,11 +471,12 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
             <span>150%</span>
           </div>
 
+          <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onImprimirDinheiro}
             disabled={populacaoViva === 0}
-            className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0B0F17] hover:bg-slate-800/70 border border-slate-700/80 hover:border-sky-500/50 text-left transition-colors disabled:opacity-40"
+            className="min-w-0 flex-1 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0B0F17] hover:bg-slate-800/70 border border-slate-700/80 hover:border-sky-500/50 text-left transition-colors disabled:opacity-40"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <Banknote className="w-4 h-4 text-sky-400 shrink-0" />
@@ -570,12 +490,15 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
             </div>
             <span className="font-mono-tabular text-xs text-sky-400 shrink-0">+30%</span>
           </button>
+          <InfoTip ajuda="imprimir" soIcone alinhar="direita" />
+          </div>
 
+          <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onProgramaSocial}
             disabled={populacaoViva === 0}
-            className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0B0F17] hover:bg-slate-800/70 border border-slate-700/80 hover:border-amber-500/50 text-left transition-colors disabled:opacity-40"
+            className="min-w-0 flex-1 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0B0F17] hover:bg-slate-800/70 border border-slate-700/80 hover:border-amber-500/50 text-left transition-colors disabled:opacity-40"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <HandCoins className="w-4 h-4 text-amber-400 shrink-0" />
@@ -593,6 +516,8 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
               ${dividaPublica.toFixed(0)}
             </span>
           </button>
+          <InfoTip ajuda="auxilio" soIcone alinhar="direita" />
+          </div>
 
           <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0B0F17] border border-slate-700/80">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -602,11 +527,13 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
                 <Unlock className="w-4 h-4 text-slate-400 shrink-0" />
               )}
               <div className="min-w-0">
-                <div className="text-xs font-medium text-slate-100">Congelamento de Preços</div>
+                <div className="text-xs font-medium text-slate-100">
+                  <InfoTip ajuda="congelamento">Congelamento de Preços</InfoTip>
+                </div>
                 <div className="text-[11px] text-slate-400">
                   {congelamentoAtivo
                     ? `Teto $${precoTeto.toFixed(2)} · Escassez ${escassezPct}%`
-                    : `Trava varejo em $${precoTeto.toFixed(2)}`}
+                    : `Trava a comida no preço de agora: $${precoMedioComida.toFixed(2)}`}
                 </div>
               </div>
             </div>
@@ -631,16 +558,6 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
           </div>
         </section>
 
-        <div className="h-px bg-slate-800/80" />
-
-        <button
-          type="button"
-          onClick={onReset}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Resetar (Estado de Natureza)</span>
-        </button>
       </div>
     </aside>
   );
