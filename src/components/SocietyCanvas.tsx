@@ -1178,14 +1178,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.dx = destino.x;
           p.dy = destino.y;
           p.t0 = time;
-          p.atraso = Math.random() * 0.35;
-          p.ritmo = 0.55 + Math.random() * 0.45;
+          // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
+          p.atraso = Math.random() * 1.3;
+          p.ritmo = 0.35 + Math.random() * 0.65;
           p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
         const janela = Math.max(250, pulso * 0.9);
         const inicio = p.t0 + janela * p.atraso;
-        const duracao = Math.max(200, janela * (1 - p.atraso) * p.ritmo);
+        const duracao = Math.max(200, janela * p.ritmo);
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
         const dx = p.dx - p.x0;
