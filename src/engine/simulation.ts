@@ -1946,12 +1946,17 @@ function executarMercadoBancario(
   // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
   // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
   const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
-  estado.jurosPoupancaMes = Number(
-    Math.min(
-      estado.jurosEmprestimoMes * 0.9,
-      Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
-    ).toFixed(4)
+  const jurosPoupancaDesejado = Math.min(
+    estado.jurosEmprestimoMes * 0.9,
+    Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
   );
+  // O banco só paga de rendimento o que recebe: juro dos empréstimos às empresas e juro dos títulos do
+  // Tesouro. Sem essa trava, uma Selic alta fazia a poupança render do nada, o saldo crescia sem lastro
+  // (dinheiro criado do ar), os preços disparavam e o Copom subia a Selic ainda mais.
+  const receitaJurosMes =
+    estado.creditoBancarioTotal * estado.jurosEmprestimoMes + estado.dividaPublica * selicMes;
+  const jurosPoupancaFinanciavel = receitaJurosMes / Math.max(1, estado.depositosBanco);
+  estado.jurosPoupancaMes = Number(Math.min(jurosPoupancaDesejado, jurosPoupancaFinanciavel).toFixed(4));
 }
 
 function executarUmDiaMutavel(
