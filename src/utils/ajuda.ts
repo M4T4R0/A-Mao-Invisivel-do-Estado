@@ -51,9 +51,24 @@ export const AJUDA: Record<string, TextoAjuda> = {
       'Valor mensal do programa social, como % do salário privado médio. Benefício alto ajuda os pobres, mas drena o caixa do governo.',
   },
   previdencia: {
-    titulo: 'Previdência (+65 anos)',
+    titulo: 'Aposentadoria estatal',
     texto:
-      'Aposentadoria mensal para quem tem 65 anos ou mais, como % do salário privado médio. Quanto mais idosos, maior o custo.',
+      'Valor que o governo paga todo mês a quem tem 65 anos ou mais, como % do salário privado médio. Sai do fundo do governo federal: se as contribuições não bastam, o Tesouro usa a reserva aplicada no banco e depois se endivida.',
+  },
+  previdenciaModo: {
+    titulo: 'Modelo de previdência',
+    texto:
+      'Estatal (repartição): quem trabalha hoje paga os aposentados de hoje; o dinheiro vai para o fundo do governo federal, que também pode gastá-lo em outras coisas. Privada (capitalização): cada trabalhador guarda no próprio fundo, aplicado no banco, e recebe de volta depois dos 65. Ambas: as duas ao mesmo tempo. Só quem tem salário formal contribui: autônomos e informais ficam de fora.',
+  },
+  contribEstatal: {
+    titulo: 'Contribuição estatal',
+    texto:
+      'Parte do salário de cada trabalhador formal (empregados, donos, servidores e políticos) que vai para o governo. Fica aplicada no banco em nome do Tesouro, rende juros e vira crédito para as empresas até ser usada.',
+  },
+  contribPrivada: {
+    titulo: 'Contribuição privada',
+    texto:
+      'Parte do salário que vai para o fundo individual do próprio trabalhador. O fundo fica no banco, rende juros (e o banco empresta esse dinheiro). A partir dos 65 anos ele é pago aos poucos, dividido pelos meses de vida esperados. Se a pessoa morre, o saldo vai para os herdeiros.',
   },
   servicosPublicos: {
     titulo: 'Investimento em serviços públicos',
@@ -93,7 +108,7 @@ export const AJUDA: Record<string, TextoAjuda> = {
   congelamento: {
     titulo: 'Congelamento de preços',
     texto:
-      'Trava o preço máximo da comida no varejo no valor médio de agora. Se o custo real de repor a comida na prateleira passar do teto (por inflação ou imposto), os comerciantes param de repor aos poucos; sem pedidos, padarias e fazendas encalham e produzem menos. Com inflação forte, vira fome.',
+      'Trava o preço máximo da comida no varejo no valor médio de agora. Se o custo real de repor a comida na prateleira passar do teto (por inflação ou imposto), os comerciantes param de repor aos poucos; sem pedidos, padarias e fazendas encalham e produzem menos. Aí nasce o mercado negro: as padarias vendem por fora, bem acima do teto e sem imposto, e a fiscalização multa quem pega.',
   },
   bancos: {
     titulo: 'Bancos e juros',

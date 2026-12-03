@@ -9,6 +9,8 @@ import {
   alterarProgramaSocialConfig,
   alterarServicosPublicos,
   alterarAlavancagem,
+  alterarPrevidencia,
+  ModoPrevidencia,
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
@@ -23,6 +25,7 @@ import {
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
+import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
@@ -169,6 +172,18 @@ export default function App() {
   const handleChangeAlavancagem = useCallback((alav: number) => {
     setEstado((prev) => alterarAlavancagem(prev, alav));
   }, []);
+
+  const handleChangePrevidencia = useCallback(
+    (campos: {
+      modoPrevidencia?: ModoPrevidencia;
+      contribuicaoEstatalPct?: number;
+      contribuicaoPrivadaPct?: number;
+      previdenciaPct?: number;
+    }) => {
+      setEstado((prev) => alterarPrevidencia(prev, campos));
+    },
+    []
+  );
 
   const handleChangeServicosPublicos = useCallback(
     (campos: {
@@ -471,7 +486,9 @@ export default function App() {
             onChangeServicosPublicos={handleChangeServicosPublicos}
             politicosVivos={resumo.politicosVivos}
             servidoresVivos={resumo.servidoresVivos}
+            precoMercadoNegro={estado.congelamentoAtivo ? estado.precoMercadoNegro : 0}
           >
+            <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
           </GovernmentPanel>
 

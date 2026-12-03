@@ -49,6 +49,8 @@ interface GovernmentPanelProps {
   investimentoSaudePct: number;
   investimentoEducacaoPct: number;
   investimentoInfraPct: number;
+  /** Preço da comida no mercado negro (0 = não existe) */
+  precoMercadoNegro?: number;
   /** Seções extras renderizadas no fim da grade (ex.: painel dos bancos) */
   children?: React.ReactNode;
   onChangeServicosPublicos: (campos: {
@@ -92,13 +94,13 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   modoProgramaSocial,
   valorBeneficioSocialPct,
   onChangeProgramaSocialConfig,
-  previdenciaPct,
   investimentoSaudePct,
   investimentoEducacaoPct,
   investimentoInfraPct,
   onChangeServicosPublicos,
   politicosVivos,
   servidoresVivos,
+  precoMercadoNegro = 0,
   children,
 }) => {
   const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * PERCENTUAL_IMPRESSAO_MOEDA);
@@ -114,7 +116,6 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   const salPoliticoEst = Math.round(salRefPrivado * (1 + salarioPoliticoRelativoPct / 100));
   const salServidorEst = Math.round(salRefPrivado * (1 + premioSalarialPublicoPct / 100));
   const valorBeneficioEst = Math.round(salRefPrivado * (valorBeneficioSocialPct / 100));
-  const valorPrevidenciaEst = Math.round(salRefPrivado * (previdenciaPct / 100));
 
   return (
     <aside
@@ -279,7 +280,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
             <div className="flex items-center gap-2">
               <HandCoins className="w-4 h-4 text-amber-400 shrink-0" />
               <h3 className="text-sm font-medium text-slate-100">
-                <InfoTip ajuda="programasSociais">Programas Sociais & Previdência</InfoTip>
+                <InfoTip ajuda="programasSociais">Programas Sociais</InfoTip>
               </h3>
             </div>
           </div>
@@ -323,30 +324,6 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
               value={valorBeneficioSocialPct}
               onChange={(e) =>
                 onChangeProgramaSocialConfig(modoProgramaSocial, Number(e.target.value))
-              }
-              className="econ-slider"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="previdencia" className="text-slate-300">
-                Previdência (+65 anos)
-              </InfoTip>
-              <span className="font-mono-tabular text-violet-300 font-semibold">
-                {previdenciaPct}%{' '}
-                <span className="text-slate-400 font-normal">(${valorPrevidenciaEst}/mês)</span>
-              </span>
-            </div>
-            <input
-              id="pension-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={previdenciaPct}
-              onChange={(e) =>
-                onChangeServicosPublicos({ previdenciaPct: Number(e.target.value) })
               }
               className="econ-slider"
             />
@@ -535,7 +512,9 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {congelamentoAtivo
-                    ? `Teto $${precoTeto.toFixed(2)} · Escassez ${escassezPct}%`
+                    ? `Teto $${precoTeto.toFixed(2)} · Escassez ${escassezPct}%${
+                        precoMercadoNegro > 0 ? ` · Mercado negro $${precoMercadoNegro.toFixed(2)}` : ''
+                      }`
                     : `Trava a comida no preço de agora: $${precoMedioComida.toFixed(2)}`}
                 </div>
               </div>

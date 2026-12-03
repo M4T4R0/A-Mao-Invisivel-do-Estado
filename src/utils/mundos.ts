@@ -55,7 +55,12 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     ...padrao,
     ...(r as EstadoSimulacao),
     // Saves antigos não tinham poupança nem tamanho de referência do mundo
-    cidadaos: r.cidadaos.map((c) => ({ ...c, poupanca: typeof c.poupanca === 'number' ? c.poupanca : 0 })),
+    cidadaos: r.cidadaos.map((c) => ({
+      ...c,
+      poupanca: typeof c.poupanca === 'number' ? c.poupanca : 0,
+      fundoPrevidencia: typeof c.fundoPrevidencia === 'number' ? c.fundoPrevidencia : 0,
+      aposentadoriaPrivadaMes: typeof c.aposentadoriaPrivadaMes === 'number' ? c.aposentadoriaPrivadaMes : 0,
+    })),
     populacaoReferencia:
       typeof r.populacaoReferencia === 'number'
         ? r.populacaoReferencia

@@ -29,7 +29,9 @@ export const BankPanel: React.FC<BankPanelProps> = ({ estado, onChangeAlavancage
   const corridaRecente = estado.dia - (estado.ultimoDiaCorridaBancaria ?? -999) < 30;
 
   const linhas: [string, string, string?][] = [
-    ['Depósitos (poupança)', moeda(depositos)],
+    ['Depósitos (total)', moeda(depositos)],
+    ['· Tesouro aplicado', moeda(estado.depositoTesouro || 0)],
+    ['· Fundos de previdência privada', moeda(vivos.reduce((s, c) => s + (c.fundoPrevidencia || 0), 0))],
     ['Crédito às empresas', moeda(credito)],
     ['Dinheiro vivo no cofre', moeda(estado.reservaBanco), corridaRecente ? 'text-rose-400' : undefined],
     ['Ainda pode emprestar', moeda(livre)],
