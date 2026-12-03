@@ -24,6 +24,8 @@ export type CargoCidadao =
 
 export type ModoProgramaSocial = 'desligado' | 'focalizado' | 'rbu';
 
+export type ModoPrevidencia = 'nenhuma' | 'estatal' | 'privada' | 'ambas';
+
 export interface OrcamentoMensal {
   diaReferencia: number;
   arrecadacao: number;
@@ -124,6 +126,10 @@ export interface Cidadao {
   dinheiro: number;
   /** Dinheiro guardado no banco (depósito / poupança). Rende juros de mercado. */
   poupanca: number;
+  /** Previdência privada: fundo individual no banco, só sai na aposentadoria (65+) ou para herdeiros. */
+  fundoPrevidencia: number;
+  /** Quanto o fundo privado paga por mês depois dos 65 anos. */
+  aposentadoriaPrivadaMes: number;
   comida: number;
   // 3-Tier Supply Chain inventory for autonomous producers (Elo 1) & merchants (Elo 3)
   graos: number;
@@ -217,6 +223,8 @@ export interface PontoHistorico {
   depositosBanco?: number;
   creditoBancario?: number;
   jurosEmprestimoAnualPct?: number;
+  precoMercadoNegro?: number;
+  depositoTesouro?: number;
 }
 
 export interface EstadoSimulacao {
@@ -260,6 +268,21 @@ export interface EstadoSimulacao {
   /** Juro pago à poupança, ao mês. */
   jurosPoupancaMes: number;
   ultimoDiaCorridaBancaria: number;
+  /** Superávit do governo aplicado no banco (vira crédito para as empresas e rende juros ao Tesouro). */
+  depositoTesouro: number;
+  /** Modelo de previdência: estatal (repartição), privada (capitalização), ambas ou nenhuma. */
+  modoPrevidencia: ModoPrevidencia;
+  /** % do salário de quem trabalha que vai para o Tesouro (previdência estatal). */
+  contribuicaoEstatalPct: number;
+  /** % do salário que vai para o fundo individual de cada trabalhador (previdência privada). */
+  contribuicaoPrivadaPct: number;
+  arrecadacaoPrevidenciaCiclo: number;
+  arrecadacaoPrevidenciaMes: number;
+  /** Mercado negro sob congelamento: preço médio e vendas do dia. */
+  precoMercadoNegro: number;
+  vendasMercadoNegroDia: number;
+  ultimoDiaLogMercadoNegro: number;
+  totalMultasMercadoNegro: number;
   /** Preço da comida no fechamento do mês anterior (para medir inflação). */
   precoComidaMesAnterior: number;
   /** Tamanho de referência do mundo (população inicial): escala limites como teto populacional. */
@@ -470,6 +493,49 @@ function depositarPoupanca(estado: EstadoSimulacao, c: Cidadao, valor: number): 
   c.poupanca += v;
   estado.reservaBanco += v;
   estado.depositosBanco += v;
+}
+
+/** Tudo o que o banco deve: poupanças, fundos de previdência privada e o dinheiro do Tesouro aplicado. */
+function somarDepositos(estado: EstadoSimulacao, vivos: Cidadao[]): number {
+  return (
+    vivos.reduce((s, c) => s + (c.poupanca || 0) + (c.fundoPrevidencia || 0), 0) +
+    (estado.depositoTesouro || 0)
+  );
+}
+
+/**
+ * Desconta a previdência do salário: a parte estatal vai para a conta do Tesouro no banco (fundo do governo
+ * federal, que paga os aposentados e pode gastar no que quiser); a parte privada vai para o fundo individual
+ * do trabalhador, guardado no banco. Quem já tem 65+ não contribui. Devolve o total descontado.
+ */
+function descontarPrevidencia(estado: EstadoSimulacao, c: Cidadao, salario: number): number {
+  if (salario <= 0 || c.idadeDias >= 65 * 365) return 0;
+  const estatal = temPrevidenciaEstatal(estado) ? salario * (estado.contribuicaoEstatalPct / 100) : 0;
+  const privada = temPrevidenciaPrivada(estado) ? salario * (estado.contribuicaoPrivadaPct / 100) : 0;
+  if (estatal > 0) {
+    // Vai para a conta do Tesouro no banco (mesmo fundo federal): rende juros, vira crédito e é
+    // resgatada quando o orçamento precisa (aposentadorias ou qualquer outro gasto do governo).
+    // Fica fora do caixa do dia a dia para as obras automáticas não gastarem a reserva dos aposentados.
+    estado.depositoTesouro = (estado.depositoTesouro || 0) + estatal;
+    estado.reservaBanco += estatal;
+    estado.depositosBanco += estatal;
+    estado.arrecadacaoCiclo += estatal;
+    estado.arrecadacaoPrevidenciaCiclo += estatal;
+  }
+  if (privada > 0) {
+    c.fundoPrevidencia = (c.fundoPrevidencia || 0) + privada;
+    estado.reservaBanco += privada;
+    estado.depositosBanco += privada;
+  }
+  return estatal + privada;
+}
+
+export function temPrevidenciaEstatal(estado: EstadoSimulacao): boolean {
+  return estado.modoPrevidencia === 'estatal' || estado.modoPrevidencia === 'ambas';
+}
+
+export function temPrevidenciaPrivada(estado: EstadoSimulacao): boolean {
+  return estado.modoPrevidencia === 'privada' || estado.modoPrevidencia === 'ambas';
 }
 
 /** Renda mensal de um adulto (salário, pró-labore, renda autônoma e benefícios). */
@@ -698,6 +764,8 @@ function criarCidadao(
     nivelCasa: 0,
     dinheiro,
     poupanca: 0,
+    fundoPrevidencia: 0,
+    aposentadoriaPrivadaMes: 0,
     comida: comidaInicial ?? 2.5,
     graos: profissao === 'fazendeiro' ? 5 : 0,
     minerio: profissao === 'garimpeiro' ? 3 : 0,
@@ -890,7 +958,7 @@ function recalcularTiersEDistribuicao(
       const emp = empresasById.get(c.empresaId);
       if (emp) valEmp = Math.max(0, emp.valorMercado - emp.dividaBanco);
     }
-    c.patrimonioTotal = Math.max(0, c.dinheiro + (c.poupanca || 0) + valEmp);
+    c.patrimonioTotal = Math.max(0, c.dinheiro + (c.poupanca || 0) + (c.fundoPrevidencia || 0) + valEmp);
   }
 
   // Classe social absoluta (adultos por renda + patrimônio; crianças herdam a classe da família)
@@ -1175,6 +1243,16 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     jurosEmprestimoMes: JUROS_EMPRESTIMO_INICIAL_MES,
     jurosPoupancaMes: JUROS_EMPRESTIMO_INICIAL_MES * 0.5,
     ultimoDiaCorridaBancaria: -999,
+    depositoTesouro: 0,
+    modoPrevidencia: 'estatal',
+    contribuicaoEstatalPct: 0,
+    contribuicaoPrivadaPct: 0,
+    arrecadacaoPrevidenciaCiclo: 0,
+    arrecadacaoPrevidenciaMes: 0,
+    precoMercadoNegro: 0,
+    vendasMercadoNegroDia: 0,
+    ultimoDiaLogMercadoNegro: -999,
+    totalMultasMercadoNegro: 0,
     precoComidaMesAnterior: 4.35,
     populacaoReferencia: populacao,
     intensidadeOrcamento: 0,
@@ -1501,7 +1579,7 @@ function executarUmDiaMutavel(
   }
 
   // Banco: quem está sem dinheiro para comer saca da poupança (limitado ao dinheiro vivo do cofre)
-  estado.depositosBanco = vivos.reduce((s, c) => s + (c.poupanca || 0), 0);
+  estado.depositosBanco = somarDepositos(estado, vivos);
   for (const c of vivos) {
     if (c.poupanca > 0 && c.dinheiro < Math.max(4, estado.precoMedioComida * 2)) {
       sacarPoupanca(estado, c, Math.max(10, estado.precoMedioComida * 7));
@@ -1740,13 +1818,23 @@ function executarUmDiaMutavel(
     fazendeirosAutonomos.length +
     fazendasAvancadas.reduce((acc, e) => acc + e.funcionariosIds.length + 1, 0);
 
+  // Terra cultivável é limitada: só cabem ~16 agricultores autônomos por 60 habitantes.
+  // Sem esse limite, quem fica sem renda vira agricultor de subsistência, para de comprar comida e
+  // a demanda das empresas desaba (era a causa do colapso do emprego).
+  const limiteTerra = Math.max(8, Math.round(16 * escalaMundo(estado)));
+  let vagasTerra = limiteTerra - fazendeirosAutonomos.length;
+
   const razaoProdutores = trabalhadoresComida / Math.max(1, vivos.length);
   const escassezReal = estado.escassezUltimaRodada >= Math.max(2, Math.round(vivos.length * 0.06));
   const graosEscassos = razaoProdutores < 0.20 || escassezReal || sinalAltaPreco;
 
   if (graosEscassos && artesaosAutonomosElegiveis.length > 0) {
     artesaosAutonomosElegiveis.sort((a, b) => a.dinheiro - b.dinheiro);
-    const qtdMigrar = sinalAltaPreco || escassezReal ? Math.min(3, artesaosAutonomosElegiveis.length) : estado.dia % 2 === 0 ? 1 : 0;
+    const qtdMigrar = Math.min(
+      Math.max(0, vagasTerra),
+      sinalAltaPreco || escassezReal ? Math.min(3, artesaosAutonomosElegiveis.length) : estado.dia % 2 === 0 ? 1 : 0
+    );
+    vagasTerra -= qtdMigrar;
     for (let m = 0; m < qtdMigrar; m++) {
       const migrante = artesaosAutonomosElegiveis[m];
       migrante.profissao = 'fazendeiro';
@@ -1802,6 +1890,8 @@ function executarUmDiaMutavel(
       c.dinheiro < Math.max(4, estado.precoMedioComida * 1.1) &&
       c.profissao !== 'fazendeiro'
     ) {
+      // Fome manda: mesmo com a terra cheia, a pessoa planta para comer (a terra lotada rende menos)
+      vagasTerra -= 1;
       c.cargo = 'Autônomo';
       c.diasDesempregado = 0;
       c.profissao = 'fazendeiro';
@@ -1906,6 +1996,9 @@ function executarUmDiaMutavel(
   // Sob congelamento o sinal de preço não chega aos produtores: sem "urgência" de produzir mais
   const multUrgenciaOferta =
     !estado.congelamentoAtivo && (sinalAltaPreco || escassezReal) ? 1.28 : 1.0;
+  // Terra superlotada: o rendimento de cada agricultor autônomo cai
+  const fatorTerra =
+    fazendeirosAutonomos.length > limiteTerra ? limiteTerra / fazendeirosAutonomos.length : 1;
 
   for (const c of vivos) {
     c.comprouHoje = false;
@@ -1942,7 +2035,7 @@ function executarUmDiaMutavel(
       const fatorEstoque = c.graos >= 30 ? 0.45 : c.graos >= 18 ? 0.85 : 1.15;
       const rendimentoBase = Math.max(
         4,
-        Math.round((4.5 + (c.esforco / 100) * 2.5) * fatorEstoque * multUrgenciaOferta)
+        Math.round((4.5 + (c.esforco / 100) * 2.5) * fatorEstoque * multUrgenciaOferta * fatorTerra)
       );
       // Sob congelamento o fazendeiro não decide por "expectativa": se as padarias param de comprar,
       // o grão acumula em casa e o fatorEstoque acima já faz ele plantar menos
@@ -2647,6 +2740,68 @@ function executarUmDiaMutavel(
     }
   }
 
+  // MERCADO NEGRO: sob congelamento, quem não achou comida na loja compra por fora direto das padarias,
+  // acima do teto e sem imposto. A fiscalização pega uma parte e multa a padaria.
+  estado.vendasMercadoNegroDia = 0;
+  if (estado.congelamentoAtivo) {
+    const padariasComEstoque = empresasElo2.filter((e) => e.setor === 'padaria' && e.estoqueProduto >= 1);
+    // preço do mercado negro: custo real de reposição + prêmio de risco de 40% (nunca abaixo de 25% acima do teto)
+    const precoNegro = Number(
+      Math.max(estado.custoReposicaoVarejo * 1.4, estado.precoTeto * 1.25).toFixed(2)
+    );
+    const vendidoPorPadaria = new Map<number, number>();
+    let qtdNegro = 0;
+    for (const comp of compradores) {
+      if (comp.comprou > 0) continue;
+      const pad = padariasComEstoque.find((e) => e.estoqueProduto >= 1);
+      if (!pad) break;
+      const c = comp.agente;
+      const fatorCarteira = c.diasSemComer >= 2 ? 0.9 : c.diasSemComer >= 1 ? 0.6 : 0.35;
+      const aceita = Math.max(c.preco_aceitavel * 1.6, c.dinheiro * fatorCarteira);
+      if (c.dinheiro < precoNegro || precoNegro > aceita) continue;
+      c.dinheiro -= precoNegro;
+      c.totalGasto += precoNegro;
+      c.comida += 1;
+      c.comprouHoje = true;
+      c.ultimaAcao = `Comprou comida no mercado negro ($${precoNegro.toFixed(2)})`;
+      comp.comprou = 1;
+      pad.caixa += precoNegro;
+      pad.receitaCiclo += precoNegro;
+      pad.estoqueProduto -= 1;
+      pad.vendasDia += 1;
+      vendidoPorPadaria.set(pad.id, (vendidoPorPadaria.get(pad.id) ?? 0) + precoNegro);
+      qtdNegro += 1;
+    }
+    for (const [id, valor] of vendidoPorPadaria) {
+      const pad = empresasById.get(id);
+      if (!pad || Math.random() >= 0.08) continue;
+      const multa = Math.min(Math.max(0, pad.caixa), valor * 3);
+      pad.caixa -= multa;
+      estado.caixaGoverno += multa;
+      estado.arrecadacaoCiclo += multa;
+      estado.totalMultasMercadoNegro += multa;
+      if (multa >= 5) {
+        adicionarLog(
+          estado,
+          'mercado',
+          `Dia ${estado.dia}: Fiscalização flagrou ${pad.nome} vendendo acima do teto — multa de $${multa.toFixed(0)}.`
+        );
+      }
+    }
+    estado.vendasMercadoNegroDia = qtdNegro;
+    if (qtdNegro > 0) estado.precoMercadoNegro = precoNegro;
+    if (qtdNegro >= 3 && estado.dia - estado.ultimoDiaLogMercadoNegro >= 15) {
+      estado.ultimoDiaLogMercadoNegro = estado.dia;
+      adicionarLog(
+        estado,
+        'mercado',
+        `Dia ${estado.dia}: Mercado negro — ${qtdNegro} pessoa(s) compraram comida por fora a $${precoNegro.toFixed(2)} (teto oficial $${estado.precoTeto.toFixed(2)}).`
+      );
+    }
+  } else {
+    estado.precoMercadoNegro = 0;
+  }
+
   let compradoresSemComida = 0;
   for (const comp of compradores) {
     const c = comp.agente;
@@ -2893,15 +3048,22 @@ function executarUmDiaMutavel(
         } else if (func.diasSemComer >= 2) {
           saidas.push(fid);
           func.empresaId = null;
-          func.cargo = 'Autônomo';
-          func.profissao = 'fazendeiro';
-          func.aparencia = gerarAparenciaUnica('fazendeiro');
           func.adiantamentoCiclo = 0;
           func.salarioMensal = 0;
-          const nc = posFazenda(func.id, vivos.length, estado.mapaSeed);
-          func.homeX = nc.x;
-          func.homeY = nc.y;
-          func.ultimaAcao = `Deixou ${emp.nome} sem caixa para subsistência`;
+          if (vagasTerra > 0) {
+            vagasTerra -= 1;
+            func.cargo = 'Autônomo';
+            func.profissao = 'fazendeiro';
+            func.aparencia = gerarAparenciaUnica('fazendeiro');
+            const nc = posFazenda(func.id, vivos.length, estado.mapaSeed);
+            func.homeX = nc.x;
+            func.homeY = nc.y;
+            func.ultimaAcao = `Deixou ${emp.nome} sem caixa para subsistência`;
+          } else {
+            func.cargo = 'Desempregado';
+            func.diasDesempregado = 0;
+            func.ultimaAcao = `Deixou ${emp.nome} sem caixa e foi procurar outro emprego`;
+          }
         }
       }
     }
@@ -2936,15 +3098,22 @@ function executarUmDiaMutavel(
         }
         emp.dividaBanco = 0;
         dono.empresaId = null;
-        dono.cargo = 'Autônomo';
-        dono.profissao = 'fazendeiro';
-        dono.aparencia = gerarAparenciaUnica('fazendeiro');
         dono.adiantamentoCiclo = 0;
         dono.salarioMensal = 0;
-        const ncd = posFazenda(dono.id, vivos.length, estado.mapaSeed);
-        dono.homeX = ncd.x;
-        dono.homeY = ncd.y;
-        dono.ultimaAcao = `Encerrou ${emp.nome} sem caixa e foi para subsistência`;
+        if (vagasTerra > 0) {
+          vagasTerra -= 1;
+          dono.cargo = 'Autônomo';
+          dono.profissao = 'fazendeiro';
+          dono.aparencia = gerarAparenciaUnica('fazendeiro');
+          const ncd = posFazenda(dono.id, vivos.length, estado.mapaSeed);
+          dono.homeX = ncd.x;
+          dono.homeY = ncd.y;
+          dono.ultimaAcao = `Encerrou ${emp.nome} sem caixa e foi para subsistência`;
+        } else {
+          dono.cargo = 'Desempregado';
+          dono.diasDesempregado = 0;
+          dono.ultimaAcao = `Encerrou ${emp.nome} sem caixa e foi procurar emprego`;
+        }
         for (const fid of emp.funcionariosIds) {
           const f = vivosById.get(fid);
           if (f) {
@@ -2968,6 +3137,8 @@ function executarUmDiaMutavel(
   if (estado.dia % 30 === 0) {
     estado.arrecadacaoUltimoMes = Number(estado.arrecadacaoCiclo.toFixed(2));
     estado.arrecadacaoCiclo = 0;
+    estado.arrecadacaoPrevidenciaMes = Number(estado.arrecadacaoPrevidenciaCiclo.toFixed(2));
+    estado.arrecadacaoPrevidenciaCiclo = 0;
 
     // A dívida pública paga o juro de mercado (o mesmo do crédito bancário)
     const jurosDividaMes = estado.dividaPublica > 0 ? estado.dividaPublica * estado.jurosEmprestimoMes : 0;
@@ -3001,7 +3172,9 @@ function executarUmDiaMutavel(
     const gastoProgramasSociais = beneficiariosSociais.length * valorBeneficioUnit;
 
     const valorPensaoUnit =
-      estado.previdenciaPct > 0 ? Math.round(salPrivRefDia * (estado.previdenciaPct / 100)) : 0;
+      temPrevidenciaEstatal(estado) && estado.previdenciaPct > 0
+        ? Math.round(salPrivRefDia * (estado.previdenciaPct / 100))
+        : 0;
     const idososBeneficiarios =
       valorPensaoUnit > 0 ? vivos.filter((c) => c.idadeDias >= 65 * 365) : [];
     const gastoPrevidencia = idososBeneficiarios.length * valorPensaoUnit;
@@ -3031,6 +3204,18 @@ function executarUmDiaMutavel(
     let dividaEmitidaMes = 0;
     let moedaImpressaJurosMes = 0;
 
+    // Falta caixa: primeiro o Tesouro resgata o que tem aplicado no banco, só depois emite dívida
+    if (estado.caixaGoverno < totalGastosMes && estado.depositoTesouro > 0) {
+      const resgate = Math.min(
+        totalGastosMes - estado.caixaGoverno,
+        estado.depositoTesouro,
+        Math.max(0, estado.reservaBanco)
+      );
+      estado.depositoTesouro -= resgate;
+      estado.reservaBanco -= resgate;
+      estado.caixaGoverno += resgate;
+    }
+
     if (estado.caixaGoverno >= totalGastosMes) {
       estado.caixaGoverno -= totalGastosMes;
     } else {
@@ -3047,14 +3232,16 @@ function executarUmDiaMutavel(
 
     // Disburse Priority 1: Politicians & Civil Servants
     for (const p of politicosFolha) {
-      p.dinheiro += salPoliticoAtual;
-      p.totalGanho += salPoliticoAtual;
+      const descP = descontarPrevidencia(estado, p, salPoliticoAtual);
+      p.dinheiro += salPoliticoAtual - descP;
+      p.totalGanho += salPoliticoAtual - descP;
       p.foiAoMercadoHoje = true;
       p.ultimaAcao = `Recebeu subsídio político de $${salPoliticoAtual}`;
     }
     for (const s of servidoresFolha) {
-      s.dinheiro += salServidorAtual;
-      s.totalGanho += salServidorAtual;
+      const descS = descontarPrevidencia(estado, s, salServidorAtual);
+      s.dinheiro += salServidorAtual - descS;
+      s.totalGanho += salServidorAtual - descS;
       s.foiAoMercadoHoje = true;
       s.ultimaAcao = `Recebeu salário público de $${salServidorAtual}`;
     }
@@ -3078,6 +3265,27 @@ function executarUmDiaMutavel(
       idoso.beneficioPrevidenciaMes = valorPensaoUnit;
       idoso.recebeuBeneficioMes = true;
       idoso.ultimaAcao = `Recebeu aposentadoria (+65a): $${valorPensaoUnit}`;
+    }
+
+    // Previdência privada: quem tem 65+ recebe do próprio fundo, dividido pelos meses de vida esperados.
+    // O fundo continua no banco rendendo juros; o saque depende de o banco ter dinheiro vivo.
+    for (const c of vivos) {
+      if (c.idadeDias < 65 * 365 || (c.fundoPrevidencia || 0) <= 0) {
+        c.aposentadoriaPrivadaMes = 0;
+        continue;
+      }
+      const mesesRestantes = Math.max(12, Math.round((c.expectativaVidaAnos - c.idadeDias / 365) * 12));
+      const parcela = c.fundoPrevidencia / mesesRestantes;
+      const paga = Math.max(0, Math.min(parcela, c.fundoPrevidencia, estado.reservaBanco));
+      if (paga <= 0) continue;
+      c.fundoPrevidencia -= paga;
+      estado.reservaBanco -= paga;
+      c.dinheiro += paga;
+      c.totalGanho += paga;
+      c.aposentadoriaPrivadaMes = Number(paga.toFixed(2));
+      c.beneficioPrevidenciaMes += paga;
+      c.recebeuBeneficioMes = true;
+      c.ultimaAcao = `Recebeu aposentadoria privada: $${paga.toFixed(0)}`;
     }
 
     // Disburse Priority 3: Public Services back into local suppliers/workers (conserves money supply!)
@@ -3161,6 +3369,16 @@ function executarUmDiaMutavel(
       } else {
         gastoObras = 0;
       }
+    }
+
+    // Superávit: o que passa de uma reserva de 1 mês de gastos é aplicado no banco. Vira crédito para
+    // as empresas (o dinheiro volta para o povo como salário) e rende juros para o Tesouro.
+    const reservaCaixaGoverno = Math.max(50, gastosProgramados + jurosDividaMes);
+    if (estado.caixaGoverno > reservaCaixaGoverno + 10) {
+      const aplicar = estado.caixaGoverno - reservaCaixaGoverno;
+      estado.caixaGoverno -= aplicar;
+      estado.depositoTesouro += aplicar;
+      estado.reservaBanco += aplicar;
     }
 
     const totalComObras = totalGastosMes + gastoObras;
@@ -3372,14 +3590,45 @@ function executarUmDiaMutavel(
         continue;
       }
 
+      // Empresa zumbi: sem funcionários, estoque encalhado há mais de 45 dias e quase sem vendas.
+      // Fecha as portas (antes ficava aberta derrubando o preço do atacado e travando o setor).
+      if (
+        funcsAtivos.length === 0 &&
+        emp.encalheDias >= 45 &&
+        emp.receitaUltimoCiclo < emp.proLabore * 0.5
+      ) {
+        emp.ativa = false;
+        estado.falencias += 1;
+        const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
+        estado.reservaBanco += pagoBanco;
+        const sobra = Math.max(0, emp.caixa - pagoBanco);
+        dono.dinheiro += sobra;
+        dono.totalGanho += sobra;
+        emp.caixa = 0;
+        emp.dividaBanco = 0;
+        dono.empresaId = null;
+        dono.cargo = 'Desempregado';
+        dono.diasDesempregado = 0;
+        dono.salarioMensal = 0;
+        dono.adiantamentoCiclo = 0;
+        dono.ultimaAcao = `Fechou ${emp.nome} por falta de clientes`;
+        adicionarLog(
+          estado,
+          'empresa',
+          `Dia ${estado.dia}: ${emp.nome} fechou as portas — estoque parado há ${emp.encalheDias} dias e sem clientes.`
+        );
+        continue;
+      }
+
       for (const f of funcsAtivos) {
         const liquidoFolha = Math.max(0, f.salarioMensal - f.adiantamentoCiclo);
         f.adiantamentoCiclo = 0;
         const pg = Math.min(liquidoFolha, emp.caixa);
         if (pg > 0) {
           emp.caixa -= pg;
-          f.dinheiro += pg;
-          f.totalGanho += pg;
+          const descontos = descontarPrevidencia(estado, f, pg);
+          f.dinheiro += pg - descontos;
+          f.totalGanho += pg - descontos;
           f.foiAoMercadoHoje = true;
           f.ultimaAcao = `Recebeu salário mensal de $${pg.toFixed(0)} (${emp.nome})`;
         }
@@ -3398,8 +3647,9 @@ function executarUmDiaMutavel(
       if (caixaDisponivelPro >= 4 && proLiquido > 0) {
         const proPago = Math.min(proLiquido, caixaDisponivelPro * 0.78);
         emp.caixa -= proPago;
-        dono.dinheiro += proPago;
-        dono.totalGanho += proPago;
+        const descontosPro = descontarPrevidencia(estado, dono, proPago);
+        dono.dinheiro += proPago - descontosPro;
+        dono.totalGanho += proPago - descontosPro;
       }
 
       const capitalGiro =
@@ -3412,7 +3662,8 @@ function executarUmDiaMutavel(
       );
       if (emp.caixa > reservaOperacional + 15) {
         const excedente = emp.caixa - reservaOperacional;
-        const lucroDono = excedente * 0.78;
+        // O dono reinveste parte do lucro (antes levava 78% para casa e a empresa nunca tinha caixa para contratar)
+        const lucroDono = excedente * 0.5;
         emp.caixa -= lucroDono;
         dono.dinheiro += lucroDono;
         dono.totalGanho += lucroDono;
@@ -3805,28 +4056,35 @@ function executarUmDiaMutavel(
 
       if (empreendedores.length > 0 && Math.random() < (haGiganteCaro ? 0.72 : 0.48)) {
         const dono = empreendedores[0];
+        // O empreendedor olha o mercado antes de abrir: não entra em setor saturado
+        // (estoque encalhado ou empresas demais para a população). Antes quase todo mundo abria padaria.
+        const ativasHoje = estado.empresas.filter((e) => e.ativa);
+        const doSetor = (st: SetorEmpresa) => ativasHoje.filter((e) => e.setor === st);
+        const encalheMedio = (st: SetorEmpresa) => {
+          const fs = doSetor(st);
+          return fs.length > 0 ? fs.reduce((s2, e) => s2 + e.encalheDias, 0) / fs.length : 0;
+        };
+        const maxPorSetor: Record<SetorEmpresa, number> = {
+          padaria: Math.max(1, Math.round(vivos.length / 20)),
+          mercado: Math.max(2, Math.round(vivos.length / 12)),
+          fazenda_avancada: Math.max(1, Math.round(vivos.length / 25)),
+          fabrica: Math.max(1, Math.round(vivos.length / 30)),
+          luxo: Math.max(1, Math.round(vivos.length / 45)),
+        };
+        const setorLivre = (st: SetorEmpresa) =>
+          doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
+        const preferidos: SetorEmpresa[] =
+          dono.profissao === 'comerciante'
+            ? ['mercado', 'padaria', 'fabrica']
+            : dono.profissao === 'fazendeiro'
+              ? ['fazenda_avancada', 'padaria', 'mercado']
+              : ['padaria', 'fabrica', 'mercado', 'luxo'];
+        // Falta comida nas lojas: padaria e mercado passam na frente
+        if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
+        const setores = preferidos.filter(setorLivre);
+        if (setores.length === 0) continue; // mercado saturado: ninguém abre negócio novo
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
-        if (dono.empresaId !== null) {
-          const antiga = empresasById.get(dono.empresaId);
-          if (antiga) {
-            antiga.funcionariosIds = antiga.funcionariosIds.filter((id) => id !== dono.id);
-          }
-          dono.empresaId = null;
-        }
-
-        const escalaSetores = escalaMundo(estado);
-        const precisaPadaria =
-          ativasAgora.filter((e) => e.setor === 'padaria').length < Math.round(2 * escalaSetores);
-        const precisaMercado =
-          ativasAgora.filter((e) => e.setor === 'mercado').length < Math.round(3 * escalaSetores);
-        const setores: SetorEmpresa[] = precisaPadaria
-          ? ['padaria']
-          : precisaMercado || dono.profissao === 'comerciante'
-            ? ['mercado', 'padaria']
-            : dono.profissao === 'fazendeiro'
-              ? ['fazenda_avancada', 'padaria']
-              : ['padaria', 'fabrica', 'mercado', 'luxo'];
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
         const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : 200;
 
@@ -3849,6 +4107,14 @@ function executarUmDiaMutavel(
         }
 
         if (capProprio > 0) {
+          // Só larga o emprego antigo quando o negócio novo de fato abre
+          if (dono.empresaId !== null) {
+            const antiga = empresasById.get(dono.empresaId);
+            if (antiga) {
+              antiga.funcionariosIds = antiga.funcionariosIds.filter((id) => id !== dono.id);
+            }
+            dono.empresaId = null;
+          }
           const salMercadoBase = Math.max(
             pisoSobrevivencia,
             Math.round((estado.salarioMedioMensal || pisoSobrevivencia * 1.25) * 1.02)
@@ -3878,6 +4144,55 @@ function executarUmDiaMutavel(
     }
     }
 
+    // 9b2. Consumo das famílias com folga: quem tem muito mais do que precisa gasta parte em serviços
+    // e bens (reformas, móveis, luxo). Esse dinheiro volta como renda de artesãos e fábricas.
+    // Sem isso, o lucro se concentrava nos ricos, parava no banco e a demanda das empresas sumia.
+    {
+      const folgaMinima = Math.max(150, avgPriceTemp * 90);
+      const artesaosServico = vivos.filter(
+        (c) => c.profissao === 'artesao' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
+      );
+      const fabricasEluxo = estado.empresas.filter(
+        (e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo')
+      );
+      const taxaConsumo = Math.max(0, estado.aliquotaImposto / 100);
+      for (const c of vivos) {
+        if (c.idadeDias < 18 * 365) continue;
+        const riqueza = c.dinheiro + (c.poupanca || 0);
+        if (riqueza <= folgaMinima * 2) continue;
+        const gasto = (riqueza - folgaMinima * 2) * 0.05;
+        if (gasto < 5) continue;
+        if (c.dinheiro < gasto) sacarPoupanca(estado, c, gasto - c.dinheiro);
+        const pago = Math.min(gasto, c.dinheiro);
+        if (pago < 5) continue;
+        c.dinheiro -= pago;
+        c.totalGasto += pago;
+        const base = pago / (1 + taxaConsumo);
+        estado.caixaGoverno += pago - base;
+        estado.arrecadacaoCiclo += pago - base;
+        // metade em serviços de artesãos autônomos, metade em bens de fábricas e ateliês
+        const parteServico = artesaosServico.length > 0 ? (fabricasEluxo.length > 0 ? 0.5 : 1) : 0;
+        if (parteServico > 0) {
+          const art = artesaosServico[Math.floor(Math.random() * artesaosServico.length)];
+          art.dinheiro += base * parteServico;
+          art.totalGanho += base * parteServico;
+          art.rendaAutonomaCiclo += base * parteServico;
+        }
+        const restante = base * (1 - parteServico);
+        if (restante > 0) {
+          if (fabricasEluxo.length > 0) {
+            const fab = fabricasEluxo[Math.floor(Math.random() * fabricasEluxo.length)];
+            fab.caixa += restante;
+            fab.receitaCiclo += restante;
+          } else {
+            const recebedor = vivos[Math.floor(Math.random() * vivos.length)];
+            recebedor.dinheiro += restante;
+            recebedor.totalGanho += restante;
+          }
+        }
+      }
+    }
+
     // 9c. MERCADO BANCÁRIO
     // (a) Poupança rende o juro do mês (o banco passa a dever mais aos depositantes)
     for (const c of vivos) {
@@ -3886,6 +4201,12 @@ function executarUmDiaMutavel(
         c.poupanca += rendimento;
         c.totalGanho += rendimento;
       }
+      if ((c.fundoPrevidencia || 0) > 0 && estado.jurosPoupancaMes > 0) {
+        c.fundoPrevidencia += c.fundoPrevidencia * estado.jurosPoupancaMes;
+      }
+    }
+    if (estado.depositoTesouro > 0 && estado.jurosPoupancaMes > 0) {
+      estado.depositoTesouro += estado.depositoTesouro * estado.jurosPoupancaMes;
     }
     // (b) Decisão de poupar: guarda parte do que sobra além de ~1 mês de comida.
     //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
@@ -3901,7 +4222,7 @@ function executarUmDiaMutavel(
         sacarPoupanca(estado, c, c.poupanca * 0.15);
       }
     }
-    estado.depositosBanco = vivos.reduce((s, c) => s + (c.poupanca || 0), 0);
+    estado.depositosBanco = somarDepositos(estado, vivos);
 
     // (c) Juro de mercado: sobe quando o crédito disponível está quase todo emprestado e com inflação;
     //     cai quando sobra dinheiro parado no banco
@@ -3914,7 +4235,8 @@ function executarUmDiaMutavel(
     const precoRef = estado.precoComidaMesAnterior > 0 ? estado.precoComidaMesAnterior : avgPriceTemp;
     const inflacaoMes = limitar(estado.precoMedioComida / precoRef - 1, -0.1, 0.1);
     estado.precoComidaMesAnterior = Number((precoRef * 0.6 + estado.precoMedioComida * 0.4).toFixed(3));
-    const jurosAlvo = 0.006 + 0.05 * utilizacao * utilizacao + Math.max(0, inflacaoMes) * 0.5;
+    // Só inflação acima de ~0,5% a.m. pesa no juro (oscilação normal do preço da comida não conta)
+    const jurosAlvo = 0.006 + 0.05 * utilizacao * utilizacao + Math.max(0, inflacaoMes - 0.005) * 0.3;
     estado.jurosEmprestimoMes = Number(
       limitar(estado.jurosEmprestimoMes * 0.7 + jurosAlvo * 0.3, 0.003, 0.15).toFixed(4)
     );
@@ -4220,8 +4542,9 @@ function executarUmDiaMutavel(
       recolherAoEstado(imposto);
       const cota = (espolio - imposto) / herdeiros.length;
       // A poupança passa de conta para conta (não precisa sair do banco)
-      const impostoPoupanca = (falecido.poupanca || 0) * aliquotaHeranca;
-      const cotaPoupanca = ((falecido.poupanca || 0) - impostoPoupanca) / herdeiros.length;
+      const saldoBanco = (falecido.poupanca || 0) + (falecido.fundoPrevidencia || 0);
+      const impostoPoupanca = saldoBanco * aliquotaHeranca;
+      const cotaPoupanca = (saldoBanco - impostoPoupanca) / herdeiros.length;
       if (impostoPoupanca > 0) {
         const recebido = Math.min(impostoPoupanca, Math.max(0, estado.reservaBanco));
         estado.reservaBanco -= recebido;
@@ -4238,15 +4561,17 @@ function executarUmDiaMutavel(
     } else {
       // Herança vacante: o Estado fica com tudo; a poupança sai do banco até onde houver dinheiro no cofre
       recolherAoEstado(espolio);
-      if ((falecido.poupanca || 0) > 0) {
-        const recebido = Math.min(falecido.poupanca, Math.max(0, estado.reservaBanco));
+      const saldoBancoVacante = (falecido.poupanca || 0) + (falecido.fundoPrevidencia || 0);
+      if (saldoBancoVacante > 0) {
+        const recebido = Math.min(saldoBancoVacante, Math.max(0, estado.reservaBanco));
         estado.reservaBanco -= recebido;
         recolherAoEstado(recebido);
       }
     }
     falecido.poupanca = 0;
+    falecido.fundoPrevidencia = 0;
   }
-  estado.depositosBanco = sobreviventesPosMorte.reduce((s, c) => s + (c.poupanca || 0), 0);
+  estado.depositosBanco = somarDepositos(estado, sobreviventesPosMorte);
 
   // 11c. Real Total Fertility Rate (TFR - Filhos/Mulher), Demographic Transition & Anti-Extinction (<30)
   let vivosCount = sobreviventesPosMorte.length;
@@ -4597,6 +4922,8 @@ function executarUmDiaMutavel(
         estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0).toFixed(2)
       ),
       jurosEmprestimoAnualPct: Number(((Math.pow(1 + estado.jurosEmprestimoMes, 12) - 1) * 100).toFixed(1)),
+      precoMercadoNegro: estado.precoMercadoNegro,
+      depositoTesouro: Number(estado.depositoTesouro.toFixed(2)),
     });
     if (estado.historico.length > 240) {
       estado.historico.shift();
@@ -4862,6 +5189,42 @@ export function alterarAlavancagem(estadoAtual: EstadoSimulacao, novaAlavancagem
     'politica',
     `Dia ${estado.dia}: Banco Central fixou a alavancagem máxima dos bancos em ${alav}x (reserva mínima de ${(100 / alav).toFixed(alav >= 10 ? 0 : 1)}% dos depósitos).`
   );
+  return estado;
+}
+
+export function alterarPrevidencia(
+  estadoAtual: EstadoSimulacao,
+  campos: Partial<
+    Pick<EstadoSimulacao, 'modoPrevidencia' | 'contribuicaoEstatalPct' | 'contribuicaoPrivadaPct' | 'previdenciaPct'>
+  >
+): EstadoSimulacao {
+  const modo = campos.modoPrevidencia ?? estadoAtual.modoPrevidencia;
+  const contribuicaoEstatalPct = Math.max(
+    0,
+    Math.min(40, Math.round(campos.contribuicaoEstatalPct ?? estadoAtual.contribuicaoEstatalPct))
+  );
+  const contribuicaoPrivadaPct = Math.max(
+    0,
+    Math.min(40, Math.round(campos.contribuicaoPrivadaPct ?? estadoAtual.contribuicaoPrivadaPct))
+  );
+  const previdenciaPct = Math.max(0, Math.min(100, Math.round(campos.previdenciaPct ?? estadoAtual.previdenciaPct)));
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    modoPrevidencia: modo,
+    contribuicaoEstatalPct,
+    contribuicaoPrivadaPct,
+    previdenciaPct,
+    logs: [...estadoAtual.logs],
+  };
+  if (modo !== estadoAtual.modoPrevidencia) {
+    const nomes: Record<ModoPrevidencia, string> = {
+      nenhuma: 'sem previdência',
+      estatal: 'previdência estatal (repartição)',
+      privada: 'previdência privada (capitalização)',
+      ambas: 'previdência estatal + privada',
+    };
+    adicionarLog(estado, 'politica', `Dia ${estado.dia}: Reforma da Previdência — o país passa a ter ${nomes[modo]}.`);
+  }
   return estado;
 }
 
