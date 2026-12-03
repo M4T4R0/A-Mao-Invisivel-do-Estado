@@ -115,6 +115,26 @@ export const AJUDA: Record<string, TextoAjuda> = {
     texto:
       'Os cidadãos guardam no banco o dinheiro que sobra. O banco empresta esse dinheiro a empresários, e quem depositou continua com o saldo: o crédito cria dinheiro novo. O juro é de mercado: sobe quando o banco já emprestou quase tudo ou quando há inflação, e cai quando sobra dinheiro parado. Juro alto faz as pessoas pouparem mais e as empresas tomarem menos crédito; juro baixo faz o contrário.',
   },
+  bancoCentral: {
+    titulo: 'Banco Central e Selic',
+    texto:
+      'A Selic é o juro básico da economia. Ela é o piso do juro que os bancos cobram, paga os títulos da dívida pública e puxa o rendimento da poupança. Selic alta deixa o crédito caro e faz as pessoas guardarem mais dinheiro no banco em vez de gastar: sobra menos dinheiro disputando comida na prateleira e os preços sobem menos. O efeito demora meses e custa caro: menos empresas abrem e a dívida do governo fica mais pesada.',
+  },
+  copom: {
+    titulo: 'Quem define a Selic',
+    texto:
+      'Copom (meta): o Banco Central é independente. A cada 45 dias ele olha a inflação dos últimos 12 meses e ajusta a Selic para levá-la à meta (sobe quando a inflação passa da meta, corta quando fica abaixo), em passos de 0,25 até 1,5 ponto. Presidente decide: você fixa a Selic na mão, inclusive em valores que nenhum Banco Central sério escolheria.',
+  },
+  selic: {
+    titulo: 'Taxa Selic',
+    texto:
+      'Juro básico ao ano. O empréstimo dos bancos custa a Selic mais um spread; a poupança paga pelo menos 70% da Selic; a dívida pública rende a Selic. Com a Selic alta, as pessoas deixam menos dinheiro na carteira (só uns 15 dias de comida) e mandam o resto para o banco.',
+  },
+  metaInflacao: {
+    titulo: 'Meta de inflação',
+    texto:
+      'A inflação anual que o Copom tenta alcançar (no Brasil, 3%). A inflação aqui é medida pelo preço médio da comida, como um IPCA da vila. Meta baixa = Copom mais duro, Selic mais alta.',
+  },
   alavancagem: {
     titulo: 'Alavancagem dos bancos',
     texto:

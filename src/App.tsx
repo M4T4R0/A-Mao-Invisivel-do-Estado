@@ -10,6 +10,8 @@ import {
   alterarServicosPublicos,
   alterarAlavancagem,
   alterarPrevidencia,
+  alterarPoliticaMonetaria,
+  ModoCopom,
   ModoPrevidencia,
   aplicarProgramaSocial,
   avancarDias,
@@ -26,6 +28,7 @@ import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
+import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
@@ -185,6 +188,13 @@ export default function App() {
     []
   );
 
+  const handleChangePoliticaMonetaria = useCallback(
+    (campos: { modoCopom?: ModoCopom; selicAnualPct?: number; metaInflacaoPct?: number }) => {
+      setEstado((prev) => alterarPoliticaMonetaria(prev, campos));
+    },
+    []
+  );
+
   const handleChangeServicosPublicos = useCallback(
     (campos: {
       previdenciaPct?: number;
@@ -333,8 +343,11 @@ export default function App() {
                 <div className="text-base font-semibold font-mono-tabular text-sky-400">
                   ${estado.precoMedioComida.toFixed(2)}
                 </div>
-                <div className="text-[11px] text-slate-400 font-mono-tabular">
-                  {estado.estoqueTotalLojas} em estoque
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {(estado.precosMensais?.length ?? 0) >= 8
+                    ? `Infl. ${(estado.inflacao12mPct ?? 0).toFixed(1).replace('.', ',')}%`
+                    : `${estado.estoqueTotalLojas} em estoque`}{' '}
+                  · Selic {(estado.selicAnualPct ?? 0).toFixed(2).replace('.', ',')}%
                 </div>
               </div>
               <div className="hidden lg:block px-3 py-2">
@@ -488,6 +501,7 @@ export default function App() {
             servidoresVivos={resumo.servidoresVivos}
             precoMercadoNegro={estado.congelamentoAtivo ? estado.precoMercadoNegro : 0}
           >
+            <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
           </GovernmentPanel>
