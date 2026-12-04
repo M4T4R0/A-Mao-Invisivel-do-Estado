@@ -77,7 +77,7 @@ function tratar(estado: EstadoSimulacao, c: Cidadao, vivos: Cidadao[], stats: { 
     c.ultimaAcao = `Tratado no posto de saúde (${d.nome})`;
     return;
   }
-  const preco = Math.max(1, (estado.precoMedioComida || 4) * 4);
+  const preco = Math.max(1, (estado.precoMedioComida || 1.76) * 2.5 * 4);
   if (c.dinheiro >= preco) {
     c.dinheiro -= preco;
     c.totalGasto += preco;
