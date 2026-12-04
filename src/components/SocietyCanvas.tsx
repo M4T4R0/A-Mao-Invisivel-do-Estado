@@ -181,6 +181,16 @@ export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: numb
 }
 
 
+/** Tamanho fixo do mundo em pixels (proporção igual em qualquer tela: o mapa nunca estica). */
+export const MUNDO_W = 1200;
+export const MUNDO_H = 800;
+
+/** Mantém a câmera por perto do mundo. O mar em volta é navegável: a borda pode chegar até o centro da tela. */
+function prenderVisaoEm(v: { z: number; x: number; y: number }, w: number, h: number): void {
+  v.x = Math.min(w * 0.5, Math.max(w * 0.5 - MUNDO_W * v.z, v.x));
+  v.y = Math.min(h * 0.5, Math.max(h * 0.5 - MUNDO_H * v.z, v.y));
+}
+
 /** Cache do terreno desenhado, com os dados derivados dele (costa, pontos de pesca). */
 interface CacheTerreno {
   seed: number;
@@ -1466,10 +1476,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   velocidadeRef.current = velocidade;
 
   // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
+  // O mundo tem proporção FIXA (MUNDO_W x MUNDO_H) em qualquer aparelho: a tela é só uma janela para ele.
+  // Zoom 100% = o mundo cobre a tela inteira sem esticar (no celular em pé aparece um recorte; arraste ou afaste o zoom).
+  // view.z é a escala total (pixels da tela por pixel do mundo); ZOOM_* são relativos ao 100%.
   const ZOOM_MAX = 6;
-  const ZOOM_MIN = 0.6;
+  const ZOOM_MIN = 0.45;
   const viewRef = useRef({ z: 1, x: 0, y: 0 });
-  const tamanhoRef = useRef({ w: 800, h: 460 });
+  /** w/h = janela (pixels da tela); escala100 = escala do zoom 100% */
+  const tamanhoRef = useRef({ w: 800, h: 460, escala100: 1 });
   const [zoomUi, setZoomUi] = useState(1);
   const zoomMostradoRef = useRef(1);
   const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
@@ -1515,19 +1529,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const ponteirosRef = useRef(new Map<number, { x: number; y: number }>());
   const arrasteRef = useRef({ moveu: false, iniX: 0, iniY: 0, distPinca: 0 });
 
+  const prenderVisao = (v: { z: number; x: number; y: number }) => {
+    const { w, h } = tamanhoRef.current;
+    prenderVisaoEm(v, w, h);
+  };
   const limitarVisao = () => {
     const v = viewRef.current;
-    const { w, h } = tamanhoRef.current;
-    v.z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z));
-    // O mar em volta é navegável: a borda do mundo pode chegar até o centro da tela
-    v.x = Math.min(w * 0.5, Math.max(w * (1 - v.z) - w * 0.5, v.x));
-    v.y = Math.min(h * 0.5, Math.max(h * (1 - v.z) - h * 0.5, v.y));
-    setZoomUi(v.z);
+    const { escala100 } = tamanhoRef.current;
+    v.z = Math.min(ZOOM_MAX * escala100, Math.max(ZOOM_MIN * escala100, v.z));
+    prenderVisao(v);
+    setZoomUi(v.z / escala100);
   };
   /** Muda o zoom mantendo o ponto (cx, cy) da tela parado embaixo do cursor */
   const zoomEm = (fator: number, cx: number, cy: number) => {
     const v = viewRef.current;
-    const nz = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.z * fator));
+    const esc = tamanhoRef.current.escala100;
+    const nz = Math.min(ZOOM_MAX * esc, Math.max(ZOOM_MIN * esc, v.z * fator));
     const wx = (cx - v.x) / v.z;
     const wy = (cy - v.y) / v.z;
     v.z = nz;
@@ -1540,7 +1557,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     zoomEm(fator, w / 2, h / 2);
   };
   const resetarVisao = () => {
-    viewRef.current = { z: 1, x: 0, y: 0 };
+    const { w, h, escala100 } = tamanhoRef.current;
+    viewRef.current = {
+      z: escala100,
+      x: w / 2 - (MUNDO_W / 2) * escala100,
+      y: h / 2 - (MUNDO_H / 2) * escala100,
+    };
     setZoomUi(1);
   };
 
@@ -1638,22 +1660,37 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     if (!canvas || !container) return;
 
     let animFrame = 0;
-    let width = 800;
-    let height = 460;
+    // width/height = tamanho do MUNDO (fixo). vw/vh = janela (tela) do aparelho.
+    const width = MUNDO_W;
+    const height = MUNDO_H;
+    let vw = 800;
+    let vh = 460;
+    let primeiraVez = true;
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
-      width = Math.max(320, Math.floor(rect.width));
-      height = Math.max(360, Math.floor(rect.height));
-      canvas.width = width;
-      canvas.height = height;
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      terrainCacheRef.current = null;
-      tamanhoRef.current = { w: width, h: height };
+      vw = Math.max(200, Math.floor(rect.width));
+      vh = Math.max(200, Math.floor(rect.height));
+      canvas.width = vw;
+      canvas.height = vh;
+      canvas.style.width = `${vw}px`;
+      canvas.style.height = `${vh}px`;
+      // 100% = o mundo cobre a tela sem esticar
+      const nova = Math.max(vw / MUNDO_W, vh / MUNDO_H);
       const v = viewRef.current;
-      v.x = Math.min(0, Math.max(width * (1 - v.z), v.x));
-      v.y = Math.min(0, Math.max(height * (1 - v.z), v.y));
+      const antiga = tamanhoRef.current.escala100;
+      const rel = primeiraVez ? 1 : v.z / antiga;
+      // Mantém o ponto do mundo que estava no centro da tela
+      const cx = primeiraVez ? MUNDO_W / 2 : (tamanhoRef.current.w / 2 - v.x) / v.z;
+      const cy = primeiraVez ? MUNDO_H / 2 : (tamanhoRef.current.h / 2 - v.y) / v.z;
+      tamanhoRef.current = { w: vw, h: vh, escala100: nova };
+      v.z = rel * nova;
+      v.x = vw / 2 - cx * v.z;
+      v.y = vh / 2 - cy * v.z;
+      prenderVisaoEm(v, vw, vh);
+      primeiraVez = false;
+      zoomMostradoRef.current = v.z / nova;
+      setZoomUi(v.z / nova);
     };
 
     resize();
@@ -1678,22 +1715,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#163D5C';
-      ctx.fillRect(0, 0, width, height);
+      ctx.fillRect(0, 0, vw, vh);
       const visao = viewRef.current;
       if (seguirRef.current && selectedIdRef.current !== null) {
         const alvo = posMapRef.current.get(selectedIdRef.current);
         if (alvo) {
           // Segue o cidadão com suavidade, aproximando um pouco se o zoom estiver no mapa inteiro
-          if (visao.z < 2.5) visao.z += (2.5 - visao.z) * 0.1;
-          const ax = width / 2 - alvo.x * width * visao.z;
-          const ay = height / 2 - alvo.y * height * visao.z;
+          const esc = tamanhoRef.current.escala100;
+          if (visao.z < 2.5 * esc) visao.z += (2.5 * esc - visao.z) * 0.1;
+          const ax = vw / 2 - alvo.x * width * visao.z;
+          const ay = vh / 2 - alvo.y * height * visao.z;
           visao.x += (ax - visao.x) * 0.12;
           visao.y += (ay - visao.y) * 0.12;
-          visao.x = Math.min(width * 0.5, Math.max(width * (1 - visao.z) - width * 0.5, visao.x));
-          visao.y = Math.min(height * 0.5, Math.max(height * (1 - visao.z) - height * 0.5, visao.y));
-          if (Math.abs(visao.z - zoomMostradoRef.current) > 0.02) {
-            zoomMostradoRef.current = visao.z;
-            setZoomUi(visao.z);
+          prenderVisaoEm(visao, vw, vh);
+          if (Math.abs(visao.z / esc - zoomMostradoRef.current) > 0.02) {
+            zoomMostradoRef.current = visao.z / esc;
+            setZoomUi(visao.z / esc);
           }
         }
       }
@@ -1702,9 +1739,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
         const passo = 34;
         const x0 = Math.floor(-visao.x / visao.z / passo) - 1;
-        const x1 = Math.ceil((width - visao.x) / visao.z / passo) + 1;
+        const x1 = Math.ceil((vw - visao.x) / visao.z / passo) + 1;
         const y0 = Math.floor(-visao.y / visao.z / passo) - 1;
-        const y1 = Math.ceil((height - visao.y) / visao.z / passo) + 1;
+        const y1 = Math.ceil((vh - visao.y) / visao.z / passo) + 1;
         for (let gx = x0; gx <= x1; gx++) {
           for (let gy = y0; gy <= y1; gy++) {
             const wx = gx * passo;
@@ -2162,7 +2199,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       // Nomes: no selecionado e no que está sob o cursor (sempre), em todos com o botão "Nomes" ou com zoom alto.
       // O texto tem tamanho fixo na tela, qualquer que seja o zoom.
       {
-        const todos = mostrarNomesRef.current || visao.z >= 3;
+        const zRel = visao.z / tamanhoRef.current.escala100;
+        const todos = mostrarNomesRef.current || zRel >= 3;
         const z = visao.z;
         ctx.font = `600 ${11 / z}px "Plus Jakarta Sans", sans-serif`;
         ctx.textAlign = 'center';
@@ -2194,7 +2232,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         for (const emp of empresasRef.current) {
           if (!emp.ativa) continue;
           const destaque = empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id;
-          if (!destaque && !(mostrarNomesRef.current && visao.z >= 1.6)) continue;
+          if (!destaque && !(mostrarNomesRef.current && zRel >= 1.6)) continue;
           const sede = sedeEmpresa(cacheTerreno, emp);
           const texto = emp.nome;
           const larg = ctx.measureText(texto).width + 8 / z;
@@ -2243,8 +2281,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       if (escondidosRef.current.has(c.id) && c.id !== selectedIdRef.current) continue;
       const p = posMapRef.current.get(c.id);
       const v = viewRef.current;
-      const px = (p ? p.x : c.x) * rect.width * v.z + v.x;
-      const py = (p ? p.y : c.y) * rect.height * v.z + v.y;
+      const px = (p ? p.x : c.x) * MUNDO_W * v.z + v.x;
+      const py = (p ? p.y : c.y) * MUNDO_H * v.z + v.y;
       const dist = Math.hypot(mx - px, my - py);
       if (dist < closestDist) {
         closestDist = dist;
@@ -2269,8 +2307,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     for (const emp of empresas) {
       if (!emp.ativa) continue;
       const sede = sedeEmpresa(cacheT, emp);
-      const dx = wx - sede.x * rect.width;
-      const dy = wy - sede.y * rect.height;
+      const dx = wx - sede.x * MUNDO_W;
+      const dy = wy - sede.y * MUNDO_H;
       const meia = emp.porto ? 26 : 18;
       if (dx >= -meia && dx <= meia && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
         const d = Math.hypot(dx, dy + 4);
@@ -2296,8 +2334,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     let melhorD = Infinity;
     for (const h of casas ?? []) {
       const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
-      const dx = wx - pos.x * rect.width;
-      const dy = wy - pos.y * rect.height;
+      const dx = wx - pos.x * MUNDO_W;
+      const dy = wy - pos.y * MUNDO_H;
       const mx = h.predio ? 13 : 11;
       if (dx >= -mx && dx <= mx && dy >= (h.predio ? -27 : -15) && dy <= 8) {
         const d = Math.hypot(dx, dy + 6);
@@ -2403,7 +2441,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         window.setTimeout(() => setAviso(null), 1800);
         return;
       }
-      onAdicionarMob(mx / rect.width, my / rect.height);
+      onAdicionarMob(mx / MUNDO_W, my / MUNDO_H);
       return;
     }
     const hit = findAgentAt(e.clientX, e.clientY);
