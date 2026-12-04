@@ -38,6 +38,7 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { FichaMini } from './components/FichaMini';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
@@ -427,12 +428,35 @@ export default function App() {
           ruinas={estado.ruinas}
           lazerLocais={estado.lazerLocais}
           onFaseDia={setFaseDia}
+          trafego={estado.trafego}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);
             if (id !== null) setEmpresaSelId(null);
           }}
         />
+
+        {/* Ficha resumida do cidadão selecionado (à esquerda, para não cobrir as fichas de casa/empresa à direita) */}
+        {!preparando && !soMapa && selectedId !== null && (
+          <div className="pointer-events-none absolute bottom-16 left-3 z-10 flex items-end">
+            <FichaMini
+              cidadao={estado.cidadaos.find((c) => c.id === selectedId && c.vivo) ?? null}
+              casas={estado.casas ?? []}
+              empresas={estado.empresas}
+              faseDia={faseDia}
+              onFechar={() => setSelectedId(null)}
+              onAbrirCasa={(id) => {
+                setCasaSelId(id);
+                setEmpresaSelId(null);
+              }}
+              onAbrirEmpresa={(id) => {
+                setEmpresaSelId(id);
+                setCasaSelId(null);
+              }}
+              onFichaCompleta={() => document.getElementById('ficha-cidadao')?.scrollIntoView({ behavior: 'smooth' })}
+            />
+          </div>
+        )}
 
         {/* Ficha da casa clicada no mapa */}
         {!preparando && !soMapa && casaSelId !== null && (
@@ -615,6 +639,7 @@ export default function App() {
         <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
           {painelIndicadores('')}
           <IndicadoresAvancados estado={estado} />
+          <div id="ficha-cidadao" />
           <CitizenPanel
             cidadaos={estado.cidadaos}
             empresas={estado.empresas}

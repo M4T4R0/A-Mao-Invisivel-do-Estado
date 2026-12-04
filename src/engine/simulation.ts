@@ -457,6 +457,8 @@ export interface EstadoSimulacao {
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
+  /** Trânsito de pedestres numa grade sobre o mapa (TRAFEGO_W x TRAFEGO_H): onde passa mais gente, a estrada de terra é mais larga. */
+  trafego?: number[];
   /** Tavernas e teatros (saves antigos não têm). */
   lazerLocais?: EstabelecimentoLazer[];
   nextLazerId?: number;
@@ -3011,6 +3013,181 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 }
 
 
+
+export const TRAFEGO_W = 128;
+export const TRAFEGO_H = 80;
+
+const CW = TRAFEGO_W / 2;
+const CH = TRAFEGO_H / 2;
+const _dist = new Float64Array(CW * CH);
+const _prev = new Int32Array(CW * CH);
+const _caminhos = new Map<string, number[]>();
+
+/** Células (índices da grade fina) de uma reta entre duas células finas, por Bresenham. */
+function celulasDaReta(x0: number, y0: number, x1: number, y1: number, saida: number[]): void {
+  const dx = Math.abs(x1 - x0);
+  const dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  for (let n = 0; n < 400; n++) {
+    saida.push(y0 * TRAFEGO_W + x0);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x0 += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y0 += sy;
+    }
+  }
+}
+
+/**
+ * Caminho mais barato entre duas células grossas (grade 64x40). Trilhas já batidas custam menos, então os mobs
+ * tendem a reaproveitar o mesmo caminho: é assim que nascem as estradas principais. Devolve células da grade fina.
+ */
+function caminhoPelaTrilha(gc: Float32Array, sx: number, sy: number, tx: number, ty: number): number[] {
+  const origem = sy * CW + sx;
+  const destino = ty * CW + tx;
+  const fino: number[] = [];
+  if (origem === destino) return fino;
+  _dist.fill(Infinity);
+  _prev.fill(-1);
+  _dist[origem] = 0;
+  const hc: number[] = [0];
+  const hn: number[] = [origem];
+  const push = (c: number, n: number) => {
+    let i = hc.length;
+    hc.push(c);
+    hn.push(n);
+    while (i > 0) {
+      const pai = (i - 1) >> 1;
+      if (hc[pai] <= hc[i]) break;
+      const tc = hc[pai];
+      hc[pai] = hc[i];
+      hc[i] = tc;
+      const tn = hn[pai];
+      hn[pai] = hn[i];
+      hn[i] = tn;
+      i = pai;
+    }
+  };
+  while (hc.length > 0) {
+    const c = hc[0];
+    const n = hn[0];
+    const uc = hc.pop()!;
+    const un = hn.pop()!;
+    if (hc.length > 0) {
+      hc[0] = uc;
+      hn[0] = un;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < hc.length && hc[l] < hc[m]) m = l;
+        if (r < hc.length && hc[r] < hc[m]) m = r;
+        if (m === i) break;
+        const tc = hc[m];
+        hc[m] = hc[i];
+        hc[i] = tc;
+        const tn = hn[m];
+        hn[m] = hn[i];
+        hn[i] = tn;
+        i = m;
+      }
+    }
+    if (c > _dist[n]) continue;
+    if (n === destino) break;
+    const nx = n % CW;
+    const ny = (n / CW) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const mx = nx + dx;
+        const my = ny + dy;
+        if (mx < 0 || my < 0 || mx >= CW || my >= CH) continue;
+        const m = my * CW + mx;
+        const passo = dx !== 0 && dy !== 0 ? 1.414 : 1;
+        const custo = c + passo / (1 + 0.1 * Math.min(30, Math.sqrt(gc[m])));
+        if (custo < _dist[m]) {
+          _dist[m] = custo;
+          _prev[m] = n;
+          push(custo, m);
+        }
+      }
+    }
+  }
+  const nos: number[] = [];
+  for (let n = destino; n !== -1 && nos.length < 300; n = _prev[n]) nos.push(n);
+  nos.reverse();
+  for (let i = 0; i < nos.length - 1; i++) {
+    const a = nos[i];
+    const b = nos[i + 1];
+    celulasDaReta((a % CW) * 2 + 1, ((a / CW) | 0) * 2 + 1, (b % CW) * 2 + 1, ((b / CW) | 0) * 2 + 1, fino);
+  }
+  return fino;
+}
+
+/** Os caminhos do dia (casa → manhã → tarde → noite → casa) viram trânsito; o tempo apaga as trilhas pouco usadas. */
+function registrarTrafego(estado: EstadoSimulacao, vivos: Cidadao[]): void {
+  if (!estado.trafego || estado.trafego.length !== TRAFEGO_W * TRAFEGO_H) {
+    estado.trafego = new Array(TRAFEGO_W * TRAFEGO_H).fill(0);
+    _caminhos.clear();
+  }
+  const g = estado.trafego;
+  if (estado.dia % 240 === 0 || _caminhos.size > 6000) _caminhos.clear();
+  let calculados = 0; // orçamento de buscas de caminho por dia (o resto anda em linha reta até ser calculado)
+  // Trânsito na grade grossa: o maior valor entre as 4 células finas de cada bloco
+  const gc = new Float32Array(CW * CH);
+  for (let y = 0; y < CH; y++) {
+    for (let x = 0; x < CW; x++) {
+      const i = y * 2 * TRAFEGO_W + x * 2;
+      gc[y * CW + x] = Math.max(g[i], g[i + 1], g[i + TRAFEGO_W], g[i + TRAFEGO_W + 1]);
+    }
+  }
+  const cg = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
+  for (const c of vivos) {
+    if (!c.rota) continue;
+    const casa = { x: c.homeX, y: c.homeY };
+    const pts = [casa, c.rota.manha, c.rota.tarde, c.rota.noite, casa];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 0.02) continue;
+      const sx = cg(a.x, CW);
+      const sy = cg(a.y, CH);
+      const tx = cg(b.x, CW);
+      const ty = cg(b.y, CH);
+      if (sx === tx && sy === ty) continue;
+      const chave = `${estado.mapaSeed}:${sy * CW + sx}:${ty * CW + tx}`;
+      let cels = _caminhos.get(chave);
+      if (!cels) {
+        if (calculados < 6) {
+          calculados++;
+          cels = caminhoPelaTrilha(gc, sx, sy, tx, ty);
+          _caminhos.set(chave, cels);
+        } else {
+          cels = [];
+          celulasDaReta(sx * 2 + 1, sy * 2 + 1, tx * 2 + 1, ty * 2 + 1, cels);
+        }
+      }
+      for (const cel of cels) g[cel] += 1;
+    }
+  }
+  // Trilhas esquecidas: a cada 5 dias perde ~10%
+  if (estado.dia % 5 === 0) {
+    for (let i = 0; i < g.length; i++) {
+      if (g[i] === 0) continue;
+      const v = g[i] * 0.9;
+      g[i] = v < 0.5 ? 0 : Math.round(v * 10) / 10;
+    }
+  }
+}
+
 /** Monta a agenda do dia: manhã, tarde e noite. Quem trabalha vai ao trabalho; as compras entram antes ou depois do expediente. */
 function montarRotinaDia(
   estado: EstadoSimulacao,
@@ -3052,7 +3229,7 @@ function montarRotinaDia(
   // Crianças: escola ou brincadeira
   if (idade < 14) {
     const escola = estado.investimentoEducacaoPct >= 15 && idade >= 5;
-    const manha = escola ? ponto(0.61, 0.44, true, 'Foi à escola') : ponto(casa.x, casa.y, false, 'Brincou perto de casa');
+    const manha = escola ? ponto(0.61, 0.44, true, 'Foi à escola') : ponto(casa.x, casa.y, true, 'Ficou em casa com a família');
     const tarde = ponto(casa.x, casa.y, false, 'Brincou perto de casa');
     return { manha, tarde, noite };
   }
@@ -3092,7 +3269,7 @@ function montarRotinaDia(
     tTarde = 'Passeou perto de casa';
     dentro = false;
   } else if (c.cargo === 'Desempregado') {
-    const alvoEmp = empresasAtivas.length > 0 ? empresasAtivas[(c.id + estado.dia) % empresasAtivas.length] : undefined;
+    const alvoEmp = empresasAtivas.length > 0 ? empresasAtivas[(c.id + Math.floor(estado.dia / 30)) % empresasAtivas.length] : undefined;
     wx = alvoEmp ? alvoEmp.x : casa.x;
     wy = alvoEmp ? alvoEmp.y : casa.y;
     dentro = !!alvoEmp;
@@ -7048,6 +7225,7 @@ function executarUmDiaMutavel(
     c.targetX = c.rota.tarde.x;
     c.targetY = c.rota.tarde.y;
   }
+  registrarTrafego(estado, todosVivos);
 
   // 14. Reclassify Tiers, Mobility & Annualized Birth Rate
   const ehCicloMensal = estado.dia % 30 === 0;
@@ -7239,6 +7417,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
+    trafego: estadoAtual.trafego ? [...estadoAtual.trafego] : undefined,
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
       funcionariosIds: [...e.funcionariosIds],

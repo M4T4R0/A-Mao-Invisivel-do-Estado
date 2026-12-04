@@ -11,6 +11,8 @@ import {
   Empresa,
   EstabelecimentoLazer,
   EXPECTATIVA_MEDIA_VIDA,
+  TRAFEGO_H,
+  TRAFEGO_W,
   PeriodoDia,
   NivelCasa,
   NOMES_NIVEL_CASA,
@@ -55,6 +57,8 @@ interface SocietyCanvasProps {
   lazerLocais?: EstabelecimentoLazer[];
   /** Dia da simulação: o relógio manhã/tarde/noite recomeça a cada dia novo */
   onFaseDia?: (fase: PeriodoDia) => void;
+  /** Trânsito de pedestres: vira estrada de terra no mapa */
+  trafego?: number[];
 }
 
 interface CitizenPanelProps {
@@ -351,14 +355,21 @@ function buildWorldMapCanvas(
         if (onRoad) {
           color = rand > 0.5 ? '#8C7A5B' : '#7C6B4E';
         } else {
-          const normDist = distPlaza / Math.min(cols, rows);
-          if (normDist > 0.28 && normDist < 0.42 && n > 0.56 && rand > 0.35) {
+          const normDist = Math.hypot(tx - cx, ty - cy) / Math.min(cols, rows);
+          // Manchas de vegetação: bosques densos, campos de lavoura e clareiras, em qualquer parte da ilha
+          const bosque = fbmNoise(tx * 0.055 + 40, ty * 0.055 + 40, seed + 7);
+          const campo = fbmNoise(tx * 0.07 + 80, ty * 0.07 + 80, seed + 13);
+          const r2 = hash2d(tx, ty, seed + 5);
+          if (normDist > 0.1 && campo > 0.68 && n > 0.5 && rand > 0.45) {
             color = '#5A462C';
             crops.push({ tx, ty });
           } else {
-            color = n > 0.62 ? '#3F7E31' : rand > 0.55 ? '#549E41' : '#498E38';
-            if (normDist > 0.23 && elev > 0.42 && rand > 0.945) {
-              trees.push({ tx, ty, kind: rand > 0.972 ? 1 : 0 });
+            color = n > 0.62 ? '#3F7E31' : bosque > 0.6 ? '#3B7A30' : rand > 0.55 ? '#549E41' : '#498E38';
+            const chance = bosque > 0.62 ? 0.2 : bosque > 0.52 ? 0.06 : 0.014;
+            if (elev > 0.4 && r2 < chance) {
+              trees.push({ tx, ty, kind: r2 < chance * 0.25 ? 1 : 0 });
+            } else if (elev > 0.4 && rand > 0.985) {
+              trees.push({ tx, ty, kind: 2 }); // arbusto
             }
           }
         }
@@ -390,6 +401,15 @@ function buildWorldMapCanvas(
     const y = t.ty * tile;
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(x - 2, y + 6, 12, 4);
+    if (t.kind === 2) {
+      ctx.fillStyle = '#2F6B2A';
+      ctx.fillRect(x, y + 1, 8, 5);
+      ctx.fillStyle = '#4C9A3F';
+      ctx.fillRect(x + 1, y, 5, 3);
+      ctx.fillStyle = '#E879A8';
+      ctx.fillRect(x + 5, y + 1, 1, 1);
+      continue;
+    }
     ctx.fillStyle = '#5C3A21';
     ctx.fillRect(x + 2, y + 2, 4, 6);
     if (t.kind === 0) {
@@ -412,6 +432,89 @@ function buildWorldMapCanvas(
   return { canvas: off, mapaTerra: calcularMapaTerra(firme, cols, rows, tile, width, height) };
 }
 
+
+
+/** Estradas de terra: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita. */
+function construirEstradas(
+  largura: number,
+  altura: number,
+  trafego: number[],
+  terreno: HTMLCanvasElement
+): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = largura;
+  off.height = altura;
+  const ctx = off.getContext('2d');
+  const tctx = terreno.getContext('2d');
+  if (!ctx || !tctx) return off;
+  const img = tctx.getImageData(0, 0, terreno.width, terreno.height).data;
+  const cw = largura / TRAFEGO_W;
+  const ch = altura / TRAFEGO_H;
+  const escala = Math.max(0.6, Math.min(1.6, largura / 1400));
+  const limite = 30;
+  // Largura relativa ao trecho mais movimentado: trilha fina onde passa pouca gente, estrada larga onde passa muita
+  const positivos = trafego.filter((v) => v >= limite).sort((a, b) => a - b);
+  const ref = Math.max(400, positivos.length > 0 ? positivos[Math.floor(positivos.length * 0.98)] : 0);
+  const larg = (t: number) => (0.7 + 8 * Math.pow(Math.min(1.4, t / ref), 0.75)) * escala;
+  const agua = (px: number, py: number) => {
+    const ix = Math.max(0, Math.min(terreno.width - 1, Math.floor(px)));
+    const iy = Math.max(0, Math.min(terreno.height - 1, Math.floor(py)));
+    const k = (iy * terreno.width + ix) * 4;
+    return img[k + 2] > img[k] + 40 && img[k + 2] > img[k + 1];
+  };
+  const ativo = (gx: number, gy: number) =>
+    gx >= 0 && gy >= 0 && gx < TRAFEGO_W && gy < TRAFEGO_H && trafego[gy * TRAFEGO_W + gx] >= limite;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const viz = [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [1, -1],
+  ];
+  // Duas passadas: primeiro a borda escura (só nas largas), depois o piso de terra batida
+  for (let passada = 0; passada < 2; passada++) {
+    for (let gy = 0; gy < TRAFEGO_H; gy++) {
+      for (let gx = 0; gx < TRAFEGO_W; gx++) {
+        const t = trafego[gy * TRAFEGO_W + gx];
+        if (t < limite) continue;
+        const px = (gx + 0.5) * cw;
+        const py = (gy + 0.5) * ch;
+        if (agua(px, py)) continue;
+        const w = larg(t);
+        const fino = w < 1.7 * escala;
+        const cor = fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
+        if (passada === 0 && w < 4.5 * escala) continue;
+        ctx.strokeStyle = passada === 0 ? '#5E4528' : cor;
+        ctx.fillStyle = ctx.strokeStyle;
+        const lw = passada === 0 ? w + 2 : w;
+        ctx.lineWidth = lw;
+        let ligou = false;
+        for (const [dx, dy] of viz) {
+          const nx = gx + dx;
+          const ny = gy + dy;
+          if (!ativo(nx, ny)) continue;
+          const qx = (nx + 0.5) * cw;
+          const qy = (ny + 0.5) * ch;
+          if (agua(qx, qy)) continue;
+          const w2 = larg(trafego[ny * TRAFEGO_W + nx]);
+          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : (w + w2) / 2;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(qx, qy);
+          ctx.stroke();
+          ligou = true;
+        }
+        if (!ligou) {
+          ctx.beginPath();
+          ctx.arc(px, py, lw / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  return off;
+}
 
 /** Lavoura em fileiras: verde quando nova, dourada quando madura (maturidade 0..1 = quanto há de colheita em estoque). */
 function drawLavoura(
@@ -1340,6 +1443,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ruinas = [],
   lazerLocais,
   onFaseDia,
+  trafego,
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1369,6 +1473,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaHoverRef.current = hoveredEmpresaId;
   const ruinasRef = useRef(ruinas);
   ruinasRef.current = ruinas;
+  const trafegoRef = useRef<number[] | undefined>(trafego);
+  trafegoRef.current = trafego;
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; terreno: HTMLCanvasElement | null; w: number; h: number; t: number }>({
+    canvas: null,
+    ref: undefined,
+    terreno: null,
+    w: 0,
+    h: 0,
+    t: 0,
+  });
   const diaRef = useRef(dia);
   diaRef.current = dia;
   const onFaseDiaRef = useRef(onFaseDia);
@@ -1460,6 +1574,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         /** Cada mob sai num momento diferente e anda no próprio ritmo, por um caminho levemente curvo */
         atraso: number;
         ritmo: number;
+        /** Janela de tempo (ms) em que a viagem atual deve caber */
+        jan: number;
         curva: number;
         /** Passeio à toa quando está parado: deslocamento atual, alvo e quando muda de ideia */
         wx: number;
@@ -1601,6 +1717,24 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
+      // Estradas de terra (trânsito real dos mobs), refeitas no máximo a cada meio segundo
+      {
+        const er = estradasRef.current;
+        const tr = trafegoRef.current;
+        const terr = terrainCacheRef.current!.canvas;
+        if (!tr) {
+          er.canvas = null;
+          er.ref = undefined;
+        } else if ((er.ref !== tr || er.terreno !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
+          er.canvas = construirEstradas(width, height, tr, terr);
+          er.ref = tr;
+          er.terreno = terr;
+          er.w = width;
+          er.h = height;
+          er.t = time;
+        }
+        if (er.canvas) ctx.drawImage(er.canvas, 0, 0);
+      }
       // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
       const mapaTerra = terrainCacheRef.current!.mapaTerra;
       const cacheTerreno = terrainCacheRef.current!;
@@ -1832,6 +1966,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             ry: inicio.y,
             atraso: 0,
             ritmo: 1,
+            jan: 0,
             curva: 0,
             wx: 0,
             wy: 0,
@@ -1861,13 +1996,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.dx = destino.x;
           p.dy = destino.y;
           p.t0 = time;
-          // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
-          p.atraso = Math.random() * 1.3;
-          p.ritmo = 0.35 + Math.random() * 0.65;
+          // Largada espalhada e duração própria: cada um sai numa hora diferente.
+          // Em pulso longo a viagem cabe dentro do período do dia (manhã, tarde ou noite), para dar tempo de chegar e entrar.
+          const rapido = pulso < 700;
+          p.jan = rapido ? Math.max(250, pulso * 0.9) : Math.max(600, (Math.max(1500, pulso) * 0.95) / 3);
+          p.atraso = rapido ? Math.random() * 1.3 : Math.random() * 0.4;
+          p.ritmo = rapido ? 0.35 + Math.random() * 0.65 : 0.25 + Math.random() * 0.3;
           p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
-        const janela = Math.max(250, pulso * 0.9);
+        const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.9);
         const inicio = p.t0 + janela * p.atraso;
         const duracao = Math.max(200, janela * p.ritmo);
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
@@ -1941,7 +2079,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
 
         // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
-        if (pontoRota?.dentro && !noBarco && k >= 1) escondidos.add(c.id);
+        if (pontoRota?.dentro && !noBarco && (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012)) escondidos.add(c.id);
 
         // Respiração leve, com frequência própria de cada um (só no desenho)
         const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
@@ -2262,16 +2400,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     }
     const hit = findAgentAt(e.clientX, e.clientY);
     if (hit.id !== null) {
+      // Selecionar alguém não fecha as fichas de casa e empresa abertas
       onSelectCidadao(hit.id);
-      onSelectCasa?.(null);
       return;
     }
-    // Sem cidadão no ponto: tenta o prédio de uma empresa; clicar no vazio limpa as duas seleções
+    // Sem cidadão no ponto: abre o prédio clicado; clicar no vazio não fecha nada (fecha-se no X da ficha)
     const emp = findEmpresaAt(e.clientX, e.clientY);
     const casaClicada = emp === null ? findCasaAt(e.clientX, e.clientY) : null;
-    onSelectEmpresa?.(emp);
-    onSelectCasa?.(casaClicada);
-    onSelectCidadao(null);
+    if (emp !== null) onSelectEmpresa?.(emp);
+    else if (casaClicada !== null) onSelectCasa?.(casaClicada);
   };
 
   const vivos = cidadaos.filter((c) => c.vivo);
