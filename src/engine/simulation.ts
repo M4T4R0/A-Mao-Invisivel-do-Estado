@@ -1,3 +1,5 @@
+import { gerarMapa, MapaSerial } from './terreno';
+
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
 export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado';
@@ -419,6 +421,8 @@ export interface PontoHistorico {
 
 export interface EstadoSimulacao {
   mapaSeed: number;
+  /** Terreno do mundo (grade de células) e o tamanho dele. Saves antigos ganham um gerado pela semente. */
+  mapa: MapaSerial;
   dia: number;
   cidadaos: Cidadao[];
   empresas: Empresa[];
@@ -1421,6 +1425,11 @@ export interface OpcoesMundoInicial {
   populacao?: number;
   mapaSeed?: number;
   modo?: ModoJogo;
+  /** Mapa pronto (ex.: o do mundo anterior ou um desenhado à mão). Sem ele, o terreno nasce da semente. */
+  mapa?: MapaSerial;
+  /** Tamanho do mundo em células, quando o mapa é gerado (padrão 150 x 100). */
+  mundoCols?: number;
+  mundoRows?: number;
 }
 
 /** Sobrevivência: todos desembarcam com a mesma quantia (e mais nada). */
@@ -1610,6 +1619,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
 
   const estado: EstadoSimulacao = {
     mapaSeed,
+    mapa: opcoes.mapa ?? gerarMapa(mapaSeed, opcoes.mundoCols, opcoes.mundoRows),
     dia: 0,
     cidadaos,
     empresas,

@@ -109,7 +109,7 @@ export default function App() {
   const handleChangePopInicial = useCallback(
     (n: number) => {
       setPopInicial(n);
-      setEstado((prev) => criarEstadoInicial({ populacao: n, mapaSeed: prev.mapaSeed, modo: modoJogo }));
+      setEstado((prev) => criarEstadoInicial({ populacao: n, mapaSeed: prev.mapaSeed, mapa: prev.mapa, modo: modoJogo }));
     },
     [modoJogo]
   );
@@ -120,7 +120,7 @@ export default function App() {
       setSelectedId(null);
       setEmpresaSelId(null);
       setCasaSelId(null);
-      setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, modo: m }));
+      setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, mapa: prev.mapa, modo: m }));
     },
     [popInicial]
   );
@@ -456,6 +456,7 @@ export default function App() {
       <section ref={secaoMapaRef} id="mapa-praca" className="relative h-[100svh] w-full overflow-hidden bg-[#163D5C]">
         <SocietyCanvas
           mapaSeed={estado.mapaSeed}
+          mapa={estado.mapa}
           cidadaos={estado.cidadaos}
           empresas={estado.empresas}
           rotasComerciais={estado.rotasComerciais}

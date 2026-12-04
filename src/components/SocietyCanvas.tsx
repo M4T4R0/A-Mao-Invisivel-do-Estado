@@ -22,9 +22,24 @@ import {
   RotaComercial,
   TierSocial,
 } from '../engine/simulation';
+import {
+  alturaMundoPx,
+  DECO,
+  ehTerraFirme,
+  fbmNoise,
+  gerarGrade,
+  GradeMundo,
+  hash2d,
+  larguraMundoPx,
+  lerGrade,
+  MapaSerial,
+  T,
+} from '../engine/terreno';
 
 interface SocietyCanvasProps {
   mapaSeed: number;
+  /** Terreno do mundo (grade de células); define também o tamanho do mundo. */
+  mapa: MapaSerial;
   cidadaos: Cidadao[];
   empresas: Empresa[];
   rotasComerciais: RotaComercial[];
@@ -82,37 +97,6 @@ const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
   'Elite': { text: 'text-sky-400', bar: 'bg-sky-400' },
   'Magnatas': { text: 'text-amber-300', bar: 'bg-amber-400' },
 };
-
-function hash2d(ix: number, iy: number, seed: number): number {
-  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
-  n = (n ^ (n >>> 13)) >>> 0;
-  n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-
-function smoothNoise(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-
-  const a = hash2d(ix, iy, seed);
-  const b = hash2d(ix + 1, iy, seed);
-  const c = hash2d(ix, iy + 1, seed);
-  const d = hash2d(ix + 1, iy + 1, seed);
-
-  return a * (1 - ux) * (1 - uy) + b * ux * (1 - uy) + c * (1 - ux) * uy + d * ux * uy;
-}
-
-function fbmNoise(x: number, y: number, seed: number): number {
-  return (
-    smoothNoise(x, y, seed) * 0.65 +
-    smoothNoise(x * 2.1, y * 2.1, seed + 17) * 0.25 +
-    smoothNoise(x * 4.3, y * 4.3, seed + 53) * 0.10
-  );
-}
 
 /**
  * Mapa de terra firme: para cada ladrilho, qual é o ladrilho de terra firme (grama ou praça) mais próximo.
@@ -181,18 +165,16 @@ export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: numb
 }
 
 
-/** Tamanho fixo do mundo em pixels (proporção igual em qualquer tela: o mapa nunca estica). */
-export const MUNDO_W = 1200;
-export const MUNDO_H = 800;
-
-/** Mantém a câmera por perto do mundo. O mar em volta é navegável: a borda pode chegar até o centro da tela. */
-function prenderVisaoEm(v: { z: number; x: number; y: number }, w: number, h: number): void {
-  v.x = Math.min(w * 0.5, Math.max(w * 0.5 - MUNDO_W * v.z, v.x));
-  v.y = Math.min(h * 0.5, Math.max(h * 0.5 - MUNDO_H * v.z, v.y));
+/** Mantém a câmera por perto do mundo (mw x mh pixels). O mar em volta é navegável: a borda pode chegar até o centro da tela. */
+function prenderVisaoEm(v: { z: number; x: number; y: number }, w: number, h: number, mw: number, mh: number): void {
+  v.x = Math.min(w * 0.5, Math.max(w * 0.5 - mw * v.z, v.x));
+  v.y = Math.min(h * 0.5, Math.max(h * 0.5 - mh * v.z, v.y));
 }
 
 /** Cache do terreno desenhado, com os dados derivados dele (costa, pontos de pesca). */
 interface CacheTerreno {
+  /** Grade de onde o terreno foi desenhado (se mudar, redesenha). */
+  grade: GradeMundo;
   seed: number;
   w: number;
   h: number;
@@ -308,11 +290,16 @@ function pontoDePesca(
   return novo;
 }
 
-function buildWorldMapCanvas(
-  seed: number,
-  width: number,
-  height: number
+/** Desenha o terreno a partir da grade (as cores variam por ruído determinístico da semente). */
+function desenharTerreno(
+  g: GradeMundo,
+  seed: number
 ): { canvas: HTMLCanvasElement; mapaTerra: MapaTerra | null } {
+  const tile = g.tile;
+  const cols = g.cols;
+  const rows = g.rows;
+  const width = cols * tile;
+  const height = rows * tile;
   const off = document.createElement('canvas');
   off.width = width;
   off.height = height;
@@ -320,86 +307,50 @@ function buildWorldMapCanvas(
   if (!ctx) return { canvas: off, mapaTerra: null };
 
   ctx.imageSmoothingEnabled = false;
-  const tile = 8;
-  const cols = Math.ceil(width / tile);
-  const rows = Math.ceil(height / tile);
 
-  const cx = cols * 0.5;
-  const cy = rows * 0.5;
-  const plazaR = -1; // sem praça central: o comércio nasce espalhado pelo mapa
-
-  const trees: { tx: number; ty: number; kind: number }[] = [];
-  const crops: { tx: number; ty: number }[] = [];
-  // Terra firme = grama, plantação, estrada ou praça (água e areia da praia ficam de fora)
+  // Terra firme = grama, floresta ou montanha (água, areia da praia e picos ficam de fora)
   const firme = new Uint8Array(cols * rows);
 
   for (let ty = 0; ty < rows; ty++) {
     for (let tx = 0; tx < cols; tx++) {
-      const dx = (tx - cx) / (cols * 0.48);
-      const dy = (ty - cy) / (rows * 0.46);
-      const radialDist = Math.hypot(dx, dy);
-
-      const n = fbmNoise(tx * 0.085, ty * 0.085, seed);
-      const elev = 1.0 - radialDist * 0.92 + (n - 0.5) * 0.48;
-
-      const distPlaza = Math.hypot(tx - cx, ty - cy);
+      const i = ty * cols + tx;
+      const t = g.terreno[i];
       const rand = hash2d(tx, ty, seed + 99);
+      if (ehTerraFirme(t)) firme[i] = 1;
 
-      let color = '#4C913A';
-
-      if (distPlaza <= plazaR || elev >= 0.34) firme[ty * cols + tx] = 1;
-
-      if (distPlaza <= plazaR) {
-        const cobble = (tx + ty) % 2 === 0;
-        color = rand > 0.72 ? '#78716C' : cobble ? '#6B6661' : '#5E5955';
-      } else if (elev < 0.20) {
+      let color: string;
+      if (t === T.MAR_PROFUNDO) {
         color = rand > 0.85 ? '#1B496E' : '#163D5C';
-      } else if (elev < 0.28) {
-        color = rand > 0.80 ? '#2E729E' : '#245F87';
-      } else if (elev < 0.34) {
+      } else if (t === T.AGUA_RASA) {
+        color = rand > 0.8 ? '#2E729E' : '#245F87';
+      } else if (t === T.AREIA) {
         color = rand > 0.65 ? '#E2C37D' : '#D4B06A';
+      } else if (t === T.MONTANHA) {
+        color = rand > 0.6 ? '#8B8D94' : '#7A7C83';
+      } else if (t === T.PICO) {
+        color = rand > 0.6 ? '#F1F5F9' : '#CBD5E1';
+      } else if (g.deco[i] === DECO.LAVOURA) {
+        color = '#5A462C';
       } else {
-        const angle = Math.atan2(ty - cy, tx - cx);
-        const onRoad =
-          distPlaza < plazaR * 2.5 &&
-          (Math.abs(Math.sin(angle * 2)) < 0.12 || Math.abs(Math.cos(angle * 2)) < 0.12);
-
-        if (onRoad) {
-          color = rand > 0.5 ? '#8C7A5B' : '#7C6B4E';
-        } else {
-          const normDist = Math.hypot(tx - cx, ty - cy) / Math.min(cols, rows);
-          // Manchas de vegetação: bosques densos, campos de lavoura e clareiras, em qualquer parte da ilha
-          const bosque = fbmNoise(tx * 0.055 + 40, ty * 0.055 + 40, seed + 7);
-          const campo = fbmNoise(tx * 0.07 + 80, ty * 0.07 + 80, seed + 13);
-          const r2 = hash2d(tx, ty, seed + 5);
-          if (normDist > 0.1 && campo > 0.68 && n > 0.5 && rand > 0.45) {
-            color = '#5A462C';
-            crops.push({ tx, ty });
-          } else {
-            color = n > 0.62 ? '#3F7E31' : bosque > 0.6 ? '#3B7A30' : rand > 0.55 ? '#549E41' : '#498E38';
-            const chance = bosque > 0.62 ? 0.2 : bosque > 0.52 ? 0.06 : 0.014;
-            if (elev > 0.4 && r2 < chance) {
-              trees.push({ tx, ty, kind: r2 < chance * 0.25 ? 1 : 0 });
-            } else if (elev > 0.4 && rand > 0.985) {
-              trees.push({ tx, ty, kind: 2 }); // arbusto
-            }
-          }
-        }
+        const n = fbmNoise(tx * 0.085, ty * 0.085, seed);
+        const bosque = fbmNoise(tx * 0.055 + 40, ty * 0.055 + 40, seed + 7);
+        color = n > 0.62 ? '#3F7E31' : bosque > 0.6 ? '#3B7A30' : rand > 0.55 ? '#549E41' : '#498E38';
       }
 
       ctx.fillStyle = color;
       ctx.fillRect(tx * tile, ty * tile, tile, tile);
 
-      if (elev >= 0.34 && distPlaza > plazaR && rand < 0.08) {
+      if ((t === T.GRAMA || t === T.FLORESTA) && rand < 0.08) {
         ctx.fillStyle = rand < 0.025 ? '#FDE047' : rand < 0.05 ? '#F472B6' : '#65B552';
         ctx.fillRect(tx * tile + 2, ty * tile + 3, 2, 2);
       }
     }
   }
 
-  for (const c of crops) {
-    const px = c.tx * tile;
-    const py = c.ty * tile;
+  for (let i = 0; i < g.deco.length; i++) {
+    if (g.deco[i] !== DECO.LAVOURA) continue;
+    const px = (i % cols) * tile;
+    const py = Math.floor(i / cols) * tile;
     ctx.fillStyle = '#D97706';
     ctx.fillRect(px + 1, py + 2, 2, 4);
     ctx.fillRect(px + 5, py + 1, 2, 5);
@@ -408,12 +359,14 @@ function buildWorldMapCanvas(
     ctx.fillRect(px + 5, py, 2, 2);
   }
 
-  for (const t of trees) {
-    const x = t.tx * tile;
-    const y = t.ty * tile;
+  for (let i = 0; i < g.deco.length; i++) {
+    const d = g.deco[i];
+    if (d !== DECO.ARVORE && d !== DECO.PINHEIRO && d !== DECO.ARBUSTO) continue;
+    const x = (i % cols) * tile;
+    const y = Math.floor(i / cols) * tile;
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(x - 2, y + 6, 12, 4);
-    if (t.kind === 2) {
+    if (d === DECO.ARBUSTO) {
       ctx.fillStyle = '#2F6B2A';
       ctx.fillRect(x, y + 1, 8, 5);
       ctx.fillStyle = '#4C9A3F';
@@ -424,7 +377,7 @@ function buildWorldMapCanvas(
     }
     ctx.fillStyle = '#5C3A21';
     ctx.fillRect(x + 2, y + 2, 4, 6);
-    if (t.kind === 0) {
+    if (d === DECO.ARVORE) {
       ctx.fillStyle = '#1E4D2B';
       ctx.fillRect(x - 2, y - 5, 12, 9);
       ctx.fillStyle = '#2E7D32';
@@ -443,7 +396,6 @@ function buildWorldMapCanvas(
 
   return { canvas: off, mapaTerra: calcularMapaTerra(firme, cols, rows, tile, width, height) };
 }
-
 
 
 /** Estradas de terra: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita. */
@@ -1432,6 +1384,7 @@ const PixelPortrait: React.FC<{ cidadao: Cidadao; size?: number }> = ({
 
 export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   mapaSeed,
+  mapa,
   cidadaos,
   empresas,
   rotasComerciais,
@@ -1476,7 +1429,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   velocidadeRef.current = velocidade;
 
   // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
-  // O mundo tem proporção FIXA (MUNDO_W x MUNDO_H) em qualquer aparelho: a tela é só uma janela para ele.
+  // O mundo tem proporção FIXA (a grade do mundo) em qualquer aparelho: a tela é só uma janela para ele.
   // Zoom 100% = o mundo cobre a tela inteira sem esticar (no celular em pé aparece um recorte; arraste ou afaste o zoom).
   // view.z é a escala total (pixels da tela por pixel do mundo); ZOOM_* são relativos ao 100%.
   const ZOOM_MAX = 6;
@@ -1484,6 +1437,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const viewRef = useRef({ z: 1, x: 0, y: 0 });
   /** w/h = janela (pixels da tela); escala100 = escala do zoom 100% */
   const tamanhoRef = useRef({ w: 800, h: 460, escala100: 1 });
+  // Terreno e tamanho do mundo (em pixels) vêm da grade do mundo atual
+  const grade = lerGrade(mapa);
+  const gradeRef = useRef<GradeMundo>(grade);
+  gradeRef.current = grade;
+  const mundoRef = useRef({ w: larguraMundoPx(grade), h: alturaMundoPx(grade) });
+  mundoRef.current = { w: larguraMundoPx(grade), h: alturaMundoPx(grade) };
   const [zoomUi, setZoomUi] = useState(1);
   const zoomMostradoRef = useRef(1);
   const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
@@ -1531,7 +1490,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   const prenderVisao = (v: { z: number; x: number; y: number }) => {
     const { w, h } = tamanhoRef.current;
-    prenderVisaoEm(v, w, h);
+    prenderVisaoEm(v, w, h, mundoRef.current.w, mundoRef.current.h);
   };
   const limitarVisao = () => {
     const v = viewRef.current;
@@ -1560,8 +1519,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     const { w, h, escala100 } = tamanhoRef.current;
     viewRef.current = {
       z: escala100,
-      x: w / 2 - (MUNDO_W / 2) * escala100,
-      y: h / 2 - (MUNDO_H / 2) * escala100,
+      x: w / 2 - (mundoRef.current.w / 2) * escala100,
+      y: h / 2 - (mundoRef.current.h / 2) * escala100,
     };
     setZoomUi(1);
   };
@@ -1660,9 +1619,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     if (!canvas || !container) return;
 
     let animFrame = 0;
-    // width/height = tamanho do MUNDO (fixo). vw/vh = janela (tela) do aparelho.
-    const width = MUNDO_W;
-    const height = MUNDO_H;
+    // width/height = tamanho do MUNDO (vem da grade; muda quando o mundo muda). vw/vh = janela (tela) do aparelho.
+    let width = mundoRef.current.w;
+    let height = mundoRef.current.h;
     let vw = 800;
     let vh = 460;
     let primeiraVez = true;
@@ -1676,18 +1635,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       canvas.style.width = `${vw}px`;
       canvas.style.height = `${vh}px`;
       // 100% = o mundo cobre a tela sem esticar
-      const nova = Math.max(vw / MUNDO_W, vh / MUNDO_H);
+      const nova = Math.max(vw / width, vh / height);
       const v = viewRef.current;
       const antiga = tamanhoRef.current.escala100;
       const rel = primeiraVez ? 1 : v.z / antiga;
       // Mantém o ponto do mundo que estava no centro da tela
-      const cx = primeiraVez ? MUNDO_W / 2 : (tamanhoRef.current.w / 2 - v.x) / v.z;
-      const cy = primeiraVez ? MUNDO_H / 2 : (tamanhoRef.current.h / 2 - v.y) / v.z;
+      const cx = primeiraVez ? width / 2 : (tamanhoRef.current.w / 2 - v.x) / v.z;
+      const cy = primeiraVez ? height / 2 : (tamanhoRef.current.h / 2 - v.y) / v.z;
       tamanhoRef.current = { w: vw, h: vh, escala100: nova };
       v.z = rel * nova;
       v.x = vw / 2 - cx * v.z;
       v.y = vh / 2 - cy * v.z;
-      prenderVisaoEm(v, vw, vh);
+      prenderVisaoEm(v, vw, vh, width, height);
       primeiraVez = false;
       zoomMostradoRef.current = v.z / nova;
       setZoomUi(v.z / nova);
@@ -1702,10 +1661,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       if (!ctx) return;
       ctx.imageSmoothingEnabled = false;
 
+      // Mundo novo com outro tamanho: a câmera recomeça no centro
+      if (mundoRef.current.w !== width || mundoRef.current.h !== height) {
+        width = mundoRef.current.w;
+        height = mundoRef.current.h;
+        primeiraVez = true;
+        resize();
+      }
       const cache = terrainCacheRef.current;
-      if (!cache || cache.seed !== seedRef.current || cache.w !== width || cache.h !== height) {
-        const mundo = buildWorldMapCanvas(seedRef.current, width, height);
+      if (!cache || cache.grade !== gradeRef.current || cache.seed !== seedRef.current) {
+        const mundo = desenharTerreno(gradeRef.current, seedRef.current);
         terrainCacheRef.current = {
+          grade: gradeRef.current,
           seed: seedRef.current,
           w: width,
           h: height,
@@ -1727,7 +1694,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const ay = vh / 2 - alvo.y * height * visao.z;
           visao.x += (ax - visao.x) * 0.12;
           visao.y += (ay - visao.y) * 0.12;
-          prenderVisaoEm(visao, vw, vh);
+          prenderVisaoEm(visao, vw, vh, width, height);
           if (Math.abs(visao.z / esc - zoomMostradoRef.current) > 0.02) {
             zoomMostradoRef.current = visao.z / esc;
             setZoomUi(visao.z / esc);
@@ -2281,8 +2248,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       if (escondidosRef.current.has(c.id) && c.id !== selectedIdRef.current) continue;
       const p = posMapRef.current.get(c.id);
       const v = viewRef.current;
-      const px = (p ? p.x : c.x) * MUNDO_W * v.z + v.x;
-      const py = (p ? p.y : c.y) * MUNDO_H * v.z + v.y;
+      const px = (p ? p.x : c.x) * mundoRef.current.w * v.z + v.x;
+      const py = (p ? p.y : c.y) * mundoRef.current.h * v.z + v.y;
       const dist = Math.hypot(mx - px, my - py);
       if (dist < closestDist) {
         closestDist = dist;
@@ -2307,8 +2274,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     for (const emp of empresas) {
       if (!emp.ativa) continue;
       const sede = sedeEmpresa(cacheT, emp);
-      const dx = wx - sede.x * MUNDO_W;
-      const dy = wy - sede.y * MUNDO_H;
+      const dx = wx - sede.x * mundoRef.current.w;
+      const dy = wy - sede.y * mundoRef.current.h;
       const meia = emp.porto ? 26 : 18;
       if (dx >= -meia && dx <= meia && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
         const d = Math.hypot(dx, dy + 4);
@@ -2334,8 +2301,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     let melhorD = Infinity;
     for (const h of casas ?? []) {
       const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
-      const dx = wx - pos.x * MUNDO_W;
-      const dy = wy - pos.y * MUNDO_H;
+      const dx = wx - pos.x * mundoRef.current.w;
+      const dy = wy - pos.y * mundoRef.current.h;
       const mx = h.predio ? 13 : 11;
       if (dx >= -mx && dx <= mx && dy >= (h.predio ? -27 : -15) && dy <= 8) {
         const d = Math.hypot(dx, dy + 6);
@@ -2441,7 +2408,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         window.setTimeout(() => setAviso(null), 1800);
         return;
       }
-      onAdicionarMob(mx / MUNDO_W, my / MUNDO_H);
+      onAdicionarMob(mx / mundoRef.current.w, my / mundoRef.current.h);
       return;
     }
     const hit = findAgentAt(e.clientX, e.clientY);

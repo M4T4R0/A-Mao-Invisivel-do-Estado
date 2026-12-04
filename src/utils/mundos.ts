@@ -1,4 +1,5 @@
 import { criarEstadoInicial, EstadoSimulacao } from '../engine/simulation';
+import { gerarMapa, mapaValido } from '../engine/terreno';
 
 const CHAVE = 'brasil-simulator:mundos:v1';
 export const MAX_MUNDOS_SALVOS = 8;
@@ -54,6 +55,8 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
   return {
     ...padrao,
     ...(r as EstadoSimulacao),
+    // Saves antigos só tinham a semente: o terreno é gerado dela (o mesmo mapa que o jogo desenharia)
+    mapa: mapaValido(r.mapa) ? r.mapa : gerarMapa(r.mapaSeed),
     // Saves antigos não tinham poupança nem tamanho de referência do mundo
     cidadaos: r.cidadaos.map((c) => ({
       ...c,
