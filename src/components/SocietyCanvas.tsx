@@ -122,10 +122,23 @@ interface CacheTerreno {
   seed: number;
   w: number;
   h: number;
-  canvas: HTMLCanvasElement;
+  /** Mundo pequeno: o terreno inteiro num canvas só. Mundo grande: nulo (usa miniatura + blocos). */
+  canvas: HTMLCanvasElement | null;
+  /** Mundo grande: 1 pixel por célula, para quando o zoom está longe. */
+  mini: HTMLCanvasElement | null;
+  /** Mundo grande: blocos detalhados, desenhados só quando aparecem na tela (os mais antigos saem do cache). */
+  blocos: Map<number, HTMLCanvasElement>;
   mapaTerra: MapaTerra | null;
   pescas?: Map<number, PontoPesca>;
 }
+
+/** Acima disso (pixels do mundo inteiro) o terreno é desenhado em blocos: canvas gigante estoura a memória, principalmente no celular. */
+const AREA_MAX_CANVAS_UNICO = 8_000_000;
+/** Lado de um bloco, em células. */
+const BLOCO_CEL = 32;
+const BLOCOS_MAX = 220;
+/** Abaixo disso (pixels de tela por célula) a miniatura basta. */
+const PX_CEL_DETALHE = 3.5;
 
 interface PontoPesca {
   portoId: number;
@@ -170,26 +183,27 @@ function pontoDePesca(
   return novo;
 }
 
-/** Desenha o terreno a partir da grade (as cores variam por ruído determinístico da semente). */
-function desenharTerreno(
+/**
+ * Desenha uma região do terreno (células x0..x1, y0..y1 exclusivo) em ctx, com a origem da região em (ox, oy).
+ * As árvores passam do limite da própria célula, então as células de uma margem em volta também entram.
+ */
+function desenharRegiao(
+  ctx: CanvasRenderingContext2D,
   g: GradeMundo,
-  seed: number
-): { canvas: HTMLCanvasElement; mapaTerra: MapaTerra | null } {
+  seed: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
   const tile = g.tile;
   const cols = g.cols;
   const rows = g.rows;
-  const width = cols * tile;
-  const height = rows * tile;
-  const off = document.createElement('canvas');
-  off.width = width;
-  off.height = height;
-  const ctx = off.getContext('2d');
-  if (!ctx) return { canvas: off, mapaTerra: null };
+  const ox = -x0 * tile;
+  const oy = -y0 * tile;
 
-  ctx.imageSmoothingEnabled = false;
-
-  for (let ty = 0; ty < rows; ty++) {
-    for (let tx = 0; tx < cols; tx++) {
+  for (let ty = y0; ty < y1; ty++) {
+    for (let tx = x0; tx < x1; tx++) {
       const i = ty * cols + tx;
       const t = g.terreno[i];
       const rand = hash2d(tx, ty, seed + 99);
@@ -214,63 +228,186 @@ function desenharTerreno(
       }
 
       ctx.fillStyle = color;
-      ctx.fillRect(tx * tile, ty * tile, tile, tile);
+      ctx.fillRect(tx * tile + ox, ty * tile + oy, tile, tile);
 
       if ((t === T.GRAMA || t === T.FLORESTA) && rand < 0.08) {
         ctx.fillStyle = rand < 0.025 ? '#FDE047' : rand < 0.05 ? '#F472B6' : '#65B552';
-        ctx.fillRect(tx * tile + 2, ty * tile + 3, 2, 2);
+        ctx.fillRect(tx * tile + 2 + ox, ty * tile + 3 + oy, 2, 2);
       }
     }
   }
 
-  for (let i = 0; i < g.deco.length; i++) {
-    if (g.deco[i] !== DECO.LAVOURA) continue;
-    const px = (i % cols) * tile;
-    const py = Math.floor(i / cols) * tile;
-    ctx.fillStyle = '#D97706';
-    ctx.fillRect(px + 1, py + 2, 2, 4);
-    ctx.fillRect(px + 5, py + 1, 2, 5);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(px + 1, py + 1, 2, 2);
-    ctx.fillRect(px + 5, py, 2, 2);
+  const mx0 = Math.max(0, x0 - 1);
+  const my0 = Math.max(0, y0 - 1);
+  const mx1 = Math.min(cols, x1 + 1);
+  const my1 = Math.min(rows, y1 + 1);
+
+  for (let ty = my0; ty < my1; ty++) {
+    for (let tx = mx0; tx < mx1; tx++) {
+      if (g.deco[ty * cols + tx] !== DECO.LAVOURA) continue;
+      const px = tx * tile + ox;
+      const py = ty * tile + oy;
+      ctx.fillStyle = '#D97706';
+      ctx.fillRect(px + 1, py + 2, 2, 4);
+      ctx.fillRect(px + 5, py + 1, 2, 5);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(px + 1, py + 1, 2, 2);
+      ctx.fillRect(px + 5, py, 2, 2);
+    }
   }
 
-  for (let i = 0; i < g.deco.length; i++) {
+  for (let ty = my0; ty < my1; ty++) {
+    for (let tx = mx0; tx < mx1; tx++) {
+      const d = g.deco[ty * cols + tx];
+      if (d !== DECO.ARVORE && d !== DECO.PINHEIRO && d !== DECO.ARBUSTO) continue;
+      const x = tx * tile + ox;
+      const y = ty * tile + oy;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(x - 2, y + 6, 12, 4);
+      if (d === DECO.ARBUSTO) {
+        ctx.fillStyle = '#2F6B2A';
+        ctx.fillRect(x, y + 1, 8, 5);
+        ctx.fillStyle = '#4C9A3F';
+        ctx.fillRect(x + 1, y, 5, 3);
+        ctx.fillStyle = '#E879A8';
+        ctx.fillRect(x + 5, y + 1, 1, 1);
+        continue;
+      }
+      ctx.fillStyle = '#5C3A21';
+      ctx.fillRect(x + 2, y + 2, 4, 6);
+      if (d === DECO.ARVORE) {
+        ctx.fillStyle = '#1E4D2B';
+        ctx.fillRect(x - 2, y - 5, 12, 9);
+        ctx.fillStyle = '#2E7D32';
+        ctx.fillRect(x - 1, y - 7, 10, 8);
+        ctx.fillStyle = '#4CAF50';
+        ctx.fillRect(x, y - 6, 6, 4);
+      } else {
+        ctx.fillStyle = '#14532D';
+        ctx.fillRect(x - 2, y - 1, 12, 5);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(x, y - 5, 8, 5);
+        ctx.fillStyle = '#22C55E';
+        ctx.fillRect(x + 2, y - 8, 4, 4);
+      }
+    }
+  }
+}
+
+/** Miniatura do mundo grande: um pixel por célula, com a cor média de cada terreno. */
+function desenharMiniatura(g: GradeMundo): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = g.cols;
+  off.height = g.rows;
+  const ctx = off.getContext('2d')!;
+  const img = ctx.createImageData(g.cols, g.rows);
+  const cor: Record<number, [number, number, number]> = {
+    [T.MAR_PROFUNDO]: [0x16, 0x3d, 0x5c],
+    [T.AGUA_RASA]: [0x24, 0x5f, 0x87],
+    [T.AREIA]: [0xd4, 0xb0, 0x6a],
+    [T.GRAMA]: [0x49, 0x8e, 0x38],
+    [T.FLORESTA]: [0x3b, 0x7a, 0x30],
+    [T.MONTANHA]: [0x7a, 0x7c, 0x83],
+    [T.PICO]: [0xcb, 0xd5, 0xe1],
+  };
+  for (let i = 0; i < g.terreno.length; i++) {
     const d = g.deco[i];
-    if (d !== DECO.ARVORE && d !== DECO.PINHEIRO && d !== DECO.ARBUSTO) continue;
-    const x = (i % cols) * tile;
-    const y = Math.floor(i / cols) * tile;
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(x - 2, y + 6, 12, 4);
-    if (d === DECO.ARBUSTO) {
-      ctx.fillStyle = '#2F6B2A';
-      ctx.fillRect(x, y + 1, 8, 5);
-      ctx.fillStyle = '#4C9A3F';
-      ctx.fillRect(x + 1, y, 5, 3);
-      ctx.fillStyle = '#E879A8';
-      ctx.fillRect(x + 5, y + 1, 1, 1);
-      continue;
-    }
-    ctx.fillStyle = '#5C3A21';
-    ctx.fillRect(x + 2, y + 2, 4, 6);
-    if (d === DECO.ARVORE) {
-      ctx.fillStyle = '#1E4D2B';
-      ctx.fillRect(x - 2, y - 5, 12, 9);
-      ctx.fillStyle = '#2E7D32';
-      ctx.fillRect(x - 1, y - 7, 10, 8);
-      ctx.fillStyle = '#4CAF50';
-      ctx.fillRect(x, y - 6, 6, 4);
-    } else {
-      ctx.fillStyle = '#14532D';
-      ctx.fillRect(x - 2, y - 1, 12, 5);
-      ctx.fillStyle = '#166534';
-      ctx.fillRect(x, y - 5, 8, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(x + 2, y - 8, 4, 4);
+    let c = cor[g.terreno[i]] ?? [0, 0, 0];
+    if (d === DECO.LAVOURA) c = [0x8a, 0x6a, 0x2a];
+    else if (d === DECO.ARVORE || d === DECO.PINHEIRO) c = [0x2a, 0x6e, 0x30];
+    const o = i * 4;
+    img.data[o] = c[0];
+    img.data[o + 1] = c[1];
+    img.data[o + 2] = c[2];
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return off;
+}
+
+/** Um bloco detalhado (BLOCO_CEL x BLOCO_CEL células) do mundo grande. */
+function desenharBloco(g: GradeMundo, seed: number, bx: number, by: number): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  const x0 = bx * BLOCO_CEL;
+  const y0 = by * BLOCO_CEL;
+  const x1 = Math.min(g.cols, x0 + BLOCO_CEL);
+  const y1 = Math.min(g.rows, y0 + BLOCO_CEL);
+  off.width = (x1 - x0) * g.tile;
+  off.height = (y1 - y0) * g.tile;
+  const ctx = off.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    desenharRegiao(ctx, g, seed, x0, y0, x1, y1);
+  }
+  return off;
+}
+
+/** Prepara o terreno: um canvas único em mundos pequenos; miniatura + blocos sob demanda nos grandes. */
+function desenharTerreno(
+  g: GradeMundo,
+  seed: number
+): { canvas: HTMLCanvasElement | null; mini: HTMLCanvasElement | null; mapaTerra: MapaTerra | null } {
+  const width = g.cols * g.tile;
+  const height = g.rows * g.tile;
+  if (width * height > AREA_MAX_CANVAS_UNICO) {
+    return { canvas: null, mini: desenharMiniatura(g), mapaTerra: criarMapaTerraFirme(g) };
+  }
+  const off = document.createElement('canvas');
+  off.width = width;
+  off.height = height;
+  const ctx = off.getContext('2d');
+  if (!ctx) return { canvas: off, mini: null, mapaTerra: null };
+  ctx.imageSmoothingEnabled = false;
+  desenharRegiao(ctx, g, seed, 0, 0, g.cols, g.rows);
+  return { canvas: off, mini: null, mapaTerra: criarMapaTerraFirme(g) };
+}
+
+/** Desenha o terreno (já com a câmera aplicada em ctx). Mundo grande: miniatura e, de perto, os blocos visíveis. */
+function desenharTerrenoNaTela(
+  ctx: CanvasRenderingContext2D,
+  c: CacheTerreno,
+  g: GradeMundo,
+  visao: { z: number; x: number; y: number },
+  vw: number,
+  vh: number
+) {
+  if (c.canvas) {
+    ctx.drawImage(c.canvas, 0, 0);
+    return;
+  }
+  const tile = g.tile;
+  const pxCel = tile * visao.z;
+  ctx.imageSmoothingEnabled = pxCel < 2.5;
+  ctx.drawImage(c.mini!, 0, 0, g.cols * tile, g.rows * tile);
+  ctx.imageSmoothingEnabled = false;
+  if (pxCel < PX_CEL_DETALHE) return;
+  const lado = BLOCO_CEL * tile;
+  const bx0 = Math.max(0, Math.floor(-visao.x / visao.z / lado));
+  const by0 = Math.max(0, Math.floor(-visao.y / visao.z / lado));
+  const bx1 = Math.min(Math.ceil(g.cols / BLOCO_CEL) - 1, Math.floor((vw - visao.x) / visao.z / lado));
+  const by1 = Math.min(Math.ceil(g.rows / BLOCO_CEL) - 1, Math.floor((vh - visao.y) / visao.z / lado));
+  const colsB = Math.ceil(g.cols / BLOCO_CEL);
+  let orcamento = 8; // blocos novos por quadro: o resto aparece no quadro seguinte
+  for (let by = by0; by <= by1; by++) {
+    for (let bx = bx0; bx <= bx1; bx++) {
+      const k = by * colsB + bx;
+      let bloco = c.blocos.get(k);
+      if (bloco) {
+        // usado agora: vai para o fim da fila de saída
+        c.blocos.delete(k);
+        c.blocos.set(k, bloco);
+      } else if (orcamento > 0) {
+        orcamento--;
+        bloco = desenharBloco(g, c.seed, bx, by);
+        c.blocos.set(k, bloco);
+        while (c.blocos.size > BLOCOS_MAX) {
+          const antigo = c.blocos.keys().next().value as number;
+          c.blocos.delete(antigo);
+        }
+      }
+      if (bloco) ctx.drawImage(bloco, bx * lado, by * lado);
     }
   }
-
-  return { canvas: off, mapaTerra: criarMapaTerraFirme(g) };
 }
 
 
@@ -279,15 +416,16 @@ function construirEstradas(
   largura: number,
   altura: number,
   trafego: number[],
-  terreno: HTMLCanvasElement
+  grade: GradeMundo
 ): HTMLCanvasElement {
+  // Mundos grandes: as estradas ficam num canvas menor, esticado na hora de desenhar
+  const rs = Math.min(1, 3000 / largura);
   const off = document.createElement('canvas');
-  off.width = largura;
-  off.height = altura;
+  off.width = Math.max(1, Math.round(largura * rs));
+  off.height = Math.max(1, Math.round(altura * rs));
   const ctx = off.getContext('2d');
-  const tctx = terreno.getContext('2d');
-  if (!ctx || !tctx) return off;
-  const img = tctx.getImageData(0, 0, terreno.width, terreno.height).data;
+  if (!ctx) return off;
+  ctx.scale(rs, rs);
   const cw = largura / TRAFEGO_W;
   const ch = altura / TRAFEGO_H;
   const escala = Math.max(0.6, Math.min(1.6, largura / 1400));
@@ -297,12 +435,7 @@ function construirEstradas(
   // Só vira caminho o que passa de ~10% do trecho mais usado: o resto continua grama
   const limite = Math.max(8, ref * 0.1);
   const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
-  const agua = (px: number, py: number) => {
-    const ix = Math.max(0, Math.min(terreno.width - 1, Math.floor(px)));
-    const iy = Math.max(0, Math.min(terreno.height - 1, Math.floor(py)));
-    const k = (iy * terreno.width + ix) * 4;
-    return img[k + 2] > img[k] + 40 && img[k + 2] > img[k + 1];
-  };
+  const agua = (px: number, py: number) => ehAguaEm(grade, px / largura, py / altura);
   const ativo = (gx: number, gy: number) =>
     gx >= 0 && gy >= 0 && gx < TRAFEGO_W && gy < TRAFEGO_H && trafego[gy * TRAFEGO_W + gx] >= limite;
   ctx.lineCap = 'round';
@@ -1354,16 +1487,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ruinasRef.current = ruinas;
   const trafegoRef = useRef<number[] | undefined>(trafego);
   trafegoRef.current = trafego;
-  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; terreno: HTMLCanvasElement | null; w: number; h: number; t: number }>({
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number }>({
     canvas: null,
     ref: undefined,
-    terreno: null,
+    grade: null,
     w: 0,
     h: 0,
     t: 0,
   });
   const diaRef = useRef(dia);
   diaRef.current = dia;
+  /** Milissegundos gastos buscando caminhos neste quadro: passou do orçamento, o resto espera o quadro seguinte. */
+  const gastoCaminhoRef = useRef(0);
   const tempoRealRef = useRef(tempoReal);
   tempoRealRef.current = tempoReal;
   const onFaseDiaRef = useRef(onFaseDia);
@@ -1588,6 +1723,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           w: width,
           h: height,
           canvas: mundo.canvas,
+          mini: mundo.mini,
+          blocos: new Map(),
           mapaTerra: mundo.mapaTerra,
         };
       }
@@ -1615,7 +1752,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       // Mar aberto em volta do mapa: ondas esparsas que acompanham a vista
       {
         ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
-        const passo = 34;
+        // Muito afastado (mundo gigante) a vista cobre milhões de pixels do mundo: espaça as ondas para não varrer tudo
+        const nOndas = (vw / visao.z / 34) * (vh / visao.z / 34);
+        const passo = 34 * Math.max(1, Math.ceil(Math.sqrt(nOndas / 12000)));
         const x0 = Math.floor(-visao.x / visao.z / passo) - 1;
         const x1 = Math.ceil((vw - visao.x) / visao.z / passo) + 1;
         const y0 = Math.floor(-visao.y / visao.z / passo) - 1;
@@ -1637,24 +1776,24 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       }
       ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
+      desenharTerrenoNaTela(ctx, terrainCacheRef.current!, gradeRef.current, visao, vw, vh);
       // Estradas de terra (trânsito real dos mobs), refeitas no máximo a cada meio segundo
       {
         const er = estradasRef.current;
         const tr = trafegoRef.current;
-        const terr = terrainCacheRef.current!.canvas;
+        const terr = gradeRef.current;
         if (!tr) {
           er.canvas = null;
           er.ref = undefined;
-        } else if ((er.ref !== tr || er.terreno !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
+        } else if ((er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
           er.canvas = construirEstradas(width, height, tr, terr);
           er.ref = tr;
-          er.terreno = terr;
+          er.grade = terr;
           er.w = width;
           er.h = height;
           er.t = time;
         }
-        if (er.canvas) ctx.drawImage(er.canvas, 0, 0);
+        if (er.canvas) ctx.drawImage(er.canvas, 0, 0, width, height);
       }
       // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
       const mapaTerra = terrainCacheRef.current!.mapaTerra;
@@ -1854,6 +1993,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const faseAtual = relogioRef.current.fase;
       const escondidos = escondidosRef.current;
       escondidos.clear();
+      gastoCaminhoRef.current = 0;
 
       // 2. Update Movement & Draw Citizens
       const posMap = posMapRef.current; 
@@ -1920,7 +2060,13 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         let pontoRota = c.rota ? c.rota.principal : undefined;
         const alvoX = c.targetX;
         const alvoY = c.targetY;
-        if (p.tx !== alvoX || p.ty !== alvoY) {
+        let novoAlvo = p.tx !== alvoX || p.ty !== alvoY;
+        if (novoAlvo && gastoCaminhoRef.current > 8 && gradeRef.current) {
+          // Muita busca de caminho neste quadro (mundo grande): quem precisa de desvio espera o próximo
+          const d0 = paraTerra(mapaTerra, alvoX, alvoY);
+          if (!linhaLivre(gradeRef.current, p.rx, p.ry, d0.x, d0.y)) novoAlvo = false;
+        }
+        if (novoAlvo) {
           p.x0 = p.rx;
           p.y0 = p.ry;
           p.tx = alvoX;
@@ -1944,7 +2090,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           // O arco de cada um também não pode passar por cima de um obstáculo: se passar, vai reto
           if (g && linhaLivre(g, p.x0, p.y0, p.dx, p.dy) && !arcoLivre(g, p.x0, p.y0, p.dx, p.dy, p.curva)) p.curva = 0;
           if (g && !linhaLivre(g, p.x0, p.y0, p.dx, p.dy)) {
+            const tc = performance.now();
             const rota = acharCaminho(g, p.x0, p.y0, p.dx, p.dy);
+            gastoCaminhoRef.current += performance.now() - tc;
             if (rota && rota.length > 0) {
               p.rota = rota;
               let ac = 0;
@@ -2007,15 +2155,19 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const ay = alvo ? alvo.y : c.targetY;
           if (alvo) pontoRota = alvo;
           const chave = `${ax.toFixed(4)},${ay.toFixed(4)}`;
-          if (p.rtChave !== chave) {
-            const dest = paraTerra(mapaTerra, ax, ay);
+          const dest = paraTerra(mapaTerra, ax, ay);
+          const adiar =
+            p.rtChave !== '' && p.rtChave !== chave && gastoCaminhoRef.current > 8 && !linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y);
+          if (p.rtChave !== chave && !adiar) {
             if (p.rtChave === '') {
               p.rtX = dest.x;
               p.rtY = dest.y;
               p.rtPts = [];
               p.rtI = 0;
             } else {
+              const tc = performance.now();
               const rota = linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y) ? null : acharCaminho(g, p.rtX, p.rtY, dest.x, dest.y);
+              gastoCaminhoRef.current += performance.now() - tc;
               p.rtPts = rota && rota.length > 0 ? rota : [dest];
               p.rtI = 0;
             }

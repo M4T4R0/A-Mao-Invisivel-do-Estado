@@ -149,6 +149,9 @@ const VIZ: Array<[number, number, number]> = [
   [-1, -1, Math.SQRT2],
 ];
 
+/** A* ponderado: caminhos um pouco menos que ótimos (depois suavizados), mas bem mais rápidos em mundo grande. */
+const PESO_HEURISTICA = 1.8;
+
 function buscar(g: GradeMundo, ini: number, fim: number, limite: number): number[] | null {
   const b = bufs(g);
   const { custo, veio, marca, fech, heap, prio } = b;
@@ -165,7 +168,7 @@ function buscar(g: GradeMundo, ini: number, fim: number, limite: number): number
   const h = (x: number, y: number) => {
     const dx = Math.abs(x - fx);
     const dy = Math.abs(y - fy);
-    return dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy);
+    return PESO_HEURISTICA * (dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy));
   };
 
   let n = 0;
@@ -247,12 +250,23 @@ function buscar(g: GradeMundo, ini: number, fim: number, limite: number): number
 /** Remove pontos intermediários quando dá para ir direto (puxa o fio). */
 function suavizar(g: GradeMundo, pts: Ponto[]): Ponto[] {
   if (pts.length <= 2) return pts;
-  const out: Ponto[] = [pts[0]];
+  // Tira pontos alinhados (andar reto não precisa de ponto no meio)
+  const enxuto: Ponto[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = enxuto[enxuto.length - 1];
+    const c = pts[i + 1];
+    const cruz = (pts[i].x - a.x) * (c.y - a.y) - (pts[i].y - a.y) * (c.x - a.x);
+    if (Math.abs(cruz) > 1e-9) enxuto.push(pts[i]);
+  }
+  enxuto.push(pts[pts.length - 1]);
+  // Puxa o fio, olhando no máximo JANELA pontos à frente (evita custo quadrado em caminhos longos)
+  const JANELA = 40;
+  const out: Ponto[] = [enxuto[0]];
   let a = 0;
-  while (a < pts.length - 1) {
-    let b = pts.length - 1;
-    while (b > a + 1 && !linhaLivre(g, pts[a].x, pts[a].y, pts[b].x, pts[b].y)) b--;
-    out.push(pts[b]);
+  while (a < enxuto.length - 1) {
+    let b = Math.min(enxuto.length - 1, a + JANELA);
+    while (b > a + 1 && !linhaLivre(g, enxuto[a].x, enxuto[a].y, enxuto[b].x, enxuto[b].y)) b--;
+    out.push(enxuto[b]);
     a = b;
   }
   return out;
@@ -274,7 +288,7 @@ export function acharCaminho(g: GradeMundo, x0: number, y0: number, x1: number, 
   const guardado = b.cache.get(chave);
   if (guardado !== undefined) return guardado;
 
-  const rota = buscar(g, a, z, g.cols * g.rows);
+  const rota = buscar(g, a, z, Math.min(g.cols * g.rows, 500_000));
   let res: Ponto[] | null = null;
   if (rota) {
     const pts: Ponto[] = rota.map((i) => ({
