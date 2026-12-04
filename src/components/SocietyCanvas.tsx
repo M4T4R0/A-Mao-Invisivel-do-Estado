@@ -24,15 +24,23 @@ import {
 } from '../engine/simulation';
 import {
   alturaMundoPx,
+  criarMapaTerraFirme,
   DECO,
-  ehTerraFirme,
+  ehAguaEm,
+  ehAguaTerreno,
   fbmNoise,
-  gerarGrade,
   GradeMundo,
   hash2d,
   larguraMundoPx,
   lerGrade,
+  locaisCivicos,
+  LocaisCivicos,
   MapaSerial,
+  MapaTerra,
+  margemMaisProxima,
+  paraTerra,
+  pontoNoMar,
+  PROPS,
   T,
 } from '../engine/terreno';
 
@@ -98,80 +106,13 @@ const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
   'Magnatas': { text: 'text-amber-300', bar: 'bg-amber-400' },
 };
 
-/**
- * Mapa de terra firme: para cada ladrilho, qual é o ladrilho de terra firme (grama ou praça) mais próximo.
- * Na terra firme ele aponta para si mesmo; na água e na areia aponta para a terra mais perto.
- */
-export interface MapaTerra {
-  cols: number;
-  rows: number;
-  tile: number;
-  width: number;
-  height: number;
-  alvo: Int32Array;
-}
-
-/** Busca em largura a partir de toda a terra firme: dá o ladrilho de terra mais perto de cada ponto do mapa. */
-function calcularMapaTerra(firme: Uint8Array, cols: number, rows: number, tile: number, width: number, height: number): MapaTerra {
-  const alvo = new Int32Array(cols * rows).fill(-1);
-  const fila = new Int32Array(cols * rows);
-  let ini = 0;
-  let fim = 0;
-  for (let i = 0; i < firme.length; i++) {
-    if (firme[i]) {
-      alvo[i] = i;
-      fila[fim++] = i;
-    }
-  }
-  while (ini < fim) {
-    const i = fila[ini++];
-    const tx = i % cols;
-    const ty = (i - tx) / cols;
-    for (let oy = -1; oy <= 1; oy++) {
-      for (let ox = -1; ox <= 1; ox++) {
-        if (ox === 0 && oy === 0) continue;
-        const nx = tx + ox;
-        const ny = ty + oy;
-        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-        const j = ny * cols + nx;
-        if (alvo[j] !== -1) continue;
-        alvo[j] = alvo[i];
-        fila[fim++] = j;
-      }
-    }
-  }
-  return { cols, rows, tile, width, height, alvo };
-}
-
-/**
- * Leva um ponto (0..1) para a terra firme mais próxima. Quem já está em terra não se mexe.
- * Mantém a posição dentro do ladrilho para que vários mobs empurrados da água não fiquem empilhados.
- */
-export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: number): { x: number; y: number } {
-  if (!mapa) return { x, y };
-  const fx = Math.max(0, Math.min(mapa.width - 1, x * mapa.width)) / mapa.tile;
-  const fy = Math.max(0, Math.min(mapa.height - 1, y * mapa.height)) / mapa.tile;
-  const tx = Math.min(mapa.cols - 1, Math.floor(fx));
-  const ty = Math.min(mapa.rows - 1, Math.floor(fy));
-  const i = ty * mapa.cols + tx;
-  const destino = mapa.alvo[i];
-  if (destino === i || destino < 0) return { x, y };
-  const dtx = destino % mapa.cols;
-  const dty = (destino - dtx) / mapa.cols;
-  // Centro do ladrilho de terra, com um leve desvio conforme a posição original
-  const nx = (dtx + 0.25 + (fx - tx) * 0.5) * mapa.tile;
-  const ny = (dty + 0.25 + (fy - ty) * 0.5) * mapa.tile;
-  return { x: nx / mapa.width, y: ny / mapa.height };
-}
-
-
 /** Mantém a câmera por perto do mundo (mw x mh pixels). O mar em volta é navegável: a borda pode chegar até o centro da tela. */
 function prenderVisaoEm(v: { z: number; x: number; y: number }, w: number, h: number, mw: number, mh: number): void {
   v.x = Math.min(w * 0.5, Math.max(w * 0.5 - mw * v.z, v.x));
   v.y = Math.min(h * 0.5, Math.max(h * 0.5 - mh * v.z, v.y));
 }
 
-/** Cache do terreno desenhado, com os dados derivados dele (costa, pontos de pesca). */
+/** Cache do terreno desenhado, com os dados derivados dele (pontos de pesca). */
 interface CacheTerreno {
   /** Grade de onde o terreno foi desenhado (se mudar, redesenha). */
   grade: GradeMundo;
@@ -180,17 +121,7 @@ interface CacheTerreno {
   h: number;
   canvas: HTMLCanvasElement;
   mapaTerra: MapaTerra | null;
-  pixels?: Uint8ClampedArray;
-  margens?: Map<string, Margem>;
   pescas?: Map<number, PontoPesca>;
-}
-
-/** Ponto onde a terra encontra o mar numa direção (a partir da praça) e o rumo para o mar aberto. */
-interface Margem {
-  cx: number;
-  cy: number;
-  dx: number;
-  dy: number;
 }
 
 interface PontoPesca {
@@ -199,64 +130,10 @@ interface PontoPesca {
   sea: { x: number; y: number };
 }
 
-function ehAguaNoCache(cache: CacheTerreno, x: number, y: number): boolean {
-  if (!cache.pixels) {
-    const ctx = cache.canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return false;
-    cache.pixels = ctx.getImageData(0, 0, cache.w, cache.h).data;
-  }
-  const px = Math.max(0, Math.min(cache.w - 1, Math.floor(x * cache.w)));
-  const py = Math.max(0, Math.min(cache.h - 1, Math.floor(y * cache.h)));
-  const i = (py * cache.w + px) * 4;
-  const d = cache.pixels;
-  return d[i + 2] > d[i] + 40 && d[i + 2] > d[i + 1];
-}
-
-/** Anda da praça para fora na direção de (x, y) e acha o último ponto que não é água. */
-function margemNaDirecao(cache: CacheTerreno, x: number, y: number): Margem {
-  const chave = `${Math.round(x * 400)},${Math.round(y * 400)}`;
-  if (!cache.margens) cache.margens = new Map();
-  const guardada = cache.margens.get(chave);
-  if (guardada) return guardada;
-  let ddx = x - 0.5;
-  let ddy = y - 0.5;
-  const len = Math.hypot(ddx, ddy) || 1;
-  ddx /= len;
-  ddy /= len;
-  let cx = 0.5;
-  let cy = 0.5;
-  for (let t = 0.05; t < 1.2; t += 0.004) {
-    const px = 0.5 + ddx * t;
-    const py = 0.5 + ddy * t;
-    if (px < 0.015 || px > 0.985 || py < 0.015 || py > 0.985) break;
-    if (!ehAguaNoCache(cache, px, py)) {
-      cx = px;
-      cy = py;
-    }
-  }
-  const m = { cx, cy, dx: ddx, dy: ddy };
-  cache.margens.set(chave, m);
-  return m;
-}
-
-/** Ponto de água aberta, mar adentro a partir da margem, espalhado por identificador para os barcos não se empilharem. */
-function pontoNoMar(cache: CacheTerreno, m: Margem, id: number): { x: number; y: number } {
-  const dist = 0.05 + (id % 5) * 0.013;
-  const lado = ((id % 9) - 4) * 0.011;
-  const nx = -m.dy;
-  const ny = m.dx;
-  for (let extra = 0; extra < 0.2; extra += 0.01) {
-    const x = Math.max(0.02, Math.min(0.98, m.cx + m.dx * (dist + extra) + nx * lado));
-    const y = Math.max(0.03, Math.min(0.97, m.cy + m.dy * (dist + extra) + ny * lado));
-    if (ehAguaNoCache(cache, x, y)) return { x, y };
-  }
-  return { x: Math.max(0.02, Math.min(0.98, m.cx + m.dx * 0.1)), y: Math.max(0.03, Math.min(0.97, m.cy + m.dy * 0.1)) };
-}
-
 /** Onde fica a sede da empresa no mapa: o porto fica na beira da água; as demais, em terra firme. */
 function sedeEmpresa(cache: CacheTerreno, emp: Empresa): { x: number; y: number } {
   if (emp.porto) {
-    const m = margemNaDirecao(cache, emp.x, emp.y);
+    const m = margemMaisProxima(cache.grade, emp.x, emp.y);
     return { x: m.cx, y: m.cy };
   }
   return paraTerra(cache.mapaTerra, emp.x, emp.y);
@@ -284,8 +161,8 @@ function pontoDePesca(
   const portoId = porto ? porto.id : -1;
   const guardado = cache.pescas.get(c.id);
   if (guardado && guardado.portoId === portoId) return guardado;
-  const m = margemNaDirecao(cache, porto ? porto.x : c.homeX, porto ? porto.y : c.homeY);
-  const novo: PontoPesca = { portoId, shore: { x: m.cx, y: m.cy }, sea: pontoNoMar(cache, m, c.id) };
+  const m = margemMaisProxima(cache.grade, porto ? porto.x : c.homeX, porto ? porto.y : c.homeY);
+  const novo: PontoPesca = { portoId, shore: { x: m.cx, y: m.cy }, sea: pontoNoMar(cache.grade, m, c.id) };
   cache.pescas.set(c.id, novo);
   return novo;
 }
@@ -308,15 +185,11 @@ function desenharTerreno(
 
   ctx.imageSmoothingEnabled = false;
 
-  // Terra firme = grama, floresta ou montanha (água, areia da praia e picos ficam de fora)
-  const firme = new Uint8Array(cols * rows);
-
   for (let ty = 0; ty < rows; ty++) {
     for (let tx = 0; tx < cols; tx++) {
       const i = ty * cols + tx;
       const t = g.terreno[i];
       const rand = hash2d(tx, ty, seed + 99);
-      if (ehTerraFirme(t)) firme[i] = 1;
 
       let color: string;
       if (t === T.MAR_PROFUNDO) {
@@ -394,7 +267,7 @@ function desenharTerreno(
     }
   }
 
-  return { canvas: off, mapaTerra: calcularMapaTerra(firme, cols, rows, tile, width, height) };
+  return { canvas: off, mapaTerra: criarMapaTerraFirme(g) };
 }
 
 
@@ -1041,33 +914,54 @@ function drawInfrastructureOverlay(
   width: number,
   height: number,
   infraPct: number,
-  time: number
+  time: number,
+  g: GradeMundo
 ) {
   if (infraPct < 15) return;
   const cx = Math.floor(width * 0.5);
   const cy = Math.floor(height * 0.5);
   const plazaR = Math.floor(Math.min(width, height) * 0.14);
+  // As avenidas só existem em terra: água, picos e mar profundo interrompem o traçado
+  const ehTerra = (x: number, y: number): boolean => {
+    const tx = Math.min(g.cols - 1, Math.max(0, Math.floor(x / g.tile)));
+    const ty = Math.min(g.rows - 1, Math.max(0, Math.floor(y / g.tile)));
+    const t = g.terreno[ty * g.cols + tx];
+    return PROPS[t].andavel && !ehAguaTerreno(t);
+  };
+  const passo = g.tile;
+  const y0 = Math.floor(height * 0.14);
+  const y1 = Math.floor(height * 0.86);
+  const x0 = Math.floor(width * 0.14);
+  const x1 = Math.floor(width * 0.86);
 
   // Paved main avenues crossing the island
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 14, Math.floor(height * 0.72));
-  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 12);
-
-  // Curb highlights
-  ctx.fillStyle = '#94A3B8';
-  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
-  ctx.fillRect(cx + 6, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
-  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 1);
-  ctx.fillRect(Math.floor(width * 0.14), cy + 5, Math.floor(width * 0.72), 1);
+  for (let y = y0; y < y1; y += passo) {
+    if (!ehTerra(cx, y)) continue;
+    const h = Math.min(passo, y1 - y);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(cx - 7, y, 14, h);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(cx - 7, y, 1, h);
+    ctx.fillRect(cx + 6, y, 1, h);
+  }
+  for (let x = x0; x < x1; x += passo) {
+    if (!ehTerra(x, cy)) continue;
+    const w = Math.min(passo, x1 - x);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x, cy - 6, w, 12);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x, cy - 6, w, 1);
+    ctx.fillRect(x, cy + 5, w, 1);
+  }
 
   if (infraPct >= 45) {
     // Dashed center lines
     ctx.fillStyle = '#E2E8F0';
     for (let y = Math.floor(height * 0.16); y < height * 0.84; y += 12) {
-      if (Math.abs(y - cy) > plazaR + 4) ctx.fillRect(cx, y, 1, 6);
+      if (Math.abs(y - cy) > plazaR + 4 && ehTerra(cx, y)) ctx.fillRect(cx, y, 1, 6);
     }
     for (let x = Math.floor(width * 0.16); x < width * 0.84; x += 12) {
-      if (Math.abs(x - cx) > plazaR + 4) ctx.fillRect(x, cy, 6, 1);
+      if (Math.abs(x - cx) > plazaR + 4 && ehTerra(x, cy)) ctx.fillRect(x, cy, 6, 1);
     }
 
     // Streetlamps with warm glow
@@ -1081,6 +975,7 @@ function drawInfrastructureOverlay(
       { x: cx + plazaR + 38, y: cy - 9 },
     ];
     for (const lp of lamps) {
+      if (!ehTerra(lp.x, lp.y)) continue;
       ctx.fillStyle = `rgba(253, 224, 71, ${glowAlpha})`;
       ctx.beginPath();
       ctx.arc(lp.x, lp.y - 7, 7, 0, Math.PI * 2);
@@ -1100,12 +995,13 @@ function drawCivicBuildings(
   showPalace: boolean,
   saudePct: number,
   eduPct: number,
-  time: number
+  time: number,
+  locais: LocaisCivicos
 ) {
   // 1. Palácio / Prefeitura (North of plaza)
   if (showPalace) {
-    const px = Math.floor(width * 0.5);
-    const py = Math.floor(height * 0.36);
+    const px = Math.floor(width * locais.palacio.x);
+    const py = Math.floor(height * locais.palacio.y);
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.fillRect(px - 18, py + 7, 36, 5);
     // Marble base & facade
@@ -1132,8 +1028,8 @@ function drawCivicBuildings(
 
   // 2. Posto de Saúde / Hospital (West of plaza)
   if (saudePct >= 15) {
-    const hx = Math.floor(width * 0.38);
-    const hy = Math.floor(height * 0.44);
+    const hx = Math.floor(width * locais.saude.x);
+    const hy = Math.floor(height * locais.saude.y);
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(hx - 13, hy + 6, 26, 4);
     ctx.fillStyle = '#F8FAFC';
@@ -1150,8 +1046,8 @@ function drawCivicBuildings(
 
   // 3. Escola Pública (East of plaza)
   if (eduPct >= 15) {
-    const ex = Math.floor(width * 0.62);
-    const ey = Math.floor(height * 0.44);
+    const ex = Math.floor(width * locais.escola.x);
+    const ey = Math.floor(height * locais.escola.y);
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(ex - 13, ey + 6, 26, 4);
     ctx.fillStyle = '#F59E0B';
@@ -1770,7 +1666,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const list = cidadaosRef.current;
       const vivos = list.filter((c) => c.vivo);
 
-      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time);
+      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time, gradeRef.current);
 
       const temOficiais =
         politicaMetaRef.current.pol > 0 ||
@@ -1783,7 +1679,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         temOficiais,
         saudeRef.current,
         eduRef.current,
-        time
+        time,
+        locaisCivicos(gradeRef.current)
       );
 
       // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
@@ -1837,7 +1734,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       for (const emp of activeCompanies) {
         const sede = sedeEmpresa(cacheTerreno, emp);
         if (emp.porto) {
-          const rumo = margemNaDirecao(cacheTerreno, emp.x, emp.y);
+          const rumo = margemMaisProxima(cacheTerreno.grade, emp.x, emp.y);
           drawPixelPorto(ctx, sede.x * width, sede.y * height, rumo.dx, rumo.dy, time);
         } else {
           drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
@@ -2316,13 +2213,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   };
 
   const ehAgua = (x: number, y: number): boolean => {
-    const cache = terrainCacheRef.current;
-    const ctx = cache?.canvas.getContext('2d');
-    if (!cache || !ctx) return false;
-    const px = Math.max(0, Math.min(cache.w - 1, Math.floor(x)));
-    const py = Math.max(0, Math.min(cache.h - 1, Math.floor(y)));
-    const d = ctx.getImageData(px, py, 1, 1).data;
-    return d[2] > d[0] + 40 && d[2] > d[1];
+    const g = gradeRef.current;
+    return ehAguaEm(g, x / (g.cols * g.tile), y / (g.rows * g.tile));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {

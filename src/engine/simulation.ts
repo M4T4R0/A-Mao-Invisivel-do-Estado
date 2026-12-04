@@ -1,4 +1,13 @@
-import { gerarMapa, MapaSerial } from './terreno';
+import {
+  ajustarAoTerreno,
+  gerarMapa,
+  lerGrade,
+  locaisCivicos,
+  lugarValido,
+  mapaDeLugar,
+  MapaSerial,
+  TipoLugar,
+} from './terreno';
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
@@ -983,72 +992,83 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
   };
 }
 
-function posFazenda(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 100) * 0.0628;
+/** O que as posições precisam saber do mundo: a semente (espalha em padrões) e o terreno (onde dá para pôr coisas). */
+export interface MundoRef {
+  mapaSeed: number;
+  mapa: MapaSerial;
+}
+
+/** Leva um ponto para a célula válida mais próxima do terreno do mundo (quem já está numa célula válida não se mexe). */
+function noTerreno(mundo: MundoRef, p: { x: number; y: number }, tipo: TipoLugar = 'casa'): { x: number; y: number } {
+  return ajustarAoTerreno(lerGrade(mundo.mapa), p.x, p.y, tipo);
+}
+
+function posFazenda(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  const offset = (mundo.mapaSeed % 100) * 0.0628;
   const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.24;
   const radius = 0.34 + Math.random() * 0.10;
-  return {
+  return noTerreno(mundo, {
     x: Math.max(0.08, Math.min(0.92, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.10, Math.min(0.90, 0.5 + Math.sin(angle) * radius * 0.90)),
-  };
+  });
 }
 
 /** Pescadores moram na borda da ilha, perto da água (o mapa puxa a casa para a costa). */
-function posPescador(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 91) * 0.069;
+function posPescador(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  const offset = (mundo.mapaSeed % 91) * 0.069;
   const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
   const radius = 0.40 + Math.random() * 0.07;
-  return {
+  return noTerreno(mundo, {
     x: Math.max(0.06, Math.min(0.94, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.08, Math.min(0.92, 0.5 + Math.sin(angle) * radius * 0.92)),
-  };
+  });
 }
 
-function posOficina(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 77) * 0.081;
+function posOficina(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  const offset = (mundo.mapaSeed % 77) * 0.081;
   const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.26;
   const radius = 0.21 + Math.random() * 0.08;
-  return {
+  return noTerreno(mundo, {
     x: Math.max(0.13, Math.min(0.87, 0.5 + Math.cos(angle) * radius * 1.08)),
     y: Math.max(0.13, Math.min(0.87, 0.5 + Math.sin(angle) * radius * 0.90)),
-  };
+  });
 }
 
 /** Comércio espalhado pelo mapa (ângulo dourado + raio sorteado): cada loja nasce num lugar diferente. */
-function posComercio(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const angle = (mapaSeed % 61) * 0.37 + idx * 2.399963 + (Math.random() - 0.5) * 0.6;
+function posComercio(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  const angle = (mundo.mapaSeed % 61) * 0.37 + idx * 2.399963 + (Math.random() - 0.5) * 0.6;
   const radius = 0.13 + Math.random() * 0.2;
-  return {
+  return noTerreno(mundo, {
     x: Math.max(0.16, Math.min(0.84, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.18, Math.min(0.82, 0.5 + Math.sin(angle) * radius * 0.92)),
-  };
+  });
 }
 
-function posLojaPraca(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  return posComercio(idx + 7, total, mapaSeed + 17);
+function posLojaPraca(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  return posComercio(idx + 7, total, { ...mundo, mapaSeed: mundo.mapaSeed + 17 });
 }
 
-function posGarimpo(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 53) * 0.11;
+function posGarimpo(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
+  const offset = (mundo.mapaSeed % 53) * 0.11;
   const angle = offset + (idx / Math.max(1, total)) * 1.6 - 0.8;
   const radius = 0.37 + Math.random() * 0.07;
-  return {
+  return noTerreno(mundo, {
     x: Math.max(0.10, Math.min(0.90, 0.5 + Math.cos(angle) * radius * 1.10)),
     y: Math.max(0.11, Math.min(0.89, 0.5 + Math.sin(angle) * radius * 0.88)),
-  };
+  });
 }
 
 function posHomePorProfissao(
   profissao: Profissao,
   idx: number,
   total: number,
-  mapaSeed: number
+  mundo: MundoRef
 ): { x: number; y: number } {
-  if (profissao === 'fazendeiro') return posFazenda(idx, total, mapaSeed);
-  if (profissao === 'garimpeiro') return posGarimpo(idx, total, mapaSeed);
-  if (profissao === 'pescador') return posPescador(idx, total, mapaSeed);
-  if (profissao === 'comerciante') return posComercio(idx, total, mapaSeed);
-  return posOficina(idx, total, mapaSeed);
+  if (profissao === 'fazendeiro') return posFazenda(idx, total, mundo);
+  if (profissao === 'garimpeiro') return posGarimpo(idx, total, mundo);
+  if (profissao === 'pescador') return posPescador(idx, total, mundo);
+  if (profissao === 'comerciante') return posComercio(idx, total, mundo);
+  return posOficina(idx, total, mundo);
 }
 
 function gerarExpectativaIndividual(): { anos: number; desvioPct: number } {
@@ -1088,7 +1108,7 @@ function criarCidadao(
   profissao: Profissao,
   idxInGroup: number,
   totalInGroup: number,
-  mapaSeed: number,
+  mundo: MundoRef,
   nomesUsados: Set<string>,
   idadeInicialAnos?: number,
   dinheiroInicial?: number,
@@ -1096,7 +1116,7 @@ function criarCidadao(
   precoBase?: number,
   genetica?: GeneticaOpcional
 ): Cidadao {
-  const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mapaSeed);
+  const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mundo);
   const precoInicial =
     precoBase ?? (profissao === 'fazendeiro' ? 4.2 + Math.random() * 1.3 : 4.5 + Math.random() * 1.5);
 
@@ -1192,7 +1212,7 @@ function criarEmpresaInicial(
   setor: SetorEmpresa,
   capitalProprio: number,
   emprestimo: number,
-  mapaSeed: number,
+  mundo: MundoRef,
   idxLoja = 0,
   precoFatorInicial = 1.0,
   salarioBaseOverride?: number,
@@ -1214,11 +1234,11 @@ function criarEmpresaInicial(
 
   const pos =
     setor === 'mercado'
-      ? posLojaPraca(idxLoja, Math.max(3, idxLoja + 1), mapaSeed)
-      : {
+      ? posLojaPraca(idxLoja, Math.max(3, idxLoja + 1), mundo)
+      : noTerreno(mundo, {
           x: Math.max(0.14, Math.min(0.86, dono.homeX + (Math.random() - 0.5) * 0.05)),
           y: Math.max(0.14, Math.min(0.86, dono.homeY + (Math.random() - 0.5) * 0.05)),
-        };
+        });
 
   const emp: Empresa = {
     id: empresaId,
@@ -1441,6 +1461,8 @@ export function sortearMapaSeed(): number {
 
 export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimulacao {
   const mapaSeed = opcoes.mapaSeed ?? sortearMapaSeed();
+  const mapa = opcoes.mapa ?? gerarMapa(mapaSeed, opcoes.mundoCols, opcoes.mundoRows);
+  const mundo: MundoRef = { mapaSeed, mapa };
   const populacao = Math.max(
     POPULACAO_INICIAL_MIN,
     Math.min(POPULACAO_INICIAL_MAX, Math.round(opcoes.populacao ?? POPULACAO_INICIAL_PADRAO))
@@ -1460,27 +1482,27 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
 
   for (let i = 0; i < totalFazendeiros; i++) {
     cidadaos.push(
-      criarCidadao(nextId++, 'fazendeiro', i, totalFazendeiros, mapaSeed, nomesUsados)
+      criarCidadao(nextId++, 'fazendeiro', i, totalFazendeiros, mundo, nomesUsados)
     );
   }
   for (let i = 0; i < totalPescadores; i++) {
     cidadaos.push(
-      criarCidadao(nextId++, 'pescador', i, totalPescadores, mapaSeed, nomesUsados)
+      criarCidadao(nextId++, 'pescador', i, totalPescadores, mundo, nomesUsados)
     );
   }
   for (let i = 0; i < totalArtesaos; i++) {
     cidadaos.push(
-      criarCidadao(nextId++, 'artesao', i, totalArtesaos, mapaSeed, nomesUsados)
+      criarCidadao(nextId++, 'artesao', i, totalArtesaos, mundo, nomesUsados)
     );
   }
   for (let i = 0; i < totalComerciantes; i++) {
     cidadaos.push(
-      criarCidadao(nextId++, 'comerciante', i, totalComerciantes, mapaSeed, nomesUsados)
+      criarCidadao(nextId++, 'comerciante', i, totalComerciantes, mundo, nomesUsados)
     );
   }
   for (let i = 0; i < totalGarimpeiros; i++) {
     cidadaos.push(
-      criarCidadao(nextId++, 'garimpeiro', i, totalGarimpeiros, mapaSeed, nomesUsados)
+      criarCidadao(nextId++, 'garimpeiro', i, totalGarimpeiros, mundo, nomesUsados)
     );
   }
 
@@ -1531,7 +1553,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       setor,
       capProprio,
       220,
-      mapaSeed,
+      mundo,
       setor === 'mercado' ? lojaIdx++ : 0,
       1.0,
       undefined,
@@ -1619,7 +1641,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
 
   const estado: EstadoSimulacao = {
     mapaSeed,
-    mapa: opcoes.mapa ?? gerarMapa(mapaSeed, opcoes.mundoCols, opcoes.mundoRows),
+    mapa,
     dia: 0,
     cidadaos,
     empresas,
@@ -2481,7 +2503,7 @@ function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }
       melhor = { x, y };
     }
   }
-  return melhor;
+  return noTerreno(estado, melhor);
 }
 
 function sairDaCasa(c: Cidadao, porId: Map<number, Casa>): void {
@@ -2499,6 +2521,115 @@ function mudarPara(c: Cidadao, casa: Casa, porId: Map<number, Casa>): void {
   c.nivelCasa = casa.nivel;
   c.homeX = casa.x;
   c.homeY = casa.y;
+}
+
+/** Resultado de uma realocação por mudança do terreno. */
+export interface ResultadoRealocacao {
+  casas: number;
+  empresas: number;
+  lazer: number;
+  cidadaos: number;
+}
+
+/**
+ * Depois que o terreno muda (edição do mapa): casas, empresas, casas de lazer e moradores que ficaram em cima de
+ * água, montanha, pico ou floresta vão para a célula válida mais próxima. Quem já está em lugar válido não se mexe.
+ * Os mobs voltam para casa (as rotas são refeitas no próximo dia).
+ */
+export function realocarSobreTerreno(estado: EstadoSimulacao): ResultadoRealocacao {
+  const g = lerGrade(estado.mapa);
+  const res: ResultadoRealocacao = { casas: 0, empresas: 0, lazer: 0, cidadaos: 0 };
+  let n = 0;
+  const valida = mapaDeLugar(g, 'casa');
+  const CAP_POR_CELULA = 2;
+  const ocupacao = new Map<number, number>();
+  const celulaDe = (o: { x: number; y: number }): number => {
+    const tx = Math.min(g.cols - 1, Math.max(0, Math.floor(o.x * g.cols)));
+    const ty = Math.min(g.rows - 1, Math.max(0, Math.floor(o.y * g.rows)));
+    return ty * g.cols + tx;
+  };
+  const marcar = (i: number) => ocupacao.set(i, (ocupacao.get(i) ?? 0) + 1);
+  // Quem já está em lugar válido ocupa a célula dele
+  for (const h of estado.casas ?? []) if (lugarValido(g, h.x, h.y, 'casa')) marcar(celulaDe(h));
+  for (const e of estado.empresas) if (e.ativa && lugarValido(g, e.x, e.y, 'casa')) marcar(celulaDe(e));
+  for (const l of estado.lazerLocais ?? []) if (l.ativa && lugarValido(g, l.x, l.y, 'casa')) marcar(celulaDe(l));
+  const maxR = Math.max(g.cols, g.rows);
+  /** Leva para a célula válida mais próxima que ainda tenha lugar, espalhando quem sai da mesma área. */
+  const mover = (o: { x: number; y: number }): boolean => {
+    if (lugarValido(g, o.x, o.y, 'casa')) return false;
+    const i0 = celulaDe(o);
+    const tx0 = i0 % g.cols;
+    const ty0 = Math.floor(i0 / g.cols);
+    let melhor = -1;
+    for (let r = 0; r <= maxR && melhor < 0; r++) {
+      let melhorD = Infinity;
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+          const tx = tx0 + ox;
+          const ty = ty0 + oy;
+          if (tx < 0 || ty < 0 || tx >= g.cols || ty >= g.rows) continue;
+          const i = ty * g.cols + tx;
+          if (valida.alvo[i] !== i || (ocupacao.get(i) ?? 0) >= CAP_POR_CELULA) continue;
+          const d = ox * ox + oy * oy;
+          if (d < melhorD) {
+            melhorD = d;
+            melhor = i;
+          }
+        }
+      }
+    }
+    if (melhor < 0) {
+      const p = ajustarAoTerreno(g, o.x, o.y, 'casa');
+      o.x = p.x;
+      o.y = p.y;
+      return true;
+    }
+    marcar(melhor);
+    const tx = melhor % g.cols;
+    const ty = Math.floor(melhor / g.cols);
+    const jx = (((n * 3) % 5) - 2) * 0.12;
+    const jy = (((n * 2) % 5) - 2) * 0.1;
+    n++;
+    o.x = (tx + 0.5 + jx) / g.cols;
+    o.y = (ty + 0.5 + jy) / g.rows;
+    return true;
+  };
+  const casasPorId = new Map<number, Casa>();
+  for (const h of estado.casas ?? []) {
+    casasPorId.set(h.id, h);
+    if (mover(h)) res.casas++;
+  }
+  for (const e of estado.empresas) if (e.ativa && mover(e)) res.empresas++;
+  for (const l of estado.lazerLocais ?? []) if (l.ativa && mover(l)) res.lazer++;
+  for (const c of estado.cidadaos) {
+    if (!c.vivo) continue;
+    const casa = c.casaId != null ? casasPorId.get(c.casaId) : undefined;
+    const casaDele = { x: c.homeX, y: c.homeY };
+    const mudou = casa ? (c.homeX !== casa.x || c.homeY !== casa.y) : mover(casaDele);
+    if (casa) {
+      c.homeX = casa.x;
+      c.homeY = casa.y;
+    } else {
+      c.homeX = casaDele.x;
+      c.homeY = casaDele.y;
+    }
+    // O mob volta para casa
+    if (mudou || !lugarValido(g, c.x, c.y, 'casa') || !lugarValido(g, c.targetX, c.targetY, 'casa')) {
+      c.x = c.targetX = c.homeX;
+      c.y = c.targetY = c.homeY;
+      if (mudou) res.cidadaos++;
+    }
+  }
+  const total = res.casas + res.empresas + res.lazer;
+  if (total > 0 || res.cidadaos > 0) {
+    adicionarLog(
+      estado,
+      'construcao',
+      `Dia ${estado.dia}: obras no terreno deslocaram ${res.casas} casas, ${res.empresas} empresas e ${res.lazer} casas de lazer para terra firme.`
+    );
+  }
+  return res;
 }
 
 /** Quem já existe quando o mapa começa recebe casa: adultos a sua própria, crianças a dos pais. */
@@ -2921,7 +3052,7 @@ function posicaoLivreAleatoria(estado: EstadoSimulacao): { x: number; y: number 
       melhor = { x, y };
     }
   }
-  return melhor;
+  return noTerreno(estado, melhor);
 }
 
 /** Mundo já em andamento: uma taverna por 50 habitantes e um teatro a partir de 100, nas mãos dos mais ricos. */
@@ -3353,6 +3484,8 @@ function montarRotinaBase(
   const jit = () => (Math.random() - 0.5) * 0.008;
   const ponto = (x: number, y: number, dentro: boolean, txt: string): PontoRota => ({ x: x + jit(), y: y + jit(), dentro, txt });
   const casa = { x: c.homeX, y: c.homeY };
+  // Prédios públicos: ficam em terra válida perto do centro do mundo
+  const civ = locaisCivicos(lerGrade(estado.mapa));
   // Loja mais próxima de casa (para quem foi às compras sem registro de loja)
   const lojasVarejo = [...empresasById.values()].filter((e) => e.ativa && e.setor === 'mercado');
   const lojaPerto = () =>
@@ -3384,7 +3517,7 @@ function montarRotinaBase(
   // Crianças: escola ou brincadeira
   if (idade < 14) {
     const escola = estado.investimentoEducacaoPct >= 15 && idade >= 5;
-    const manha = escola ? ponto(0.61, 0.44, true, 'Foi à escola') : ponto(casa.x, casa.y, true, 'Ficou em casa com a família');
+    const manha = escola ? ponto(civ.escola.x - 0.01, civ.escola.y, true, 'Foi à escola') : ponto(casa.x, casa.y, true, 'Ficou em casa com a família');
     const tarde = ponto(casa.x, casa.y, false, 'Brincou perto de casa');
     return { manha, tarde, noite };
   }
@@ -3396,14 +3529,14 @@ function montarRotinaBase(
   let tManha = 'Ficou em casa';
   let tTarde = 'Ficou em casa';
   if (c.cargo === 'Político') {
-    wx = 0.5;
-    wy = 0.385;
+    wx = civ.palacio.x;
+    wy = civ.palacio.y + 0.025;
     tManha = 'Despachou no Palácio';
     tTarde = 'Participou de reuniões no Palácio';
   } else if (c.cargo === 'Servidor Público') {
-    const locais: { x: number; y: number; m: string; t: string }[] = [{ x: 0.5, y: 0.385, m: 'Atendeu o público no Palácio', t: 'Despachou processos no Palácio' }];
-    if (estado.investimentoSaudePct >= 15) locais.push({ x: 0.39, y: 0.44, m: 'Atendeu no posto de saúde', t: 'Fez plantão no posto de saúde' });
-    if (estado.investimentoEducacaoPct >= 15) locais.push({ x: 0.61, y: 0.44, m: 'Deu aulas na escola', t: 'Corrigiu provas na escola' });
+    const locais: { x: number; y: number; m: string; t: string }[] = [{ x: civ.palacio.x, y: civ.palacio.y + 0.025, m: 'Atendeu o público no Palácio', t: 'Despachou processos no Palácio' }];
+    if (estado.investimentoSaudePct >= 15) locais.push({ x: civ.saude.x + 0.01, y: civ.saude.y, m: 'Atendeu no posto de saúde', t: 'Fez plantão no posto de saúde' });
+    if (estado.investimentoEducacaoPct >= 15) locais.push({ x: civ.escola.x - 0.01, y: civ.escola.y, m: 'Deu aulas na escola', t: 'Corrigiu provas na escola' });
     const l = locais[c.id % locais.length];
     wx = l.x;
     wy = l.y;
@@ -4870,7 +5003,7 @@ function executarUmDiaMutavel(
         migrante.aparencia = gerarAparenciaUnica('pescador');
         migrante.custoUnitario = Number((1.55 * indiceMonetario).toFixed(2));
         migrante.peixe = 0;
-        const novaCasa = posPescador(migrante.id, vivos.length, estado.mapaSeed);
+        const novaCasa = posPescador(migrante.id, vivos.length, estado);
         migrante.homeX = novaCasa.x;
         migrante.homeY = novaCasa.y;
         migrante.ultimaAcao = 'Comprou um barco e passou a pescar para o porto (Elo 1)';
@@ -4879,7 +5012,7 @@ function executarUmDiaMutavel(
       migrante.profissao = 'fazendeiro';
       migrante.aparencia = gerarAparenciaUnica('fazendeiro');
       migrante.custoUnitario = Number((1.65 * indiceMonetario).toFixed(2));
-      const novaCasa = posFazenda(migrante.id, vivos.length, estado.mapaSeed);
+      const novaCasa = posFazenda(migrante.id, vivos.length, estado);
       migrante.homeX = novaCasa.x;
       migrante.homeY = novaCasa.y;
       migrante.ultimaAcao = sinalAltaPreco
@@ -4896,7 +5029,7 @@ function executarUmDiaMutavel(
     if (cand && cand.dinheiro > estado.precoMedioAtacado * 3) {
       cand.profissao = 'comerciante';
       cand.aparencia = gerarAparenciaUnica('comerciante');
-      const posC = posComercio(cand.id, Math.max(6, comerciantesAutonomos.length + 1), estado.mapaSeed);
+      const posC = posComercio(cand.id, Math.max(6, comerciantesAutonomos.length + 1), estado);
       cand.homeX = posC.x;
       cand.homeY = posC.y;
       cand.ultimaAcao = 'Abriu uma banca de comércio (Elo 3)';
@@ -4911,7 +5044,7 @@ function executarUmDiaMutavel(
     const mig = fazendeirosAutonomos.sort((a, b) => b.habilidade - a.habilidade)[0];
     mig.profissao = 'artesao';
     mig.aparencia = gerarAparenciaUnica('artesao');
-    const novaOf = posOficina(mig.id, vivos.length, estado.mapaSeed);
+    const novaOf = posOficina(mig.id, vivos.length, estado);
     mig.homeX = novaOf.x;
     mig.homeY = novaOf.y;
     mig.ultimaAcao = 'Migrou para Artesanato / Manufatura (Elo 2)';
@@ -4935,7 +5068,7 @@ function executarUmDiaMutavel(
       c.diasDesempregado = 0;
       c.profissao = 'fazendeiro';
       c.aparencia = gerarAparenciaUnica('fazendeiro');
-      const novaCasa = posFazenda(c.id, vivos.length, estado.mapaSeed);
+      const novaCasa = posFazenda(c.id, vivos.length, estado);
       c.homeX = novaCasa.x;
       c.homeY = novaCasa.y;
       c.ultimaAcao = 'Passou a plantar grãos para subsistência (Elo 1)';
@@ -4957,7 +5090,7 @@ function executarUmDiaMutavel(
     if (cand) {
       cand.profissao = 'garimpeiro';
       cand.aparencia = gerarAparenciaUnica('garimpeiro');
-      const posG = posGarimpo(cand.id, Math.max(3, alvoMinGarimpeiros), estado.mapaSeed);
+      const posG = posGarimpo(cand.id, Math.max(3, alvoMinGarimpeiros), estado);
       cand.homeX = posG.x;
       cand.homeY = posG.y;
       cand.ultimaAcao = 'Começou a extrair minério e ouro na serra (Elo 1)';
@@ -4967,7 +5100,7 @@ function executarUmDiaMutavel(
     if (mig) {
       mig.profissao = 'artesao';
       mig.aparencia = gerarAparenciaUnica('artesao');
-      const novaOf = posOficina(mig.id, vivos.length, estado.mapaSeed);
+      const novaOf = posOficina(mig.id, vivos.length, estado);
       mig.homeX = novaOf.x;
       mig.homeY = novaOf.y;
       mig.ultimaAcao = 'Deixou o garimpo e virou artesão';
@@ -6159,7 +6292,7 @@ function executarUmDiaMutavel(
             func.cargo = 'Autônomo';
             func.profissao = 'fazendeiro';
             func.aparencia = gerarAparenciaUnica('fazendeiro');
-            const nc = posFazenda(func.id, vivos.length, estado.mapaSeed);
+            const nc = posFazenda(func.id, vivos.length, estado);
             func.homeX = nc.x;
             func.homeY = nc.y;
             func.ultimaAcao = `Deixou ${emp.nome} sem caixa para subsistência`;
@@ -6212,7 +6345,7 @@ function executarUmDiaMutavel(
           dono.cargo = 'Autônomo';
           dono.profissao = 'fazendeiro';
           dono.aparencia = gerarAparenciaUnica('fazendeiro');
-          const ncd = posFazenda(dono.id, vivos.length, estado.mapaSeed);
+          const ncd = posFazenda(dono.id, vivos.length, estado);
           dono.homeX = ncd.x;
           dono.homeY = ncd.y;
           dono.ultimaAcao = `Encerrou ${emp.nome} sem caixa e foi para subsistência`;
@@ -7339,7 +7472,7 @@ function executarUmDiaMutavel(
             setor,
             capProprio,
             emprestimo,
-            estado.mapaSeed,
+            estado,
             lojasCount,
             haGiganteCaro ? 0.88 : 0.94,
             salMercadoBase,
@@ -7925,7 +8058,7 @@ function executarUmDiaMutavel(
           novaProfissao,
           Math.floor(Math.random() * 30),
           30,
-          estado.mapaSeed,
+          estado,
           nomesUsados,
           0,
           dote,
@@ -7966,7 +8099,7 @@ function executarUmDiaMutavel(
         prof,
         k,
         qtdImigrantes,
-        estado.mapaSeed,
+        estado,
         nomesUsados,
         18 + (k % 9),
         Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),
@@ -8360,15 +8493,19 @@ export function adicionarCidadao(
     logs: [...estadoAtual.logs],
   };
 
-  const px = Math.max(0.03, Math.min(0.97, x));
-  const py = Math.max(0.05, Math.min(0.95, y));
+  const alvoMob = noTerreno(estado, {
+    x: Math.max(0.03, Math.min(0.97, x)),
+    y: Math.max(0.05, Math.min(0.95, y)),
+  });
+  const px = alvoMob.x;
+  const py = alvoMob.y;
   const nomesUsados = new Set(estado.cidadaos.map((c) => c.nome));
   const novo = criarCidadao(
     estado.nextId++,
     profissao,
     0,
     1,
-    estado.mapaSeed,
+    estado,
     nomesUsados,
     18 + Math.floor(Math.random() * 12),
     Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),

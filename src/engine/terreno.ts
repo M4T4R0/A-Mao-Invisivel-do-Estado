@@ -286,3 +286,320 @@ export function terrenoEm(g: GradeMundo, x: number, y: number): number {
   const ty = Math.min(g.rows - 1, Math.max(0, Math.floor(y * g.rows)));
   return g.terreno[ty * g.cols + tx];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Propriedades de cada terreno (usadas pelo motor; o movimento usa o fator de velocidade na fase 3)
+// ---------------------------------------------------------------------------------------------
+
+export interface PropsTerreno {
+  /** Dá para construir casa ou empresa (areia só como último recurso, quando não há grama). */
+  construivel: boolean;
+  /** Dá para plantar. */
+  plantavel: boolean;
+  /** Um mob a pé consegue estar aí (pico e mar profundo não). */
+  andavel: boolean;
+  /** Barcos navegam. */
+  navegavel: boolean;
+  /** Velocidade a pé em relação à grama (0 = intransponível). */
+  velocidade: number;
+}
+
+export const PROPS: Record<number, PropsTerreno> = {
+  [T.MAR_PROFUNDO]: { construivel: false, plantavel: false, andavel: false, navegavel: true, velocidade: 0 },
+  [T.AGUA_RASA]: { construivel: false, plantavel: false, andavel: true, navegavel: true, velocidade: 0.35 },
+  [T.AREIA]: { construivel: true, plantavel: false, andavel: true, navegavel: false, velocidade: 0.85 },
+  [T.GRAMA]: { construivel: true, plantavel: true, andavel: true, navegavel: false, velocidade: 1 },
+  [T.FLORESTA]: { construivel: false, plantavel: false, andavel: true, navegavel: false, velocidade: 0.7 },
+  [T.MONTANHA]: { construivel: false, plantavel: false, andavel: true, navegavel: false, velocidade: 0.3 },
+  [T.PICO]: { construivel: false, plantavel: false, andavel: false, navegavel: false, velocidade: 0 },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Terra firme mais próxima (o mapa guarda, para cada célula, a célula válida mais perto)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Para cada ladrilho, qual é o ladrilho "válido" mais próximo. Num ladrilho válido ele aponta para si mesmo.
+ */
+export interface MapaTerra {
+  cols: number;
+  rows: number;
+  tile: number;
+  width: number;
+  height: number;
+  alvo: Int32Array;
+}
+
+/** Busca em largura a partir de todas as células válidas: dá a célula válida mais perto de cada ponto do mapa. */
+export function calcularMapaTerra(
+  firme: Uint8Array,
+  cols: number,
+  rows: number,
+  tile: number,
+  width: number,
+  height: number
+): MapaTerra {
+  const alvo = new Int32Array(cols * rows).fill(-1);
+  const fila = new Int32Array(cols * rows);
+  let ini = 0;
+  let fim = 0;
+  for (let i = 0; i < firme.length; i++) {
+    if (firme[i]) {
+      alvo[i] = i;
+      fila[fim++] = i;
+    }
+  }
+  while (ini < fim) {
+    const i = fila[ini++];
+    const tx = i % cols;
+    const ty = (i - tx) / cols;
+    for (let oy = -1; oy <= 1; oy++) {
+      for (let ox = -1; ox <= 1; ox++) {
+        if (ox === 0 && oy === 0) continue;
+        const nx = tx + ox;
+        const ny = ty + oy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const j = ny * cols + nx;
+        if (alvo[j] !== -1) continue;
+        alvo[j] = alvo[i];
+        fila[fim++] = j;
+      }
+    }
+  }
+  return { cols, rows, tile, width, height, alvo };
+}
+
+/**
+ * Leva um ponto (0..1) para a célula válida mais próxima. Quem já está numa célula válida não se mexe.
+ * Mantém a posição dentro do ladrilho para que vários empurrados da água não fiquem empilhados.
+ */
+export function paraTerra(mapa: MapaTerra | null | undefined, x: number, y: number): { x: number; y: number } {
+  if (!mapa) return { x, y };
+  const fx = Math.max(0, Math.min(mapa.width - 1, x * mapa.width)) / mapa.tile;
+  const fy = Math.max(0, Math.min(mapa.height - 1, y * mapa.height)) / mapa.tile;
+  const tx = Math.min(mapa.cols - 1, Math.floor(fx));
+  const ty = Math.min(mapa.rows - 1, Math.floor(fy));
+  const i = ty * mapa.cols + tx;
+  const destino = mapa.alvo[i];
+  if (destino === i || destino < 0) return { x, y };
+  const dtx = destino % mapa.cols;
+  const dty = (destino - dtx) / mapa.cols;
+  // Centro do ladrilho de destino, com um leve desvio conforme a posição original
+  const nx = (dtx + 0.25 + (fx - tx) * 0.5) * mapa.tile;
+  const ny = (dty + 0.25 + (fy - ty) * 0.5) * mapa.tile;
+  return { x: nx / mapa.width, y: ny / mapa.height };
+}
+
+/** Mapa de terra firme (grama, floresta e montanha): onde um mob a pé pode ficar parado. */
+export function criarMapaTerraFirme(g: GradeMundo): MapaTerra {
+  const firme = new Uint8Array(g.cols * g.rows);
+  for (let i = 0; i < firme.length; i++) if (ehTerraFirme(g.terreno[i])) firme[i] = 1;
+  return calcularMapaTerra(firme, g.cols, g.rows, g.tile, g.cols * g.tile, g.rows * g.tile);
+}
+
+/** Tipos de lugar onde o motor coloca coisas. */
+export type TipoLugar = 'casa' | 'costa';
+
+const cacheMapasLugar = new WeakMap<GradeMundo, Partial<Record<TipoLugar, MapaTerra>>>();
+
+/** Há água (mar ou rio) a até `raio` células de (tx, ty)? */
+function aguaPerto(g: GradeMundo, tx: number, ty: number, raio: number): boolean {
+  for (let oy = -raio; oy <= raio; oy++) {
+    for (let ox = -raio; ox <= raio; ox++) {
+      const x = tx + ox;
+      const y = ty + oy;
+      if (x < 0 || y < 0 || x >= g.cols || y >= g.rows) continue;
+      if (ehAguaTerreno(g.terreno[y * g.cols + x])) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Células onde dá para pôr uma casa, fazenda ou loja: grama. Se o mapa não tem grama, areia; se nem areia,
+ * qualquer terra a pé. Para a costa (portos): essas mesmas células com água a até 4 células.
+ */
+function celulasValidas(g: GradeMundo, tipo: TipoLugar): Uint8Array {
+  const n = g.cols * g.rows;
+  const nivel = (pred: (t: number) => boolean): Uint8Array => {
+    const v = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (pred(g.terreno[i])) v[i] = 1;
+    return v;
+  };
+  const algum = (v: Uint8Array) => v.some((x) => x === 1);
+  let base = nivel((t) => t === T.GRAMA);
+  if (!algum(base)) base = nivel((t) => PROPS[t].construivel);
+  if (!algum(base)) base = nivel((t) => PROPS[t].andavel && !ehAguaTerreno(t));
+  if (tipo === 'costa') {
+    const costa = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!base[i]) continue;
+      if (aguaPerto(g, i % g.cols, Math.floor(i / g.cols), 4)) costa[i] = 1;
+    }
+    if (algum(costa)) return costa;
+  }
+  return base;
+}
+
+/** Mapa da célula válida mais próxima para cada tipo de lugar (calculado uma vez por grade). */
+export function mapaDeLugar(g: GradeMundo, tipo: TipoLugar): MapaTerra {
+  let porTipo = cacheMapasLugar.get(g);
+  if (!porTipo) {
+    porTipo = {};
+    cacheMapasLugar.set(g, porTipo);
+  }
+  let m = porTipo[tipo];
+  if (!m) {
+    m = calcularMapaTerra(celulasValidas(g, tipo), g.cols, g.rows, g.tile, g.cols * g.tile, g.rows * g.tile);
+    porTipo[tipo] = m;
+  }
+  return m;
+}
+
+/** Leva um ponto (0..1) para a célula válida mais próxima do tipo pedido. Quem já está numa célula válida fica onde está. */
+export function ajustarAoTerreno(
+  g: GradeMundo,
+  x: number,
+  y: number,
+  tipo: TipoLugar = 'casa'
+): { x: number; y: number } {
+  return paraTerra(mapaDeLugar(g, tipo), x, y);
+}
+
+/** O ponto (0..1) está numa célula válida para o tipo de lugar? */
+export function lugarValido(g: GradeMundo, x: number, y: number, tipo: TipoLugar = 'casa'): boolean {
+  const m = mapaDeLugar(g, tipo);
+  const tx = Math.min(g.cols - 1, Math.max(0, Math.floor(x * g.cols)));
+  const ty = Math.min(g.rows - 1, Math.max(0, Math.floor(y * g.rows)));
+  const i = ty * g.cols + tx;
+  return m.alvo[i] === i;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Água, costa e mar (para portos, barcos e pesca)
+// ---------------------------------------------------------------------------------------------
+
+export function ehAguaEm(g: GradeMundo, x: number, y: number): boolean {
+  return ehAguaTerreno(terrenoEm(g, x, y));
+}
+
+/** Ponto da costa mais perto de (x, y) e o rumo (vetor unitário) para a água. */
+export interface Margem {
+  cx: number;
+  cy: number;
+  dx: number;
+  dy: number;
+}
+
+const cacheMargens = new WeakMap<GradeMundo, Map<string, Margem>>();
+
+/**
+ * Costa mais próxima de um ponto: célula de terra (a pé) com água ao lado, e o rumo até a água.
+ * Se o ponto já está na água, é a margem mais perto dele.
+ */
+export function margemMaisProxima(g: GradeMundo, x: number, y: number): Margem {
+  let guardadas = cacheMargens.get(g);
+  if (!guardadas) {
+    guardadas = new Map();
+    cacheMargens.set(g, guardadas);
+  }
+  const chave = `${Math.round(x * g.cols)},${Math.round(y * g.rows)}`;
+  const guardada = guardadas.get(chave);
+  if (guardada) return guardada;
+
+  const tx0 = Math.min(g.cols - 1, Math.max(0, Math.floor(x * g.cols)));
+  const ty0 = Math.min(g.rows - 1, Math.max(0, Math.floor(y * g.rows)));
+  const ehCosta = (tx: number, ty: number): boolean => {
+    const t = g.terreno[ty * g.cols + tx];
+    if (ehAguaTerreno(t) || !PROPS[t].andavel) return false;
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = tx + ox;
+      const ny = ty + oy;
+      if (nx < 0 || ny < 0 || nx >= g.cols || ny >= g.rows) continue;
+      if (ehAguaTerreno(g.terreno[ny * g.cols + nx])) return true;
+    }
+    return false;
+  };
+  let achou: { tx: number; ty: number } | null = null;
+  const maxR = Math.max(g.cols, g.rows);
+  for (let r = 0; r <= maxR && !achou; r++) {
+    let melhorD = Infinity;
+    for (let oy = -r; oy <= r; oy++) {
+      for (let ox = -r; ox <= r; ox++) {
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+        const tx = tx0 + ox;
+        const ty = ty0 + oy;
+        if (tx < 0 || ty < 0 || tx >= g.cols || ty >= g.rows) continue;
+        if (!ehCosta(tx, ty)) continue;
+        const d = ox * ox + oy * oy;
+        if (d < melhorD) {
+          melhorD = d;
+          achou = { tx, ty };
+        }
+      }
+    }
+  }
+  let m: Margem;
+  if (!achou) {
+    m = { cx: x, cy: y, dx: 0, dy: 1 };
+  } else {
+    // Rumo: soma dos vetores até as células de água num raio de 3
+    let vx = 0;
+    let vy = 0;
+    for (let oy = -3; oy <= 3; oy++) {
+      for (let ox = -3; ox <= 3; ox++) {
+        const nx = achou.tx + ox;
+        const ny = achou.ty + oy;
+        if (nx < 0 || ny < 0 || nx >= g.cols || ny >= g.rows) continue;
+        if (ehAguaTerreno(g.terreno[ny * g.cols + nx])) {
+          vx += ox;
+          vy += oy;
+        }
+      }
+    }
+    const len = Math.hypot(vx, vy);
+    if (len < 0.001) {
+      vx = 0;
+      vy = 1;
+    } else {
+      vx /= len;
+      vy /= len;
+    }
+    m = { cx: (achou.tx + 0.5) / g.cols, cy: (achou.ty + 0.5) / g.rows, dx: vx, dy: vy };
+  }
+  guardadas.set(chave, m);
+  return m;
+}
+
+/** Ponto de água aberta, mar adentro a partir da margem, espalhado por identificador para os barcos não se empilharem. */
+export function pontoNoMar(g: GradeMundo, m: Margem, id: number): { x: number; y: number } {
+  const dist = 0.05 + (id % 5) * 0.013;
+  const lado = ((id % 9) - 4) * 0.011;
+  const nx = -m.dy;
+  const ny = m.dx;
+  const lim = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  for (let extra = 0; extra < 0.2; extra += 0.01) {
+    const x = lim(m.cx + m.dx * (dist + extra) + nx * lado, 0.02, 0.98);
+    const y = lim(m.cy + m.dy * (dist + extra) + ny * lado, 0.03, 0.97);
+    if (ehAguaEm(g, x, y)) return { x, y };
+  }
+  return { x: lim(m.cx + m.dx * 0.1, 0.02, 0.98), y: lim(m.cy + m.dy * 0.1, 0.03, 0.97) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prédios cívicos (palácio, posto de saúde, escola): ficam em terra válida, perto do centro do mundo
+// ---------------------------------------------------------------------------------------------
+
+export interface LocaisCivicos {
+  palacio: { x: number; y: number };
+  saude: { x: number; y: number };
+  escola: { x: number; y: number };
+}
+
+export function locaisCivicos(g: GradeMundo): LocaisCivicos {
+  return {
+    palacio: ajustarAoTerreno(g, 0.5, 0.36),
+    saude: ajustarAoTerreno(g, 0.38, 0.44),
+    escola: ajustarAoTerreno(g, 0.62, 0.44),
+  };
+}
