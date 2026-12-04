@@ -234,7 +234,7 @@ const VIZ4Y = [0, 0, 1, -1];
  * Validação e conserto: remove pedaços minúsculos de terra e liga os demais por vaus de água rasa
  * (mar profundo) ou passagens na montanha (pico). Devolve quantas ligações fez e quantos pedaços tirou.
  */
-function validarEConectar(g: GradeMundo, minTerra: number): { ligacoes: number; removidos: number } {
+export function validarEConectar(g: GradeMundo, minTerra: number): { ligacoes: number; removidos: number } {
   const { cols, rows } = g;
   const N = cols * rows;
   const t = g.terreno;
@@ -409,4 +409,43 @@ export function gerarGradeParametrica(p: ParamsMapa): { grade: GradeMundo; relat
 export function gerarMapaParametrico(p: ParamsMapa): { mapa: MapaSerial; relatorio: RelatorioMapa } {
   const { grade, relatorio } = gerarGradeParametrica(p);
   return { mapa: serializarGrade(grade), relatorio };
+}
+
+/** Diagnóstico de uma grade editada à mão: terra construível e regiões andáveis separadas (as pequenas demais não contam). */
+export function analisarGrade(g: GradeMundo): { grama: number; regioes: number; minTerra: number } {
+  const { cols, rows } = g;
+  const N = cols * rows;
+  const minTerra = Math.max(60, Math.round(N * 0.0015));
+  const t = g.terreno;
+  const vis = new Uint8Array(N);
+  const fila = new Int32Array(N);
+  let regioes = 0;
+  let grama = 0;
+  for (let i = 0; i < N; i++) if (t[i] === T.GRAMA) grama++;
+  for (let s = 0; s < N; s++) {
+    if (vis[s] || !PROPS[t[s]].andavel) continue;
+    let ini = 0;
+    let fim = 0;
+    fila[fim++] = s;
+    vis[s] = 1;
+    let terra = 0;
+    while (ini < fim) {
+      const i = fila[ini++];
+      if (t[i] !== T.AGUA_RASA) terra++;
+      const x = i % cols;
+      const y = (i - x) / cols;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + VIZ4[d];
+        const ny = y + VIZ4Y[d];
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const j = ny * cols + nx;
+        if (!vis[j] && PROPS[t[j]].andavel) {
+          vis[j] = 1;
+          fila[fim++] = j;
+        }
+      }
+    }
+    if (terra >= minTerra) regioes++;
+  }
+  return { grama, regioes, minTerra };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, UserPlus, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, UserPlus, X } from 'lucide-react';
 import {
   adicionarCidadao,
   alternarCongelamento,
@@ -26,6 +26,7 @@ import {
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
+  realocarSobreTerreno,
   ModoJogo,
   EstadoSimulacao,
   imprimirDinheiro,
@@ -55,6 +56,8 @@ import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
 import { NovoMundoDialog } from './components/NovoMundoDialog';
+import { EditorMapa } from './components/EditorMapa';
+import type { MapaSerial } from './engine/terreno';
 import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
@@ -94,6 +97,7 @@ export default function App() {
   const [faseDia, setFaseDia] = useState<PeriodoDia>('tarde');
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
+  const [editandoMapa, setEditandoMapa] = useState(false);
 
   const pulsoMs = periodo === 0 ? 1000 : Math.round(INTERVALO_PULSO_MS[periodo] / velocidade);
 
@@ -182,6 +186,27 @@ export default function App() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [paramsMapa]);
+
+  // Editar o mapa: tudo pausado; ao confirmar, o que ficou em lugar inválido vai para a terra firme mais próxima
+  const handleEditarMapa = useCallback(() => {
+    setPeriodo(0);
+    setModoAdicionar(null);
+    setSelectedId(null);
+    setEmpresaSelId(null);
+    setCasaSelId(null);
+    setEditandoMapa(true);
+  }, []);
+
+  const handleConfirmarMapa = useCallback((mapa: MapaSerial) => {
+    setEstado((prev) => {
+      const novo = structuredClone(prev);
+      novo.mapa = mapa;
+      realocarSobreTerreno(novo);
+      return novo;
+    });
+    setRelatorioMapa(null);
+    setEditandoMapa(false);
+  }, []);
 
   const handleComecar = useCallback(() => {
     setFase('rodando');
@@ -654,6 +679,15 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={handleEditarMapa}
+                title="Editar o mapa: pausa tudo e abre o editor de terreno"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <Mountain className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Editar mapa</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleNovoMundo}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
               >
@@ -739,7 +773,11 @@ export default function App() {
           </a>
         )}
 
-        {preparando && (
+        {editandoMapa && (
+          <EditorMapa estado={estado} onCancelar={() => setEditandoMapa(false)} onConfirmar={handleConfirmarMapa} />
+        )}
+
+        {preparando && !editandoMapa && (
           <NovoMundoDialog
             modo={modoJogo}
             onChangeModo={handleMudarModo}
