@@ -269,6 +269,8 @@ export interface EstabelecimentoLazer {
 
 export interface Cidadao {
   id: number;
+  /** Loja onde comprou hoje (para o mob ir fisicamente até lá). */
+  compraLoja?: { x: number; y: number; nome: string } | null;
   /** Rotina de hoje (manhã, tarde, noite) e textos de ontem. */
   rota?: RotaDia;
   rotinaOntem?: Record<PeriodoDia, string>;
@@ -941,24 +943,18 @@ function posOficina(idx: number, total: number, mapaSeed: number): { x: number; 
   };
 }
 
+/** Comércio espalhado pelo mapa (ângulo dourado + raio sorteado): cada loja nasce num lugar diferente. */
 function posComercio(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 61) * 0.095;
-  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
-  const radius = 0.125 + Math.random() * 0.035;
+  const angle = (mapaSeed % 61) * 0.37 + idx * 2.399963 + (Math.random() - 0.5) * 0.6;
+  const radius = 0.13 + Math.random() * 0.2;
   return {
-    x: Math.max(0.32, Math.min(0.68, 0.5 + Math.cos(angle) * radius * 1.08)),
-    y: Math.max(0.32, Math.min(0.68, 0.5 + Math.sin(angle) * radius * 0.95)),
+    x: Math.max(0.16, Math.min(0.84, 0.5 + Math.cos(angle) * radius * 1.12)),
+    y: Math.max(0.18, Math.min(0.82, 0.5 + Math.sin(angle) * radius * 0.92)),
   };
 }
 
 function posLojaPraca(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
-  const offset = (mapaSeed % 43) * 0.14 + 0.35;
-  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2;
-  const radius = 0.088;
-  return {
-    x: Math.max(0.37, Math.min(0.63, 0.5 + Math.cos(angle) * radius * 1.15)),
-    y: Math.max(0.37, Math.min(0.63, 0.5 + Math.sin(angle) * radius * 0.96)),
-  };
+  return posComercio(idx + 7, total, mapaSeed + 17);
 }
 
 function posGarimpo(idx: number, total: number, mapaSeed: number): { x: number; y: number } {
@@ -1109,7 +1105,7 @@ function criarCidadao(
     targetY: home.y,
     ultimaAcao:
       profissao === 'comerciante'
-        ? 'Montou banca de varejo na praça central'
+        ? 'Montou uma banca de varejo perto de casa'
         : profissao === 'pescador'
           ? 'Armou o barco de pesca na costa'
           : 'Montou acampamento inicial',
@@ -1665,7 +1661,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
         dia: 0,
         tipo: 'demografia',
         mensagem:
-          'Sociedade fundada no Estado de Natureza com cadeia produtiva em 3 elos: Produtores Primários → Padarias & Fábricas → Comerciantes na Praça Central.',
+          'Sociedade fundada no Estado de Natureza com cadeia produtiva em 3 elos: Produtores Primários → Padarias & Fábricas → Comerciantes.',
       },
     ],
     nextLogId: 2,
@@ -1735,6 +1731,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   } else {
     criarMoradiaInicial(estado);
   }
+  criarLazerInicial(estado);
   return estado;
 }
 
@@ -2737,16 +2734,78 @@ const NOMES_LAZER: Record<TipoLazer, string[]> = {
   teatro: ['Teatro da Praça', 'Teatro Municipal', 'Palco do Povo', 'Teatro das Máscaras'],
 };
 
+
+/** Lugar aleatório do mapa longe de casas, empresas e casas de lazer (para comércio e lazer nascerem espalhados). */
+function posicaoLivreAleatoria(estado: EstadoSimulacao): { x: number; y: number } {
+  const pontos: { x: number; y: number }[] = [
+    ...(estado.casas ?? []),
+    ...estado.empresas.filter((e) => e.ativa),
+    ...(estado.lazerLocais ?? []).filter((l) => l.ativa),
+  ];
+  let melhor = { x: 0.3, y: 0.5 };
+  let melhorD = -1;
+  for (let t = 0; t < 14; t++) {
+    const ang = Math.random() * Math.PI * 2;
+    const raio = 0.1 + Math.random() * 0.24;
+    const x = limitar(0.5 + Math.cos(ang) * raio * 1.12, 0.14, 0.86);
+    const y = limitar(0.5 + Math.sin(ang) * raio * 0.92, 0.16, 0.84);
+    let d = Math.hypot(x - 0.5, y - 0.5) < 0.09 ? 0 : 1;
+    for (const o of pontos) d = Math.min(d, Math.hypot(x - o.x, y - o.y));
+    if (d > melhorD) {
+      melhorD = d;
+      melhor = { x, y };
+    }
+  }
+  return melhor;
+}
+
+/** Mundo já em andamento: uma taverna por 50 habitantes e um teatro a partir de 100, nas mãos dos mais ricos. */
+export function criarLazerInicial(estado: EstadoSimulacao): void {
+  estado.lazerLocais = [];
+  estado.nextLazerId = 1;
+  if (estado.modoJogo === 'sobrevivencia') return;
+  const vivos = estado.cidadaos.filter((c) => c.vivo && c.idadeDias >= 22 * 365 && c.idadeDias < 65 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público');
+  const ricos = [...vivos].sort((a, b) => b.dinheiro + b.poupanca - (a.dinheiro + a.poupanca));
+  const preco = estado.precoMedioComida || 4.4;
+  const pop = estado.cidadaos.filter((c) => c.vivo).length;
+  const tipos: TipoLazer[] = [];
+  for (let k = 0; k < Math.max(1, Math.round(pop / 50)); k++) tipos.push('taverna');
+  if (pop >= 100) tipos.push('teatro');
+  tipos.forEach((tipo, k) => {
+    const dono = ricos[k % Math.max(1, ricos.length)];
+    const pos = posicaoLivreAleatoria(estado);
+    const nome = NOMES_LAZER[tipo].find((n) => !estado.lazerLocais!.some((l) => l.nome === n)) ?? `${NOMES_LAZER[tipo][0]} ${k + 1}`;
+    estado.lazerLocais!.push({
+      id: estado.nextLazerId ?? 1,
+      tipo,
+      nome,
+      donoId: dono ? dono.id : null,
+      x: pos.x,
+      y: pos.y,
+      preco: Math.round(preco * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
+      qualidade: tipo === 'teatro' ? 0.95 : 0.6 + Math.random() * 0.2,
+      caixa: preco * 8,
+      receitaMes: 0,
+      custoMes: 0,
+      visitasHoje: 0,
+      visitasMes: 0,
+      visitasTotal: 0,
+      capacidadeDia: CAPACIDADE_LAZER[tipo],
+      diaAbertura: estado.dia,
+      mesesNoVermelho: 0,
+      ativa: true,
+    });
+    estado.nextLazerId = (estado.nextLazerId ?? 1) + 1;
+  });
+}
+
 export function lazerAtivos(estado: EstadoSimulacao): EstabelecimentoLazer[] {
   return (estado.lazerLocais ?? []).filter((l) => l.ativa);
 }
 
 function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: number, taxaImposto: number): void {
-  if (!estado.lazerLocais) {
-    estado.lazerLocais = [];
-    estado.nextLazerId = 1;
-  }
-  const locais = estado.lazerLocais;
+  if (!estado.lazerLocais) criarLazerInicial(estado);
+  const locais = estado.lazerLocais!;
   const politica = estado.politicaLazer ?? 'livre';
   const impExtra = Math.max(0, estado.impostoLazerPct ?? 0) / 100;
   const salBase = Math.max(avgPrice * 12, (estado.salarioMedioPrivado || 0) * 0.7);
@@ -2783,7 +2842,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const falta = (100 - (c.lazer ?? 100)) / 100;
       const impac = (c.preferenciaTemporal ?? 50) / 100;
       // quem é impaciente gasta mais com diversão
-      if (Math.random() > falta * 0.3 * (0.55 + impac * 0.9)) continue;
+      if (Math.random() > falta * 0.45 * (0.55 + impac * 0.9)) continue;
       const disponiveis = ativos.filter((l) => l.visitasHoje < l.capacidadeDia);
       if (disponiveis.length === 0) break;
       let alvo: EstabelecimentoLazer | null = null;
@@ -2916,10 +2975,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
             o.dinheiro += (custo - imp) / alvos.length;
             o.totalGanho += (custo - imp) / alvos.length;
           }
-          const ang = Math.random() * Math.PI * 2;
-          const raio = 0.19 + Math.random() * 0.08;
-          const ref = { x: 0.5 + Math.cos(ang) * raio * 1.1, y: 0.5 + Math.sin(ang) * raio * 0.92 };
-          const pos = posicaoNovaCasa(estado, ref);
+          const pos = posicaoLivreAleatoria(estado);
           const usados = new Set(locais.map((l) => l.nome));
           const nome = NOMES_LAZER[tipo].find((n) => !usados.has(n)) ?? `${NOMES_LAZER[tipo][0]} ${locais.length + 1}`;
           const novo: EstabelecimentoLazer = {
@@ -2965,11 +3021,11 @@ function montarRotinaDia(
   const jit = () => (Math.random() - 0.5) * 0.008;
   const ponto = (x: number, y: number, dentro: boolean, txt: string): PontoRota => ({ x: x + jit(), y: y + jit(), dentro, txt });
   const casa = { x: c.homeX, y: c.homeY };
-  const praca = () => {
-    const ang = Math.random() * Math.PI * 2;
-    const rad = 0.03 + Math.random() * 0.08;
-    return { x: 0.5 + Math.cos(ang) * rad * 1.1, y: 0.5 + Math.sin(ang) * rad * 0.92 };
-  };
+  // Loja mais próxima de casa (para quem foi às compras sem registro de loja)
+  const lojasVarejo = [...empresasById.values()].filter((e) => e.ativa && e.setor === 'mercado');
+  const lojaPerto = () =>
+    lojasVarejo.sort((a, b) => Math.hypot(a.x - c.homeX, a.y - c.homeY) - Math.hypot(b.x - c.homeX, b.y - c.homeY))[0];
+  const empresasAtivas = [...empresasById.values()].filter((e) => e.ativa);
   const idade = c.idadeDias / 365;
   const emp = c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
   const comprou = c.comprouHoje || c.foiAoMercadoHoje;
@@ -2977,8 +3033,8 @@ function montarRotinaDia(
   const compra = /^(Comprou|Abasteceu|Esgotou)/.test(ua)
     ? ua
     : c.comprouHoje
-      ? 'Foi à praça comprar comida'
-      : 'Passou pela praça central';
+      ? 'Foi às compras'
+      : 'Passou numa loja';
   const extra = ua && !/^(Comprou|Abasteceu|Esgotou|Foi ao|Coletou|A mata|Chegou)/.test(ua) ? ua : '';
 
   // Noite: taverna/teatro ou casa
@@ -2997,8 +3053,7 @@ function montarRotinaDia(
   if (idade < 14) {
     const escola = estado.investimentoEducacaoPct >= 15 && idade >= 5;
     const manha = escola ? ponto(0.61, 0.44, true, 'Foi à escola') : ponto(casa.x, casa.y, false, 'Brincou perto de casa');
-    const pr = praca();
-    const tarde = (c.id + estado.dia) % 3 === 0 ? ponto(pr.x, pr.y, false, 'Brincou na praça') : ponto(casa.x, casa.y, false, 'Brincou perto de casa');
+    const tarde = ponto(casa.x, casa.y, false, 'Brincou perto de casa');
     return { manha, tarde, noite };
   }
 
@@ -3037,11 +3092,11 @@ function montarRotinaDia(
     tTarde = 'Passeou perto de casa';
     dentro = false;
   } else if (c.cargo === 'Desempregado') {
-    const pr = praca();
-    wx = pr.x;
-    wy = pr.y;
-    dentro = false;
-    tManha = 'Procurou trabalho pela vila';
+    const alvoEmp = empresasAtivas.length > 0 ? empresasAtivas[(c.id + estado.dia) % empresasAtivas.length] : undefined;
+    wx = alvoEmp ? alvoEmp.x : casa.x;
+    wy = alvoEmp ? alvoEmp.y : casa.y;
+    dentro = !!alvoEmp;
+    tManha = alvoEmp ? `Procurou emprego em ${alvoEmp.nome}` : 'Procurou trabalho pela vila';
     tTarde = 'Continuou à procura de emprego';
   } else if (c.profissao === 'fazendeiro') {
     dentro = false;
@@ -3052,20 +3107,20 @@ function montarRotinaDia(
     tManha = 'Foi garimpar minério';
     tTarde = 'Peneirou o cascalho do dia';
   } else if (c.profissao === 'comerciante') {
-    const pr = praca();
-    wx = pr.x;
-    wy = pr.y;
     dentro = false;
-    tManha = 'Montou a banca na praça';
-    tTarde = 'Atendeu fregueses na praça';
+    tManha = 'Montou a banca em frente de casa';
+    tTarde = 'Atendeu fregueses na banca';
   } else {
     tManha = 'Trabalhou na oficina de casa';
     tTarde = 'Terminou as encomendas da oficina';
   }
   const trabalho = (txt: string) => ponto(wx, wy, dentro, txt);
   const compraPt = (txt: string) => {
-    const pr = praca();
-    return ponto(pr.x, pr.y, false, txt);
+    const loja = c.compraLoja ?? (() => {
+      const l = lojaPerto();
+      return l ? { x: l.x, y: l.y } : { x: casa.x, y: casa.y };
+    })();
+    return ponto(loja.x, loja.y, true, txt);
   };
   const sufixo = extra ? ` · ${extra}` : '';
   if (!comprou) return { manha: trabalho(tManha), tarde: trabalho(tTarde + sufixo), noite };
@@ -4005,7 +4060,7 @@ function executarUmDiaMutavel(
       const posC = posComercio(cand.id, Math.max(6, comerciantesAutonomos.length + 1), estado.mapaSeed);
       cand.homeX = posC.x;
       cand.homeY = posC.y;
-      cand.ultimaAcao = 'Abriu banca de comércio (Elo 3) na praça central';
+      cand.ultimaAcao = 'Abriu uma banca de comércio (Elo 3)';
     }
   } else if (
     !escassezReal &&
@@ -4151,6 +4206,7 @@ function executarUmDiaMutavel(
     c.comprouHoje = false;
     c.vendeuHoje = 0;
     c.foiAoMercadoHoje = false;
+    c.compraLoja = null;
     c.idadeDias += 1;
     aplicarAjusteExpectativaSaude(estado, c);
 
@@ -4841,7 +4897,7 @@ function executarUmDiaMutavel(
 
   vendedoresVarejo.sort((a, b) => a.precoVenda - b.precoVenda);
 
-  const compradores: { agente: Cidadao; desejado: number; comprou: number; lojaX?: number; lojaY?: number }[] = [];
+  const compradores: { agente: Cidadao; desejado: number; comprou: number; lojaX?: number; lojaY?: number; lojaNome?: string }[] = [];
   for (const c of vivos) {
     if (c.comida < 1) {
       // Autonomous farmers holding home grain and low cash eat from their own harvest rather than queuing broke
@@ -4931,6 +4987,7 @@ function executarUmDiaMutavel(
         comp.comprou += 1;
         comp.lojaX = vend.x;
         comp.lojaY = vend.y;
+        comp.lojaNome = vend.empresa ? vend.empresa.nome : `banca de ${vend.agente.nome.split(' ')[0]}`;
 
         if (estado.rotasComerciais.filter((r) => r.tipo === 'b2c_varejo').length < 8 && Math.random() < 0.35) {
           estado.rotasComerciais.push({
@@ -5018,10 +5075,11 @@ function executarUmDiaMutavel(
       );
       c.ultimaAcao = `Não conseguiu comprar na loja · teto $${c.preco_aceitavel.toFixed(2)}`;
     } else {
-      c.ultimaAcao = `Comprou ${comp.comprou} comida(s) na praça central`;
+      c.ultimaAcao = `Comprou ${comp.comprou} comida(s) ${comp.lojaNome ? `em ${comp.lojaNome}` : 'na loja'}`;
       if (comp.lojaX !== undefined && comp.lojaY !== undefined) {
-        c.targetX = comp.lojaX + (Math.random() - 0.5) * 0.025;
-        c.targetY = comp.lojaY + (Math.random() - 0.5) * 0.025;
+        c.targetX = comp.lojaX;
+        c.targetY = comp.lojaY;
+        c.compraLoja = { x: comp.lojaX, y: comp.lojaY, nome: comp.lojaNome ?? 'loja' };
       }
     }
   }
@@ -5046,7 +5104,7 @@ function executarUmDiaMutavel(
         v.empresa.encalheDias = Math.max(0, v.empresa.encalheDias - 1);
       } else {
         v.agente.margemLucro = Number(Math.min(maxMargemElo3, v.agente.margemLucro + boost).toFixed(3));
-        v.agente.ultimaAcao = `Esgotou prateleira (${v.estoqueInicial} un.) na praça`;
+        v.agente.ultimaAcao = `Esgotou prateleira (${v.estoqueInicial} un.)`;
       }
     } else if (taxaVenda >= 0.55) {
       // Healthy turnover: if buyers have higher post-print bids, adjust margin up smoothly toward monetary plateau

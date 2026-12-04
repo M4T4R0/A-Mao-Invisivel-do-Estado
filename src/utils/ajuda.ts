@@ -8,7 +8,7 @@ export const AJUDA: Record<string, TextoAjuda> = {
   classePolitica: {
     titulo: 'Classe Política',
     texto:
-      'Políticos eleitos que ficam no Palácio da praça. Não produzem nada e são pagos pelo Tesouro: quanto mais políticos e quanto maior o salário, maior o gasto público mensal.',
+      'Políticos eleitos que ficam no Palácio. Não produzem nada e são pagos pelo Tesouro: quanto mais políticos e quanto maior o salário, maior o gasto público mensal.',
   },
   polTamanho: {
     titulo: 'Tamanho da classe política',

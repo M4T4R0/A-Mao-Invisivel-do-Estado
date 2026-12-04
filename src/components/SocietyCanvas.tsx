@@ -310,7 +310,7 @@ function buildWorldMapCanvas(
 
   const cx = cols * 0.5;
   const cy = rows * 0.5;
-  const plazaR = Math.min(cols, rows) * 0.14;
+  const plazaR = -1; // sem praça central: o comércio nasce espalhado pelo mapa
 
   const trees: { tx: number; ty: number; kind: number }[] = [];
   const crops: { tx: number; ty: number }[] = [];
@@ -383,45 +383,6 @@ function buildWorldMapCanvas(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(px + 1, py + 1, 2, 2);
     ctx.fillRect(px + 5, py, 2, 2);
-  }
-
-  const pxCenter = Math.floor(cx * tile);
-  const pyCenter = Math.floor(cy * tile);
-
-  ctx.strokeStyle = '#44403C';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(pxCenter, pyCenter, plazaR * tile, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#57534E';
-  ctx.fillRect(pxCenter - 10, pyCenter - 10, 20, 20);
-  ctx.fillStyle = '#A8A29E';
-  ctx.fillRect(pxCenter - 8, pyCenter - 8, 16, 16);
-  ctx.fillStyle = '#38BDF8';
-  ctx.fillRect(pxCenter - 5, pyCenter - 5, 10, 10);
-  ctx.fillStyle = '#BAE6FD';
-  ctx.fillRect(pxCenter - 3, pyCenter - 3, 4, 4);
-
-  const stallOffsets = [
-    { ox: -34, oy: -28, c1: '#DC2626', c2: '#F8FAFC' },
-    { ox: 18, oy: -28, c1: '#D97706', c2: '#FEF3C7' },
-    { ox: -34, oy: 16, c1: '#059669', c2: '#ECFDF5' },
-    { ox: 18, oy: 16, c1: '#0284C7', c2: '#E0F2FE' },
-  ];
-  for (const s of stallOffsets) {
-    const sx = pxCenter + s.ox;
-    const sy = pyCenter + s.oy;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(sx + 1, sy + 11, 16, 4);
-    ctx.fillStyle = '#78350F';
-    ctx.fillRect(sx, sy + 7, 16, 5);
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = i % 2 === 0 ? s.c1 : s.c2;
-      ctx.fillRect(sx + i * 4, sy, 4, 7);
-    }
-    ctx.fillStyle = '#451A03';
-    ctx.fillRect(sx, sy + 6, 16, 1);
   }
 
   for (const t of trees) {
@@ -633,7 +594,7 @@ function drawPixelCompany(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(x - 3, y - 10, 6, 2);
   } else if (emp.setor === 'mercado') {
-    // Retail Store / Mercado na Praça Central (Elo 3)
+    // Retail Store / Mercado (Elo 3)
     ctx.fillStyle = '#1E293B';
     ctx.fillRect(x - 13, y - 8, 26, 15);
     ctx.fillStyle = '#0F766E';
@@ -1019,7 +980,7 @@ function drawInfrastructureOverlay(
   const cy = Math.floor(height * 0.5);
   const plazaR = Math.floor(Math.min(width, height) * 0.14);
 
-  // Paved main avenues radiating from plaza
+  // Paved main avenues crossing the island
   ctx.fillStyle = '#475569';
   ctx.fillRect(cx - 7, Math.floor(height * 0.14), 14, Math.floor(height * 0.72));
   ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 12);
@@ -1030,13 +991,6 @@ function drawInfrastructureOverlay(
   ctx.fillRect(cx + 6, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
   ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 1);
   ctx.fillRect(Math.floor(width * 0.14), cy + 5, Math.floor(width * 0.72), 1);
-
-  // Paved ring road around plaza
-  ctx.strokeStyle = '#64748B';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, plazaR + 8, 0, Math.PI * 2);
-  ctx.stroke();
 
   if (infraPct >= 45) {
     // Dashed center lines
@@ -2118,17 +2072,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
       }
 
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.68)';
-      ctx.fillRect(width * 0.5 - 92, height * 0.5 - Math.min(width, height) * 0.14 - 24, 184, 18);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        'PRAÇA CENTRAL DE COMÉRCIO',
-        width * 0.5,
-        height * 0.5 - Math.min(width, height) * 0.14 - 11
-      );
-
       animFrame = requestAnimationFrame(draw);
     };
 
@@ -2547,7 +2490,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
           empresaDoSelecionado.setor === 'fazenda_avancada'
             ? 'Elo 1 · Produção Primária'
             : empresaDoSelecionado.setor === 'mercado'
-              ? 'Elo 3 · Varejo na Praça'
+              ? 'Elo 3 · Varejo'
               : 'Elo 2 · Transformação',
         custo: empresaDoSelecionado.custoUnitario,
         margemPct: Math.round(empresaDoSelecionado.margemLucro * 100),
@@ -2562,7 +2505,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
         aliquotaImposto
       ).precoVenda;
       return {
-        elo: 'Elo 3 · Varejo na Praça',
+        elo: 'Elo 3 · Varejo',
         custo: selectedAgent.custoLojaComida,
         margemPct: Math.round(selectedAgent.margemLucro * 100),
         preco,
@@ -2629,7 +2572,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                   <div className="text-xs text-slate-400 mt-0.5">
                     {selectedAgent.cargo === 'Político' ? (
                       <span className="text-rose-300 font-medium">
-                        Político Eleito · Palácio da Praça
+                        Político Eleito · Palácio
                       </span>
                     ) : selectedAgent.cargo === 'Servidor Público' ? (
                       <span className="text-sky-300 font-medium">
