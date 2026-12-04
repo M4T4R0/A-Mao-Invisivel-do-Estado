@@ -15,6 +15,11 @@ export const INTERVALO_PULSO_MS: Record<Exclude<PeriodoVelocidade, 0>, number> =
   365: 1600,
 };
 
+export type ModoTempo = 'economico' | 'real';
+
+/** Duração real de um dia de jogo no modo tempo real, na velocidade 1x. */
+export const DIA_TEMPO_REAL_MS = 120000;
+
 export const MULTIPLICADORES_VELOCIDADE = [0.5, 1, 2, 3, 5] as const;
 
 const PERIODOS: { valor: Exclude<PeriodoVelocidade, 0>; label: string; dica: string }[] = [
@@ -30,6 +35,9 @@ interface TimeControlsProps {
   onStep: () => void;
   velocidade: number;
   onChangeVelocidade: (v: number) => void;
+  modoTempo: ModoTempo;
+  onChangeModoTempo: (m: ModoTempo) => void;
+  horaTxt: string;
 }
 
 export const TimeControls: React.FC<TimeControlsProps> = ({
@@ -38,7 +46,11 @@ export const TimeControls: React.FC<TimeControlsProps> = ({
   onStep,
   velocidade,
   onChangeVelocidade,
+  modoTempo,
+  onChangeModoTempo,
+  horaTxt,
 }) => {
+  const real = modoTempo === 'real';
   return (
     <div className="flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 rounded-xl border border-slate-700/80 bg-[#0B0F17]/90 p-1.5 shadow-lg backdrop-blur">
       <button
@@ -55,7 +67,7 @@ export const TimeControls: React.FC<TimeControlsProps> = ({
         <span>{periodo === 0 ? 'Play' : 'Pausa'}</span>
       </button>
 
-      {PERIODOS.map((p) => (
+      {!real && PERIODOS.map((p) => (
         <button
           key={p.valor}
           type="button"
@@ -71,12 +83,27 @@ export const TimeControls: React.FC<TimeControlsProps> = ({
         </button>
       ))}
 
+      {real && (
+        <span className="px-2 font-mono-tabular text-xs text-sky-300" title="Hora do dia de jogo">
+          {horaTxt}
+        </span>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onChangeModoTempo(real ? 'economico' : 'real')}
+        title={real ? 'Tempo real: os mobs andam e cumprem a rotina hora a hora. Clique para voltar ao modo econômico.' : 'Modo econômico: avança por pulsos (dia, semana, mês, ano). Clique para o tempo real.'}
+        className="rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-800/80"
+      >
+        {real ? 'Tempo real' : 'Econômico'}
+      </button>
+
       <span className="mx-0.5 hidden h-5 w-px bg-slate-700 sm:block" />
 
       <button
         type="button"
         onClick={onStep}
-        disabled={periodo !== 0}
+        disabled={periodo !== 0 || real}
         title="Avançar 1 dia (só com a simulação pausada)"
         className="hidden sm:inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800/80 disabled:opacity-35 disabled:cursor-not-allowed"
       >

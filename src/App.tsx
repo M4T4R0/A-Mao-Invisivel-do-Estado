@@ -53,7 +53,7 @@ import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
-import { INTERVALO_PULSO_MS, PeriodoVelocidade, TimeControls } from './components/TimeControls';
+import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
 import { NovoMundoDialog } from './components/NovoMundoDialog';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
@@ -77,6 +77,9 @@ export default function App() {
   );
   const [periodo, setPeriodo] = useState<PeriodoVelocidade>(0);
   const [velocidade, setVelocidade] = useState(1);
+  const [modoTempo, setModoTempo] = useState<ModoTempo>('economico');
+  const [horaTxt, setHoraTxt] = useState('06:00');
+  const fracDiaRef = useRef(0.25);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
   const [casaSelId, setCasaSelId] = useState<number | null>(null);
@@ -88,12 +91,30 @@ export default function App() {
 
   // Relógio da simulação: um pulso a cada `pulsoMs`, avançando `periodo` dias
   useEffect(() => {
-    if (fase !== 'rodando' || periodo === 0) return;
+    if (fase !== 'rodando' || periodo === 0 || modoTempo === 'real') return;
     const timer = window.setInterval(() => {
       setEstado((prev) => avancarDias(prev, periodo));
     }, pulsoMs);
     return () => window.clearInterval(timer);
-  }, [fase, periodo, pulsoMs]);
+  }, [fase, periodo, pulsoMs, modoTempo]);
+
+  // Modo tempo real: um dia de jogo dura DIA_TEMPO_REAL_MS no 1x. A economia roda uma vez por dia, na meia-noite.
+  useEffect(() => {
+    if (fase !== 'rodando' || periodo === 0 || modoTempo !== 'real') return;
+    const passoMs = 100;
+    const timer = window.setInterval(() => {
+      let f = fracDiaRef.current + passoMs / (DIA_TEMPO_REAL_MS / velocidade);
+      if (f >= 1) {
+        f -= 1;
+        setEstado((prev) => avancarDias(prev, 1));
+      }
+      fracDiaRef.current = f;
+      const meiaHora = Math.floor(f * 48);
+      const txt = `${String(Math.floor(meiaHora / 2)).padStart(2, '0')}:${meiaHora % 2 ? '30' : '00'}`;
+      setHoraTxt((antes) => (antes === txt ? antes : txt));
+    }, passoMs);
+    return () => window.clearInterval(timer);
+  }, [fase, periodo, modoTempo, velocidade]);
 
   // Esc sai do modo "adicionar mob"
   useEffect(() => {
@@ -485,6 +506,7 @@ export default function App() {
           ruinas={estado.ruinas}
           lazerLocais={estado.lazerLocais}
           onFaseDia={setFaseDia}
+          tempoReal={{ ativo: modoTempo === 'real', fracRef: fracDiaRef }}
           trafego={estado.trafego}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
@@ -663,6 +685,12 @@ export default function App() {
               onStep={handleStepDay}
               velocidade={velocidade}
               onChangeVelocidade={setVelocidade}
+              modoTempo={modoTempo}
+              onChangeModoTempo={(m) => {
+                if (m === 'real') fracDiaRef.current = 0.25;
+                setModoTempo(m);
+              }}
+              horaTxt={horaTxt}
             />
           </div>
         )}

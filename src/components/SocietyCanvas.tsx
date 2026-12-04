@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { acharCaminho, arcoLivre, linhaLivre, velocidadeEm } from '../engine/caminhos';
 import {
   anualizarMes,
   calcularPrecoComImposto,
@@ -82,6 +83,8 @@ interface SocietyCanvasProps {
   lazerLocais?: EstabelecimentoLazer[];
   /** Dia da simulação: o relógio manhã/tarde/noite recomeça a cada dia novo */
   onFaseDia?: (fase: PeriodoDia) => void;
+  /** Modo tempo real: o relógio (fração do dia, 0 = meia-noite) vem de fora e os mobs andam por horário */
+  tempoReal?: { ativo: boolean; fracRef: React.MutableRefObject<number> };
   /** Trânsito de pedestres: vira estrada de terra no mapa */
   trafego?: number[];
 }
@@ -1306,6 +1309,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ruinas = [],
   lazerLocais,
   onFaseDia,
+  tempoReal,
   trafego,
   selectedCasaId = null,
   onSelectCasa,
@@ -1360,6 +1364,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   });
   const diaRef = useRef(dia);
   diaRef.current = dia;
+  const tempoRealRef = useRef(tempoReal);
+  tempoRealRef.current = tempoReal;
   const onFaseDiaRef = useRef(onFaseDia);
   onFaseDiaRef.current = onFaseDia;
   const relogioRef = useRef({ dia: -1, t: 0, fase: 'tarde' as PeriodoDia });
@@ -1460,6 +1466,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         /** Janela de tempo (ms) em que a viagem atual deve caber */
         jan: number;
         curva: number;
+        /** Caminho com desvios (só quando a linha reta é bloqueada): pontos a seguir e comprimentos acumulados */
+        rota: Array<{ x: number; y: number }> | null;
+        rotaAc: number[];
+        /** Modo tempo real: posição atual, caminho até o ponto da hora e ponto de destino atual */
+        rtX: number;
+        rtY: number;
+        rtPts: Array<{ x: number; y: number }>;
+        rtI: number;
+        rtChave: string;
         /** Passeio à toa quando está parado: deslocamento atual, alvo e quando muda de ideia */
         wx: number;
         wy: number;
@@ -1826,7 +1841,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const pulsoRel = pulsoMsRef.current;
         const longo = Math.max(1500, pulsoRel);
         const fracao = Math.min(0.999, (time - rel.t) / (longo * 0.95));
-        const nova: PeriodoDia = pulsoRel < 700 ? 'tarde' : fracao < 1 / 3 ? 'manha' : fracao < 2 / 3 ? 'tarde' : 'noite';
+        const trc = tempoRealRef.current;
+        const horaRT = trc?.ativo ? trc.fracRef.current * 24 : -1;
+        const nova: PeriodoDia = horaRT >= 0
+          ? horaRT >= 6 && horaRT < 12 ? 'manha' : horaRT >= 12 && horaRT < 18 ? 'tarde' : 'noite'
+          : pulsoRel < 700 ? 'tarde' : fracao < 1 / 3 ? 'manha' : fracao < 2 / 3 ? 'tarde' : 'noite';
         if (nova !== rel.fase) {
           rel.fase = nova;
           onFaseDiaRef.current?.(nova);
@@ -1837,7 +1856,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       escondidos.clear();
 
       // 2. Update Movement & Draw Citizens
-      const posMap = posMapRef.current;
+      const posMap = posMapRef.current; 
       const activeIds = new Set<number>();
 
       interface RenderAgent {
@@ -1876,6 +1895,13 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             ritmo: 1,
             jan: 0,
             curva: 0,
+            rota: null,
+            rotaAc: [],
+            rtX: inicio.x,
+            rtY: inicio.y,
+            rtPts: [],
+            rtI: 0,
+            rtChave: '',
             wx: 0,
             wy: 0,
             wtx: 0,
@@ -1891,7 +1917,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
         // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
         const pulso = pulsoMsRef.current;
-        const pontoRota = c.rota ? c.rota.principal : undefined;
+        let pontoRota = c.rota ? c.rota.principal : undefined;
         const alvoX = c.targetX;
         const alvoY = c.targetY;
         if (p.tx !== alvoX || p.ty !== alvoY) {
@@ -1911,6 +1937,28 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.ritmo = 0.45 + Math.random() * 0.4;
           p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
+          // Se a linha reta passa por pico, mar fundo ou terreno lento, segue o caminho que contorna
+          p.rota = null;
+          p.rotaAc = [];
+          const g = gradeRef.current;
+          // O arco de cada um também não pode passar por cima de um obstáculo: se passar, vai reto
+          if (g && linhaLivre(g, p.x0, p.y0, p.dx, p.dy) && !arcoLivre(g, p.x0, p.y0, p.dx, p.dy, p.curva)) p.curva = 0;
+          if (g && !linhaLivre(g, p.x0, p.y0, p.dx, p.dy)) {
+            const rota = acharCaminho(g, p.x0, p.y0, p.dx, p.dy);
+            if (rota && rota.length > 0) {
+              p.rota = rota;
+              let ac = 0;
+              let ax = p.x0;
+              let ay = p.y0;
+              for (const q of rota) {
+                ac += Math.hypot(q.x - ax, q.y - ay);
+                p.rotaAc.push(ac);
+                ax = q.x;
+                ay = q.y;
+              }
+              p.curva = 0;
+            }
+          }
         }
         const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.95);
         const inicio = p.t0 + janela * p.atraso;
@@ -1928,7 +1976,76 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const ny = dist > 0 ? dx / dist : 0;
         p.rx = p.x0 + dx * suave + nx * arco;
         p.ry = p.y0 + dy * suave + ny * arco;
-        const naRota = k < 1 && dist > 0.004;
+        let rotaDesvio = false;
+        if (p.rota && p.rotaAc.length > 0) {
+          const total = p.rotaAc[p.rotaAc.length - 1];
+          const alvoD = total * suave;
+          let i = 0;
+          while (i < p.rotaAc.length - 1 && p.rotaAc[i] < alvoD) i++;
+          const ini = i === 0 ? 0 : p.rotaAc[i - 1];
+          const ax = i === 0 ? p.x0 : p.rota[i - 1].x;
+          const ay = i === 0 ? p.y0 : p.rota[i - 1].y;
+          const seg = p.rotaAc[i] - ini;
+          const u = seg > 0 ? Math.min(1, Math.max(0, (alvoD - ini) / seg)) : 1;
+          p.rx = ax + (p.rota[i].x - ax) * u;
+          p.ry = ay + (p.rota[i].y - ay) * u;
+          if (k < 1 && Math.abs(p.rota[i].x - ax) > 0.0015) p.facingRight = p.rota[i].x > ax;
+          rotaDesvio = k < 1;
+        }
+        let naRota = k < 1 && (dist > 0.004 || rotaDesvio);
+        let rtChegou: boolean | null = null;
+
+        // Modo tempo real: o mob segue o ponto da rotina da hora (noite/manhã/tarde/noite), por caminho,
+        // a velocidade constante de terreno (~50 células por hora de jogo no 1x)
+        const trm = tempoRealRef.current;
+        if (trm?.ativo && gradeRef.current) {
+          const g = gradeRef.current;
+          const hora = trm.fracRef.current * 24;
+          const fRT: PeriodoDia = hora >= 6 && hora < 12 ? 'manha' : hora >= 12 && hora < 18 ? 'tarde' : 'noite';
+          const alvo = c.rota ? c.rota[fRT] : undefined;
+          const ax = alvo ? alvo.x : c.targetX;
+          const ay = alvo ? alvo.y : c.targetY;
+          if (alvo) pontoRota = alvo;
+          const chave = `${ax.toFixed(4)},${ay.toFixed(4)}`;
+          if (p.rtChave !== chave) {
+            const dest = paraTerra(mapaTerra, ax, ay);
+            if (p.rtChave === '') {
+              p.rtX = dest.x;
+              p.rtY = dest.y;
+              p.rtPts = [];
+              p.rtI = 0;
+            } else {
+              const rota = linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y) ? null : acharCaminho(g, p.rtX, p.rtY, dest.x, dest.y);
+              p.rtPts = rota && rota.length > 0 ? rota : [dest];
+              p.rtI = 0;
+            }
+            p.rtChave = chave;
+          }
+          const dtRT = Math.min(100, Math.max(0, time - p.tUlt)) / 1000;
+          let passo = 10 * velocidadeRef.current * Math.max(0.05, velocidadeEm(g, p.rtX, p.rtY)) * dtRT; // em células
+          while (p.rtI < p.rtPts.length && passo > 0) {
+            const q = p.rtPts[p.rtI];
+            const dxc = (q.x - p.rtX) * g.cols;
+            const dyc = (q.y - p.rtY) * g.rows;
+            const d = Math.hypot(dxc, dyc);
+            if (Math.abs(dxc) > 0.05) p.facingRight = dxc > 0;
+            if (d <= passo) {
+              p.rtX = q.x;
+              p.rtY = q.y;
+              passo -= d;
+              p.rtI++;
+            } else {
+              p.rtX += (dxc / d / g.cols) * passo;
+              p.rtY += (dyc / d / g.rows) * passo;
+              passo = 0;
+            }
+          }
+          p.rx = p.rtX;
+          p.ry = p.rtY;
+          rtChegou = p.rtI >= p.rtPts.length;
+          naRota = !rtChegou;
+          rotaDesvio = !rtChegou;
+        }
 
         // Autonomia: independente da simulação (inclusive pausada), cada um decide sozinho quando dar uma volta
         // e quando ficar parado, com raio, velocidade e pausas próprios. Nunca todos parados ao mesmo tempo.
@@ -1954,7 +2071,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
         }
         // O passeio à toa e a curva do caminho também não entram na água
-        const pe = paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
+        const pe = rotaDesvio
+          ? gradeRef.current && velocidadeEm(gradeRef.current, p.rx + p.wx, p.ry + p.wy) > 0
+            ? { x: p.rx + p.wx, y: p.ry + p.wy }
+            : { x: p.rx, y: p.ry }
+          : paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
         p.x = pe.x;
         p.y = pe.y;
         let isMoving = naRota || andandoAtoa;
@@ -1988,7 +2109,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
 
         // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
-        if (pontoRota?.dentro && !noBarco && (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012)) escondidos.add(c.id);
+        if (pontoRota?.dentro && !noBarco && (rtChegou ?? (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012))) escondidos.add(c.id);
 
         // Respiração leve, com frequência própria de cada um (só no desenho)
         const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
