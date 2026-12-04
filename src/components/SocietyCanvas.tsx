@@ -2007,7 +2007,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
         const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.9);
         const inicio = p.t0 + janela * p.atraso;
-        const duracao = Math.max(200, janela * p.ritmo);
+        // Caminhada 30% mais lenta (passo de quem anda, não de quem corre)
+        const duracao = Math.max(200, janela * p.ritmo) / 0.7;
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
         const dx = p.dx - p.x0;
@@ -2033,7 +2034,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.wty = ficaQuieto ? p.wy : Math.sin(ang) * raio * 0.8;
           p.proximaIdeia = time + 700 + Math.random() * 3800;
         }
-        const velocidade = 0.0045 * (0.7 + p.cadencia / 300); // unidades do mapa por segundo
+        const velocidade = 0.0045 * 0.7 * (0.7 + p.cadencia / 300); // unidades do mapa por segundo (30% mais lento)
         const faltaX = p.wtx - p.wx;
         const faltaY = p.wty - p.wy;
         const faltaD = Math.hypot(faltaX, faltaY);
