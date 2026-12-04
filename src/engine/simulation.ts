@@ -17,7 +17,7 @@ import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRev
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -145,6 +145,8 @@ export interface Empresa {
   margemLucro: number;
   vendasDia: number;
   encalheDias: number;
+  /** Empresas de serviço: ocupação média da agenda (0-1), guia contratação e demissão. */
+  ocupacaoServico?: number;
   /** Empréstimo subsidiado do governo (pago com dinheiro impresso), com juro abaixo da Selic. */
   dividaGoverno?: number;
   /** Porto: padaria que recebe peixe (dos pescadores e da própria frota) em vez de grão. */
@@ -760,6 +762,8 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   fabrica: ['Manufatura', 'Indústria', 'Oficina Central', 'Metalúrgica', 'Fiação'],
   luxo: ['Casa Nobre', 'Atelier Imperial', 'Galeria', 'Joalheria', 'Estúdio'],
   mercado: ['Mercado Central', 'Empório da Praça', 'Armazém', 'Quitanda Real', 'Mercearia'],
+  construtora: ['Construtora', 'Obras', 'Alvenaria', 'Reformas', 'Mestre de Obras'],
+  servicos: ['Serviços', 'Ofícios', 'Barbearia e Costura', 'Atende Bem', 'Prestadora'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -815,6 +819,8 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   fabrica: 'Fábrica de Bens (Elo 2)',
   luxo: 'Atelier de Luxo (Elo 2)',
   mercado: 'Loja / Mercado (Elo 3)',
+  construtora: 'Construtora · obras e reformas (serviços)',
+  servicos: 'Prestadora de serviços pessoais (serviços)',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -941,6 +947,18 @@ const TETO_EQUIPE_EMPRESA = 25;
 function bonusEquipe(membros: number): number {
   return 1 + Math.min(0.6, Math.max(0, membros - 1) * 0.06);
 }
+
+// Empresas de serviço: não têm estoque, vendem atendimentos do dia direto às famílias
+export function ehSetorServico(setor: SetorEmpresa): boolean {
+  return setor === 'construtora' || setor === 'servicos';
+}
+// Atendimentos por dia por unidade de produtividade de cada membro
+const ATENDIMENTOS_POR_MEMBRO: Record<'construtora' | 'servicos', number> = { construtora: 1.0, servicos: 2.2 };
+// Uma obra da construtora melhora muito a casa; o artesão autônomo só faz consertos pequenos
+const GANHO_OBRA_CONSTRUTORA = 22;
+const GANHO_CONSERTO_ARTESAO = 7;
+// Material da obra, em múltiplos do preço de referência não-comida
+const MATERIAL_OBRA_REF = 0.5;
 const FPC = FATOR_PRODUTIVIDADE_COMIDA;
 /** Preço de referência da comida no começo do jogo (antes era 4,4). Também serve de régua de inflação. */
 export const PRECO_COMIDA_REF = 4.4 / FATOR_PRODUTIVIDADE_COMIDA;
@@ -1517,7 +1535,11 @@ function criarEmpresaInicial(
           ? 200
           : setor === 'fabrica'
             ? 215
-            : 255);
+            : setor === 'construtora'
+              ? 205
+              : setor === 'servicos'
+                ? 195
+                : 255);
   const proLabore = Math.round(salarioBase * 1.55);
   const caixaInicial = capitalProprio + emprestimo;
 
@@ -1563,7 +1585,9 @@ function criarEmpresaInicial(
             ? 20
             : setor === 'fabrica'
               ? 10
-              : 6,
+              : ehSetorServico(setor)
+                ? 0
+                : 6,
     custoUnitario:
       setor === 'fazenda_avancada'
         ? 1.35
@@ -1573,7 +1597,11 @@ function criarEmpresaInicial(
             ? 3.25
             : setor === 'fabrica'
               ? 4.2
-              : 7.4,
+              : setor === 'construtora'
+                ? 6
+                : setor === 'servicos'
+                  ? 3
+                  : 7.4,
     estoqueBens: setor === 'mercado' ? 8 : 0,
     custoUnitarioBens: 4.8,
     margemLucro: 0.16,
@@ -5048,6 +5076,93 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SERVIÇOS COM EMPRESA: construtora (obras na casa) e prestadora (serviços pessoais).
+// Cada membro atende algumas pessoas por dia; equipe maior rende mais por pessoa (bônus de equipe).
+// O cliente compara ganho por dinheiro com o artesão autônomo e fica com o melhor.
+// ─────────────────────────────────────────────────────────────────────────────
+function executarServicosEmpresas(
+  estado: EstadoSimulacao,
+  empresasAtivas: Empresa[],
+  vivosById: Map<number, Cidadao>,
+  clientes: Cidadao[],
+  artesaos: Cidadao[],
+  avgPriceTemp: number,
+  diasAtePagamento: number,
+  taxaImposto: number,
+  fDesloc: (m: Cidadao, emp: Empresa) => number
+): void {
+  const firmas = empresasAtivas.filter((e) => e.ativa && ehSetorServico(e.setor) && vivosById.has(e.donoId));
+  if (firmas.length === 0) return;
+  const ref = precoRefNaoComida(avgPriceTemp);
+  const precoArt = artesaos.length > 0 ? artesaos.reduce((a, c) => a + c.preco_servico, 0) / artesaos.length : Infinity;
+  const fila = [...clientes].sort(() => Math.random() - 0.5);
+  for (const emp of firmas) {
+    const membros = [vivosById.get(emp.donoId), ...emp.funcionariosIds.map((id) => vivosById.get(id))].filter(
+      (m): m is Cidadao => Boolean(m)
+    );
+    let prod = 0;
+    for (const m of membros) prod += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
+    prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp);
+    const tipo = emp.setor as 'construtora' | 'servicos';
+    const capF = prod * ATENDIMENTOS_POR_MEMBRO[tipo];
+    // parte fracionária vira chance de um atendimento a mais
+    const capacidade = Math.floor(capF) + (Math.random() < capF - Math.floor(capF) ? 1 : 0);
+    const folhaDia =
+      (emp.proLabore + emp.funcionariosIds.reduce((a, id) => a + (vivosById.get(id)?.salarioMensal ?? 0), 0)) / 30;
+    // custo de um atendimento com a casa a 70% de ocupação
+    const custoAtend = folhaDia / Math.max(0.5, capF * 0.7) + (tipo === 'construtora' ? ref * MATERIAL_OBRA_REF : ref * 0.1);
+    emp.custoUnitario = Number(custoAtend.toFixed(2));
+    const base = Math.max(1, custoAtend * (1 + emp.margemLucro));
+    const total = base * (1 + taxaImposto);
+    let atendidos = 0;
+    for (const cli of fila) {
+      if (atendidos >= capacidade) break;
+      if (cli.empresaId === emp.id && cli.id !== emp.donoId) continue;
+      const dRes = cli.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 2.8;
+      if (cli.dinheiro - total < avgPriceTemp * dRes) continue;
+      if (tipo === 'construtora') {
+        const nec = cli.necMoradia ?? 60;
+        const teto = cli.tetoMoradia ?? 60;
+        if (nec >= teto - 10) continue;
+        const orc = (cli.orcServMes ?? 0) - (cli.gastoServMes ?? 0);
+        // obra é cara: pode passar um pouco do orçamento do mês
+        if (orc < total * 0.5) continue;
+        // compara ganho por dinheiro com o conserto do artesão
+        const ganho = Math.min(GANHO_OBRA_CONSTRUTORA, teto - nec);
+        if (ganho / total < (GANHO_CONSERTO_ARTESAO / (precoArt * (1 + taxaImposto))) * 0.9) continue;
+        cli.gastoServMes = (cli.gastoServMes ?? 0) + total;
+        cli.necMoradia = Math.min(teto, nec + ganho);
+        registrarGasto(estado, 'moradia', total);
+      } else {
+        const orc = (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
+        if (orc < total) continue;
+        // atendimento da prestadora vale um pouco mais (padrão, horário certo)
+        if (total > precoArt * (1 + taxaImposto) * 1.2) continue;
+        cli.gastoLuxoMes = (cli.gastoLuxoMes ?? 0) + total;
+        registrarGasto(estado, 'servicos', total);
+      }
+      cli.dinheiro -= total;
+      cli.totalGasto += total;
+      emp.caixa += base;
+      emp.receitaCiclo += base;
+      receberImposto(estado, 'consumo', total - base);
+      atendidos += 1;
+    }
+    emp.producaoDia = atendidos;
+    emp.capacidadeProducao = capacidade;
+    emp.producaoTotal = (emp.producaoTotal ?? 0) + atendidos;
+    emp.vendasDia = atendidos;
+    // Agenda cheia: sobe a margem; agenda vazia: baixa a margem e conta como "encalhe" (capacidade parada)
+    const ocupacao = capF > 0 ? Math.min(1, atendidos / capF) : 1;
+    emp.ocupacaoServico = (emp.ocupacaoServico ?? 0.7) * 0.93 + ocupacao * 0.07;
+    if (ocupacao >= 0.95) emp.margemLucro = Math.min(0.6, emp.margemLucro + 0.01);
+    else if (ocupacao < 0.5) emp.margemLucro = Math.max(0.03, emp.margemLucro - 0.01);
+    if (emp.ocupacaoServico < 0.2) emp.encalheDias += 1;
+    else emp.encalheDias = Math.max(0, emp.encalheDias - 1);
+  }
+}
+
 function executarUmDiaMutavel(
   estado: EstadoSimulacao,
   registrarPontoHistorico: boolean,
@@ -6614,6 +6729,8 @@ function executarUmDiaMutavel(
     })
     .sort((a, b) => b.dinheiro - a.dinheiro);
 
+  executarServicosEmpresas(estado, empresasAtivas, vivosById, potenciaisClientes, artesaosAutonomos, avgPriceTemp, diasAtePagamento, taxaImposto, fDesloc);
+
   for (const art of artesaosAutonomos) {
     if (potenciaisClientes.length === 0) break;
     const topSlice = Math.max(1, Math.ceil(potenciaisClientes.length * 0.8));
@@ -6640,7 +6757,7 @@ function executarUmDiaMutavel(
         cli.totalGasto += totalSrv;
         if (ehCasa) {
           cli.gastoServMes = (cli.gastoServMes ?? 0) + totalSrv;
-          cli.necMoradia = Math.min(cli.tetoMoradia ?? 100, (cli.necMoradia ?? 60) + GANHO_SERVICO_CASA);
+          cli.necMoradia = Math.min(cli.tetoMoradia ?? 100, (cli.necMoradia ?? 60) + GANHO_CONSERTO_ARTESAO);
           // Conserto e manutenção da casa entram como moradia no orçamento (como na POF)
           registrarGasto(estado, 'moradia', totalSrv);
         } else {
@@ -7581,7 +7698,11 @@ function executarUmDiaMutavel(
         const alvoEquipe = Math.min(
           TETO_EQUIPE_EMPRESA,
           Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
-          Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25)))
+          Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
+          // serviço não tem estoque: só contrata com a agenda cheia
+          ehSetorServico(emp.setor)
+            ? emp.funcionariosIds.length + ((emp.ocupacaoServico ?? 0.7) >= 0.8 ? 1 + Math.floor(emp.funcionariosIds.length / 4) : 0)
+            : TETO_EQUIPE_EMPRESA
         );
         emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
       } else {
@@ -7828,6 +7949,8 @@ function executarUmDiaMutavel(
           fazenda_avancada: Math.max(1, Math.round(vivos.length / 25)),
           fabrica: Math.max(1, Math.round(vivos.length / 30)),
           luxo: Math.max(1, Math.round(vivos.length / 45)),
+          construtora: Math.max(1, Math.round(vivos.length / 30)),
+          servicos: Math.max(1, Math.round(vivos.length / 25)),
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
@@ -7841,10 +7964,10 @@ function executarUmDiaMutavel(
           dono.profissao === 'pescador'
             ? ['padaria']
             : dono.profissao === 'comerciante'
-            ? ['mercado', 'padaria', 'fabrica']
+            ? ['mercado', 'padaria', 'fabrica', 'servicos']
             : dono.profissao === 'fazendeiro'
               ? ['fazenda_avancada', 'padaria', 'mercado']
-              : ['padaria', 'fabrica', 'mercado', 'luxo'];
+              : ['construtora', 'servicos', 'padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         const abrirPorto = dono.profissao === 'pescador';
@@ -7853,7 +7976,7 @@ function executarUmDiaMutavel(
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
-        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : 200;
+        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : 200;
 
         let capProprio = 0;
         let emprestimo = 0;

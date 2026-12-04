@@ -724,6 +724,31 @@ function drawPixelCompany(
     ctx.fillRect(x - 9, y - 3, 4, 4);
     ctx.fillRect(x - 2, y - 3, 4, 4);
     ctx.fillRect(x + 5, y - 3, 4, 4);
+  } else if (emp.setor === 'construtora') {
+    // Canteiro de obras: galpão, andaime e guindaste
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(x - 12, y - 6, 24, 13);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 13, y - 9, 26, 3);
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(x - 4, y + 1, 6, 6);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(x + 8, y - 22, 2, 16);
+    ctx.fillRect(x - 2, y - 22, 14, 2);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 1, y - 20, 1, 5);
+  } else if (emp.setor === 'servicos') {
+    // Prestadora: sobrado com placa e poste de barbearia
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(x - 12, y - 8, 24, 15);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 13, y - 12, 26, 5);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x - 6, y - 11, 12, 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 3, y, 6, 7);
+    ctx.fillStyle = (Math.floor(time / 300) % 2 === 0) ? '#DC2626' : '#2563EB';
+    ctx.fillRect(x + 8, y - 6, 2, 8);
   } else {
     // Luxury Guild / Corporation Hall (Purple & Gold)
     ctx.fillStyle = '#E2E8F0';
