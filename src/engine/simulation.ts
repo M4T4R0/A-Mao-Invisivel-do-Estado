@@ -481,6 +481,8 @@ export interface EstadoSimulacao {
   arrecadacaoFiscal?: ArrecadacaoFiscal;
   /** Impostômetro: arrecadação do ano por tributo. */
   impostometro?: Impostometro;
+  /** Diagnóstico: quantas empresas fecharam e por qual motivo. */
+  fechamentosPorCausa?: Record<string, number>;
   /** Calote da dívida pública: bloqueia novos títulos por anos e deixa um prêmio de risco nos juros. */
   calote?: { dia: number; pct: number; bloqueadoAteDia: number; totalCancelado: number };
   /** Juros da dívida pagos no ano corrente e no anterior. */
@@ -1972,6 +1974,7 @@ function removerDeEmpresaSeAplicavel(
           c.totalGanho += emp.caixa;
           emp.caixa = 0;
         }
+        contarFechamento(estado, 'dono_saiu_ou_morreu');
         emp.ativa = false;
       }
     } else {
@@ -3622,6 +3625,12 @@ function receberImposto(estado: EstadoSimulacao, tipo: TipoTributo, valor: numbe
   contarImposto(estado, tipo, valor);
 }
 
+function contarFechamento(estado: EstadoSimulacao, causa: string, emp?: Empresa): void {
+  if (!estado.fechamentosPorCausa) estado.fechamentosPorCausa = {};
+  const chave = emp ? `${causa}:${emp.setor}` : causa;
+  estado.fechamentosPorCausa[chave] = (estado.fechamentosPorCausa[chave] ?? 0) + 1;
+}
+
 function virarAnoImpostometro(estado: EstadoSimulacao): void {
   const im = estado.impostometro;
   const ano = Math.floor(estado.dia / 365);
@@ -5113,6 +5122,7 @@ function executarUmDiaMutavel(
         novoDono.cargo = 'Dono / CEO';
         novoDono.salarioMensal = emp.proLabore;
       } else {
+        contarFechamento(estado, 'dono_morreu');
         emp.ativa = false;
         continue;
       }
@@ -6143,6 +6153,7 @@ function executarUmDiaMutavel(
             func.homeX = nc.x;
             func.homeY = nc.y;
             func.ultimaAcao = `Deixou ${emp.nome} sem caixa para subsistência`;
+            contarFechamento(estado, 'SAIDA_sem_caixa_subsistencia');
           } else {
             func.cargo = 'Desempregado';
             func.diasDesempregado = 0;
@@ -6168,6 +6179,7 @@ function executarUmDiaMutavel(
         dono.totalGanho += proVale;
         dono.adiantamentoCiclo += proVale;
       } else if (dono.diasSemComer >= 2) {
+        contarFechamento(estado, 'dono_sem_comer', emp);
         emp.ativa = false;
         estado.falencias += 1;
         if (emp.caixa > 0) {
@@ -6648,6 +6660,7 @@ function executarUmDiaMutavel(
           dm.adiantamentoCiclo = 0;
           dm.salarioMensal = 0;
           dm.ultimaAcao = `Demitido por estoque encalhado em ${emp.nome}`;
+          contarFechamento(estado, 'DEM_encalhe_ou_fiscal');
         }
         emp.funcionariosIds = funcsAtivos.map((f) => f.id);
         emp.encalheDias = 0;
@@ -6688,6 +6701,7 @@ function executarUmDiaMutavel(
             dem.adiantamentoCiclo = 0;
             dem.salarioMensal = 0;
             dem.ultimaAcao = `Demitido por falta de caixa em ${emp.nome}`;
+            contarFechamento(estado, 'DEM_falta_caixa_folha');
             demitidos += 1;
           }
           emp.funcionariosIds = funcsAtivos.map((f) => f.id);
@@ -6703,6 +6717,7 @@ function executarUmDiaMutavel(
       }
 
       if (!emp.estatal && emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) {
+        contarFechamento(estado, 'falencia_divida', emp);
         emp.ativa = false;
         estado.falencias += 1;
         // O banco recebe o caixa e cobra o resto da dívida do dono (deixando $20 para sobreviver);
@@ -6758,6 +6773,7 @@ function executarUmDiaMutavel(
         emp.encalheDias >= 45 &&
         emp.receitaUltimoCiclo < emp.proLabore * 0.5
       ) {
+        contarFechamento(estado, 'zumbi_sem_clientes', emp);
         emp.ativa = false;
         estado.falencias += 1;
         const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
@@ -7104,6 +7120,7 @@ function executarUmDiaMutavel(
         w.diasDesempregado = 0;
         w.salarioMensal = emp.salarioBase;
         emp.funcionariosIds.push(w.id);
+        contarFechamento(estado, 'CONTRATACAO');
         vagasRestantes -= 1;
 
         if (w.dinheiro < avgPriceTemp * 12 && emp.caixa > emp.salarioBase * 1.25) {
