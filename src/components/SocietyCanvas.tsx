@@ -100,6 +100,8 @@ interface CitizenPanelProps {
   /** Período do dia que o mapa está mostrando agora */
   faseDia?: PeriodoDia;
   /** Dinâmica social ligada: devolve o detalhe da satisfação do cidadão (ou null). */
+  /** Dia atual (para saber quem está preso). */
+  diaHoje?: number;
   detalheSatisfacao?: (c: Cidadao) => { base: number; itens: { nome: string; valor: number }[]; alvo: number } | null;
 }
 
@@ -2337,8 +2339,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const diaAgora = diaRef.current;
         const emGreve = (item.c.greveAteDia ?? -1) > diaAgora;
         const emProtesto = (item.c.protestoAteDia ?? -1) > diaAgora;
-        if (emGreve || emProtesto) {
-          ctx.fillStyle = emGreve ? '#f43f5e' : '#fb923c';
+        const emPrisao = (item.c.presoAteDia ?? -1) > diaAgora;
+        if (emGreve || emProtesto || emPrisao) {
+          ctx.fillStyle = emPrisao ? '#94a3b8' : emGreve ? '#f43f5e' : '#fb923c';
           ctx.fillRect(item.px - 4, item.py - 22, 8, 3);
           ctx.fillRect(item.px - 1, item.py - 19, 2, 4);
         }
@@ -2740,6 +2743,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
   onSelectCasa,
   faseDia = 'tarde',
   detalheSatisfacao,
+  diaHoje = 0,
 }) => {
   const vivos = cidadaos.filter((c) => c.vivo);
 
@@ -3153,6 +3157,15 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                     </div>
                     <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.lazer ?? 0)}</span>
                   </div>
+                  {((selectedAgent.crimesTotal ?? 0) > 0 || (selectedAgent.presoAteDia ?? 0) > 0) && (
+                    <div className="flex items-center justify-between gap-2 text-slate-300" title="Ficha criminal: roubos cometidos e dias de prisão em curso.">
+                      <span>Ficha criminal</span>
+                      <span className="text-slate-200">
+                        {selectedAgent.crimesTotal ?? 0} {(selectedAgent.crimesTotal ?? 0) === 1 ? 'roubo' : 'roubos'}
+                        {(selectedAgent.presoAteDia ?? 0) > diaHoje ? ` · preso até o dia ${selectedAgent.presoAteDia}` : ''}
+                      </span>
+                    </div>
+                  )}
                   {selectedAgent.satisfacao !== undefined && (() => {
                     const det = detalheSatisfacao?.(selectedAgent) ?? null;
                     const sat = Math.round(selectedAgent.satisfacao ?? 0);

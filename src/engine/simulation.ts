@@ -10,6 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { acharCaminho, medirCaminho } from './caminhos';
+import { atualizarCrime, CrimeStats, fatorTrabalhoCrime, RigorPenal } from './crime';
 import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRevolta } from './dinamicaSocial';
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
@@ -311,6 +312,10 @@ export interface Cidadao {
   /** Dinâmica social: satisfação de 0 a 100 (só quem é adulto), dias muito insatisfeito, e até que dia protesta ou está em greve. */
   satisfacao?: number;
   diasMuitoInsatisfeito?: number;
+  /** Crime: preso até esse dia, último dia em que foi vítima e total de crimes cometidos. */
+  presoAteDia?: number;
+  vitimaDia?: number;
+  crimesTotal?: number;
   protestoAteDia?: number;
   greveAteDia?: number;
   nome: string;
@@ -512,6 +517,15 @@ export interface EstadoSimulacao {
   totalRevoltas?: number;
   /** Protestos e greves proibidos até esse dia (depois de uma repressão). */
   supressaoAteDia?: number;
+  /** Crime e segurança ligados (padrão: desligado). */
+  crimeSeguranca?: boolean;
+  /** 0 a 100: orçamento da polícia (100% = 2% do PIB). */
+  policiaPct?: number;
+  rigorPenal?: RigorPenal;
+  crimeStats?: CrimeStats;
+  totalCrimes?: number;
+  totalPrisoes?: number;
+  diaUltimaOndaCrime?: number;
   /** Último dia com o custo ligado: média de horas de ida e volta e de produtividade perdida de quem trabalha em empresa. */
   deslocamentoStats?: { horasMedias: number; perdaMedia: number; trabalhadores: number };
   /** Tavernas e teatros (saves antigos não têm). */
@@ -4849,7 +4863,7 @@ function executarUmDiaMutavel(
   const custoDesloc = estado.custoDeslocamento === true;
   const deslocAcc = { horas: 0, perda: 0, n: 0 };
   const fDesloc = (m: Cidadao, emp: Empresa): number => {
-    const social = fatorTrabalhoSocial(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
+    const social = fatorTrabalhoSocial(estado, m) * fatorTrabalhoCrime(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
     if (!custoDesloc) return social;
     const r = fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
     deslocAcc.horas += r.horas;
@@ -8437,6 +8451,9 @@ function executarUmDiaMutavel(
   // Dinâmica social (opcional): satisfação, protestos, greves e revoltas
   if (estado.dinamicaSocial) {
     atualizarDinamicaSocial(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
+  }
+  if (estado.crimeSeguranca) {
+    atualizarCrime(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
   }
 }
 

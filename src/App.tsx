@@ -48,6 +48,8 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { CrimePanel } from './components/CrimePanel';
+import type { RigorPenal } from './engine/crime';
 import { DinamicaSocialPanel } from './components/DinamicaSocialPanel';
 import { detalharSatisfacao, montarContexto, RespostaRevolta } from './engine/dinamicaSocial';
 import { ImpostosAvancadosPanel } from './components/ImpostosAvancadosPanel';
@@ -354,6 +356,13 @@ export default function App() {
 
   const handleChangeDinamicaSocial = useCallback(
     (campos: { dinamicaSocial?: boolean; repressaoPct?: number; respostaRevolta?: RespostaRevolta }) => {
+      setEstado((prev) => ({ ...prev, ...campos }));
+    },
+    []
+  );
+
+  const handleChangeCrime = useCallback(
+    (campos: { crimeSeguranca?: boolean; policiaPct?: number; rigorPenal?: RigorPenal }) => {
       setEstado((prev) => ({ ...prev, ...campos }));
     },
     []
@@ -870,6 +879,7 @@ export default function App() {
             onSelectCasa={setCasaSelId}
             faseDia={faseDia}
             detalheSatisfacao={detalheSatisfacao}
+            diaHoje={estado.dia}
           />
 
           <GovernmentPanel
@@ -920,6 +930,7 @@ export default function App() {
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
             <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
+            <CrimePanel estado={estado} onChange={handleChangeCrime} />
           </GovernmentPanel>
 
           <PublicFinancePanel

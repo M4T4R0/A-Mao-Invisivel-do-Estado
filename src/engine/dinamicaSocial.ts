@@ -5,6 +5,7 @@
  * economia é exatamente a de antes. O módulo só lê o estado e escreve nos campos sociais, nos
  * cidadãos e, em uma revolta, no caixa do governo (dinheiro sempre com origem rastreável).
  */
+import { penalidadeInseguranca } from './crime';
 import type { Cidadao, Empresa, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RespostaRevolta = 'ceder' | 'reprimir' | 'deixar_cair';
@@ -88,6 +89,9 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   const p = ctx.percentil.get(c.id) ?? 0.5;
   add('Desigualdade', -(1 - p) * ctx.gini * 26 * (0.75 + c.ambicao / 200) + p * 3);
   add('Saúde e educação', Math.min(5, estado.investimentoSaudePct * 0.06) + Math.min(4, estado.investimentoEducacaoPct * 0.05));
+  const ins = penalidadeInseguranca(estado, c);
+  add('Vítima de crime', -ins.vitima);
+  add('Insegurança', -ins.geral);
   add('Repressão', -(estado.repressaoPct ?? 0) * 0.1);
   add('Temperamento', (c.altruismo - 50) * 0.04);
   const alvo = limitar(BASE + itens.reduce((s, i) => s + i.valor, 0), 0, 100);
