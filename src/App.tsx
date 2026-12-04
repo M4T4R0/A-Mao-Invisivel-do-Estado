@@ -29,6 +29,9 @@ import {
   imprimirDinheiro,
   ModoProgramaSocial,
   NOMES_PROFISSAO,
+  NOMES_TRIBUTO,
+  TipoTributo,
+  totalImpostometro,
   POPULACAO_INICIAL_PADRAO,
   Profissao,
   sortearMapaSeed,
@@ -339,7 +342,7 @@ export default function App() {
   const painelIndicadores = (classe: string) => (
             <section
               aria-label="Indicadores econômicos em tempo real"
-              className={`${classe} grid grid-cols-3 lg:grid-cols-6 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur divide-x divide-slate-800/80`}
+              className={`${classe} grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur divide-x divide-slate-800/80`}
             >
               <div className="px-3 py-2">
                 <div className="text-[11px] text-slate-400">Tempo</div>
@@ -402,6 +405,39 @@ export default function App() {
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular">
                   No banco ${(estado.depositosBanco || 0).toFixed(0)} · Dívida ${estado.dividaPublica.toFixed(0)}
+                </div>
+              </div>
+              <div className="px-3 py-2" title="Dinheiro disponível no cofre do governo agora (fora a conta da previdência no banco).">
+                <div className="text-[11px] text-slate-400">Caixa do governo</div>
+                <div
+                  className={`text-base font-semibold font-mono-tabular ${estado.caixaGoverno < 0 ? 'text-rose-400' : 'text-emerald-300'}`}
+                >
+                  ${Math.round(estado.caixaGoverno).toLocaleString('pt-BR')}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  Arrecadou ${Math.round(estado.arrecadacaoUltimoMes || 0).toLocaleString('pt-BR')} no último mês
+                </div>
+              </div>
+              <div
+                className="px-3 py-2"
+                title={
+                  estado.impostometro
+                    ? (Object.keys(NOMES_TRIBUTO) as TipoTributo[])
+                        .filter((k) => estado.impostometro!.porTipo[k] > 0)
+                        .sort((a, b) => estado.impostometro!.porTipo[b] - estado.impostometro!.porTipo[a])
+                        .map((k) => `${NOMES_TRIBUTO[k]}: $${Math.round(estado.impostometro!.porTipo[k]).toLocaleString('pt-BR')}`)
+                        .join('\n')
+                    : 'Nenhum imposto arrecadado ainda'
+                }
+              >
+                <div className="text-[11px] text-slate-400">Impostômetro · ano {anoAtual}</div>
+                <div className="text-base font-semibold font-mono-tabular text-rose-300">
+                  ${Math.round(totalImpostometro(estado.impostometro)).toLocaleString('pt-BR')}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {estado.impostometro?.anoAnterior != null
+                    ? `Ano passado $${Math.round(estado.impostometro.anoAnterior).toLocaleString('pt-BR')}`
+                    : `Total $${Math.round(estado.impostometro?.totalGeral ?? 0).toLocaleString('pt-BR')}`}
                 </div>
               </div>
             </section>
@@ -700,11 +736,14 @@ export default function App() {
             impressaoPendente={estado.impressaoPendente ?? 0}
             diasImpressaoRestantes={estado.diasImpressaoRestantes ?? 0}
             impressaoPorCanal={estado.impressaoPorCanal}
+            modoFiscalAvancado={!!estado.fiscal?.avancado}
+            painelImpostos={
+              <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
+            }
           >
             <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
-            <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
           </GovernmentPanel>
 

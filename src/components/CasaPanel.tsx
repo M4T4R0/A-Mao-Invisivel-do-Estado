@@ -38,6 +38,7 @@ export const CasaPanel: React.FC<CasaPanelProps> = ({ casa, cidadaos, onFechar, 
             <div className="text-[11px] text-slate-400">
               {casa.predio ? 'Apartamentos para alugar' : casa.autoconstruida ? 'Montada pelo próprio morador' : 'Casa de família'}
               {casa.aVenda && <span className="ml-1.5 font-medium text-amber-300">· à venda</span>}
+              {!casa.predio && casa.paraAlugar && <span className="ml-1.5 font-medium text-emerald-300">· {casa.moradoresIds.length > 0 ? 'alugada' : 'para alugar'}</span>}
             </div>
           </div>
         </div>
@@ -69,6 +70,8 @@ export const CasaPanel: React.FC<CasaPanelProps> = ({ casa, cidadaos, onFechar, 
       <div className="flex flex-col gap-1 border-t border-slate-800/80 pt-2">
         <Linha rotulo="Valor do imóvel" valor={dinheiro(casa.valor)} />
         {casa.aVenda && <Linha rotulo="Preço pedido" valor={dinheiro(casa.preco)} cor="text-amber-300" />}
+        {!casa.predio && casa.paraAlugar && <Linha rotulo="Aluguel (mês)" valor={dinheiro(casa.aluguel)} cor="text-emerald-300" />}
+        {casa.aVenda && (casa.diasAVenda ?? 0) >= 30 && <Linha rotulo="Sem comprador há" valor={`${casa.diasAVenda} dias`} cor="text-slate-300" />}
         {casa.predio && <Linha rotulo="Aluguel (por adulto/mês)" valor={dinheiro(casa.aluguel)} cor="text-emerald-300" />}
         {casa.predio && (
           <Linha rotulo="Ocupação" valor={`${moradores.length}/${casa.capacidade}`} />

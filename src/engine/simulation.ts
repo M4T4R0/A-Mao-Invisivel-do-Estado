@@ -139,6 +139,8 @@ export interface Empresa {
   producaoTotal?: number;
   /** Empresa pública: sem lucro, o Estado cobre os prejuízos e fica com o lucro. */
   estatal?: boolean;
+  /** Quanto gastou comprando insumos e mercadoria no mês (para apurar o lucro de verdade). */
+  custoInsumoCiclo?: number;
 }
 
 export type TipoCapitalId =
@@ -225,8 +227,12 @@ export interface Casa {
   valor: number;
   aVenda: boolean;
   preco: number;
-  /** Aluguel mensal por família (só prédio). */
+  /** Aluguel mensal por família (prédio, ou casa posta para alugar). */
   aluguel: number;
+  /** Casa avulsa que o dono (ou o Estado) aluga para uma família, porque não achou comprador. */
+  paraAlugar?: boolean;
+  /** Dias vazia à venda / para alugar (o preço cai com o tempo). */
+  diasAVenda?: number;
   construtorId: number | null;
   diaConstrucao: number;
   autoconstruida?: boolean;
@@ -473,6 +479,8 @@ export interface EstadoSimulacao {
   /** Modo fiscal avançado (tributos separados) e quanto cada um já arrecadou. */
   fiscal?: PoliticaFiscal;
   arrecadacaoFiscal?: ArrecadacaoFiscal;
+  /** Impostômetro: arrecadação do ano por tributo. */
+  impostometro?: Impostometro;
   totalImpostoLazer?: number;
   totalSubsidioLazer?: number;
   visitasLazerMes?: number;
@@ -802,6 +810,7 @@ function descontarPrevidencia(estado: EstadoSimulacao, c: Cidadao, salario: numb
     estado.depositosBanco += estatal;
     estado.arrecadacaoCiclo += estatal;
     estado.arrecadacaoPrevidenciaCiclo += estatal;
+    contarImposto(estado, 'previdencia', estatal);
   }
   if (privada > 0) {
     c.fundoPrevidencia = (c.fundoPrevidencia || 0) + privada;
@@ -2358,6 +2367,10 @@ const VALOR_BASE_CASA: Record<NivelCasa, number> = { 0: 25, 1: 90, 2: 190, 3: 38
 const VALOR_BASE_PREDIO = 420;
 const CAPACIDADE_PREDIO = 8;
 const ALUGUEL_BASE_PREDIO = 7;
+/** Aluguel mensal de uma casa avulsa: ~8% do valor ao mês. */
+function aluguelDaCasa(casa: Casa): number {
+  return Math.max(1, Math.round(casa.valor * 0.08));
+}
 const MARGEM_CONSTRUTOR = 1.3;
 const CUSTO_OBRA_SOBRE_VALOR = 0.74;
 const DIAS_ATE_TENDA = 25;
@@ -2483,8 +2496,7 @@ function pagarPorImovel(
   if (vendedor) {
     vendedor.dinheiro += valor - imp;
     vendedor.totalGanho += valor - imp;
-    estado.caixaGoverno += imp;
-    estado.arrecadacaoCiclo += imp;
+    receberImposto(estado, 'consumo', imp);
   } else {
     estado.caixaGoverno += valor; // herança vacante: o Estado vende e embolsa
     estado.arrecadacaoCiclo += valor;
@@ -2528,14 +2540,39 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     }
   }
 
-  // 2. Aluguel mensal dos apartamentos (adultos pagam ao dono do prédio)
+  // 1b. Mercado de imóveis: casa vazia que não vende baixa o preço todo mês; depois de 2 meses o dono
+  // (ou o Estado, se for herança vacante) também aceita alugar, e o aluguel cai se ninguém aparecer.
+  for (const casa of casas) {
+    if (casa.predio) continue;
+    const vazia = casa.moradoresIds.length === 0;
+    if (!vazia || (!casa.aVenda && !casa.paraAlugar)) {
+      casa.diasAVenda = 0;
+      continue;
+    }
+    casa.diasAVenda = (casa.diasAVenda ?? 0) + 1;
+    if (casa.diasAVenda % 30 !== 0) continue;
+    if (casa.aVenda) {
+      const piso = casa.valor * (casa.donoId === null ? 0.3 : 0.4);
+      casa.preco = Math.max(Math.round(piso), Math.round(casa.preco * 0.92));
+    }
+    if (!casa.paraAlugar && casa.diasAVenda >= 60 && casa.nivel > 0) {
+      casa.paraAlugar = true;
+      casa.aluguel = aluguelDaCasa(casa);
+      const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
+      if (dono) dono.ultimaAcao = `Sem comprador há ${casa.diasAVenda} dias: pôs ${nomeDaCasa(casa)} também para alugar ($${casa.aluguel}/mês)`;
+    } else if (casa.paraAlugar && casa.diasAVenda >= 90) {
+      casa.aluguel = Math.max(Math.round(aluguelDaCasa(casa) * 0.4), Math.round(casa.aluguel * 0.9));
+    }
+  }
+
+  // 2. Aluguel mensal dos apartamentos e das casas alugadas (adultos pagam ao dono)
   if (estado.dia % 30 === 0) {
     for (const casa of casas) {
-      if (!casa.predio) continue;
+      if (!casa.predio && !casa.paraAlugar) continue;
       const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
       for (const id of casa.moradoresIds) {
         const m = vivosPorId.get(id);
-        if (!m || m.idadeDias < 18 * 365) continue;
+        if (!m || m.idadeDias < 18 * 365 || m.id === casa.donoId) continue;
         if (m.dinheiro < casa.aluguel) sacarPoupanca(estado, m, casa.aluguel - m.dinheiro);
         const pago = Math.max(0, Math.min(casa.aluguel, m.dinheiro));
         m.dinheiro -= pago;
@@ -2549,7 +2586,29 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   }
 
   // 3. Quem não tem casa (ou ainda mora com os pais) tenta comprar, alugar ou, em último caso, montar uma tenda
-  const aVenda = () => casas.filter((h) => h.aVenda && !h.predio);
+  const aVenda = () => casas.filter((h) => h.aVenda && !h.predio && h.moradoresIds.length === 0);
+  // Imóvel para alugar que cabe no bolso (3 meses de folga): a casa avulsa vazia vem antes do apartamento
+  const acharAluguel = (c: Cidadao, disp: number): Casa | undefined => {
+    // Cabe no bolso: tem 2 meses guardados ou a renda do mês paga 4 aluguéis
+    const renda = rendaMensalCidadao(c);
+    const cabe = (h: Casa, folgaMeses: number) => disp >= h.aluguel * folgaMeses || renda >= h.aluguel * (folgaMeses + 2);
+    const opcoes = casas.filter(
+      (h) =>
+        h.donoId !== c.id &&
+        cabe(h, 2) &&
+        (h.predio ? h.moradoresIds.length < h.capacidade : h.paraAlugar && h.moradoresIds.length === 0)
+    );
+    if (opcoes.length === 0) return undefined;
+    const casasAvulsas = opcoes.filter((h) => !h.predio && cabe(h, 4));
+    const lista = casasAvulsas.length > 0 ? casasAvulsas : opcoes;
+    return lista.sort((a, b) => a.aluguel - b.aluguel)[0];
+  };
+  const alugar = (c: Cidadao, h: Casa, txt: string): void => {
+    mudarPara(c, h, porId);
+    if (!h.predio) h.aVenda = false;
+    c.ultimaAcao = `${txt} ${h.predio ? 'um apartamento' : nomeDaCasa(h)} ($${h.aluguel}/mês)`;
+  };
+  const barracosVazios: Casa[] = [];
   for (const c of vivos) {
     const atual = c.casaId != null ? porId.get(c.casaId) : undefined;
     if (c.casaId != null && !atual) c.casaId = null;
@@ -2571,32 +2630,58 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       continue;
     }
 
-    // Já tem casa própria: nada a fazer; só mantém coordenadas e nível em dia
+    // Já tem casa própria: só mantém coordenadas e nível em dia.
+    // Quem mora em barraco/tenda e juntou dinheiro troca por uma casa à venda ou alugada.
     if (atual && atual.donoId === c.id) {
       c.homeX = atual.x;
       c.homeY = atual.y;
       c.nivelCasa = atual.nivel;
+      if (atual.autoconstruida && atual.nivel === 0 && Math.random() < 0.15) {
+        const dispB = c.dinheiro + (c.poupanca || 0);
+        const orcB = dispB * 0.8 - folga;
+        const compra = aVenda()
+          .filter((h) => h.donoId !== c.id && h.preco <= orcB)
+          .sort((a, b) => b.preco - a.preco)[0];
+        if (compra) {
+          if (c.dinheiro < compra.preco + folga) sacarPoupanca(estado, c, compra.preco + folga - c.dinheiro);
+          if (c.dinheiro >= compra.preco) {
+            pagarPorImovel(estado, c, compra.preco, compra.donoId !== null ? vivosPorId.get(compra.donoId) : undefined, taxaImposto);
+            compra.donoId = c.id;
+            compra.aVenda = false;
+            compra.paraAlugar = false;
+            mudarPara(c, compra, porId);
+            c.ultimaAcao = `Saiu do barraco: comprou ${nomeDaCasa(compra)} ($${compra.preco})`;
+            if (atual.moradoresIds.length === 0) barracosVazios.push(atual);
+            continue;
+          }
+        }
+        const casaAlugada = acharAluguel(c, dispB);
+        if (casaAlugada && !casaAlugada.predio) {
+          alugar(c, casaAlugada, 'Saiu do barraco: alugou');
+          if (atual.moradoresIds.length === 0) barracosVazios.push(atual);
+        }
+      }
       continue;
     }
 
     // Mora de favor (pais) / aluguel / sem teto: procura imóvel à venda
     const disp = c.dinheiro + (c.poupanca || 0);
-    const querMudar = !atual || (atual.predio ? disp > 5 * atual.aluguel + 1.2 * VALOR_BASE_CASA[1] * escala : true);
+    const deAluguel = !!atual && (atual.predio || !!atual.paraAlugar) && atual.donoId !== c.id;
+    const querMudar = !atual || (deAluguel ? disp > 5 * atual!.aluguel + 1.2 * VALOR_BASE_CASA[1] * escala : true);
     if (atual) {
       c.homeX = atual.x;
       c.homeY = atual.y;
       c.nivelCasa = atual.nivel;
     }
     // Casa dos pais lotada ou adulto que não sai de casa: depois de um tempo ergue um barraco (favela) ou aluga apartamento
-    const deFavor = !!atual && !atual.predio && atual.donoId !== c.id;
+    const deFavor = !!atual && !deAluguel && !atual.predio && atual.donoId !== c.id;
     const lotada = deFavor && atual!.moradoresIds.length >= 4;
     if (deFavor) {
       c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       const espera = lotada ? 20 : c.idadeDias >= 24 * 365 ? 90 : 100000;
-      const apto2 = casas.find((h) => h.predio && h.moradoresIds.length < h.capacidade && disp >= h.aluguel * 3);
+      const apto2 = acharAluguel(c, disp);
       if (c.diasSemCasa >= espera && apto2 && Math.random() < 0.5) {
-        mudarPara(c, apto2, porId);
-        c.ultimaAcao = `Saiu da casa dos pais e alugou um apartamento ($${apto2.aluguel}/mês)`;
+        alugar(c, apto2, 'Saiu da casa dos pais e alugou');
         continue;
       }
       if (c.diasSemCasa >= espera) {
@@ -2613,6 +2698,11 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     if (!querMudar || Math.random() > 0.35) {
       if (!atual) c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       if (!atual && (c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
+        const aluguelAntes = acharAluguel(c, disp);
+        if (aluguelAntes) {
+          alugar(c, aluguelAntes, 'Sem casa: alugou');
+          continue;
+        }
         const pos = posicaoNovaCasa(estado, { x: c.homeX, y: c.homeY }, true);
         const tenda = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(tenda.id, tenda);
@@ -2632,6 +2722,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         const velha = atual;
         alvo.donoId = c.id;
         alvo.aVenda = false;
+        alvo.paraAlugar = false;
         mudarPara(c, alvo, porId);
         c.ultimaAcao = `Comprou ${nomeDaCasa(alvo)} ($${alvo.preco})`;
         if (velha && !velha.predio && velha.donoId === c.id && velha.moradoresIds.length === 0) {
@@ -2642,10 +2733,9 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       }
     }
     if (!atual) {
-      const apto = casas.find((h) => h.predio && h.moradoresIds.length < h.capacidade && disp >= h.aluguel * 3);
+      const apto = acharAluguel(c, disp);
       if (apto) {
-        mudarPara(c, apto, porId);
-        c.ultimaAcao = `Alugou um apartamento ($${apto.aluguel}/mês)`;
+        alugar(c, apto, 'Alugou');
         continue;
       }
       c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
@@ -2657,6 +2747,13 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         c.ultimaAcao = estado.modoJogo === 'sobrevivencia' ? 'Armou uma tenda de lona com as próprias mãos' : 'Sem casa à venda nem aluguel: montou uma tenda de lona';
       }
     }
+  }
+
+  // Barracos abandonados por quem se mudou para uma casa de verdade são desmontados
+  for (const b of barracosVazios) {
+    if (b.moradoresIds.length > 0) continue;
+    const i = casas.indexOf(b);
+    if (i >= 0) casas.splice(i, 1);
   }
 
   // 4. Construtores (artesãos com dinheiro) erguem casas ou prédios quando há demanda
@@ -2697,8 +2794,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
           b.dinheiro -= custo;
           b.totalGasto += custo;
           const imp = custo - custo / (1 + taxaImposto);
-          estado.caixaGoverno += imp;
-          estado.arrecadacaoCiclo += imp;
+          receberImposto(estado, 'consumo', imp);
           const operarios = vivos.filter((c) => c.id !== b.id && c.idadeDias >= 16 * 365 && (c.profissao === 'artesao' || c.profissao === 'garimpeiro'));
           const alvos = operarios.length > 0 ? Array.from({ length: 3 }, () => pick(operarios)) : [pick(vivos)];
           const parte = (custo - imp) / alvos.length;
@@ -2880,8 +2976,9 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const impVenda = alvo.preco - alvo.preco / (1 + taxaImposto);
       alvo.caixa += alvo.preco - impVenda;
       alvo.receitaMes += alvo.preco - impVenda;
-      estado.caixaGoverno += impVenda + impostoLazer - subsidio;
-      estado.arrecadacaoCiclo += impVenda + impostoLazer;
+      receberImposto(estado, 'consumo', impVenda);
+      receberImposto(estado, 'lazer', impostoLazer);
+      estado.caixaGoverno -= subsidio;
       estado.totalImpostoLazer = (estado.totalImpostoLazer ?? 0) + impostoLazer;
       estado.totalSubsidioLazer = (estado.totalSubsidioLazer ?? 0) + subsidio;
       alvo.visitasHoje += 1;
@@ -2979,8 +3076,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
           dono.dinheiro -= custo;
           dono.totalGasto += custo;
           const imp = custo - custo / (1 + taxaImposto);
-          estado.caixaGoverno += imp;
-          estado.arrecadacaoCiclo += imp;
+          receberImposto(estado, 'consumo', imp);
           const operarios = vivos.filter((c) => c.id !== dono.id && c.idadeDias >= 16 * 365 && (c.profissao === 'artesao' || c.profissao === 'garimpeiro'));
           const alvos = operarios.length > 0 ? Array.from({ length: 3 }, () => pick(operarios)) : [pick(vivos)];
           for (const o of alvos) {
@@ -3414,6 +3510,90 @@ function registrarFiscal(estado: EstadoSimulacao, chave: keyof ArrecadacaoFiscal
     estado.caixaGoverno += valor;
     estado.arrecadacaoCiclo += valor;
   }
+  if (chave === 'igf' || chave === 'lucros' || chave === 'dividendos' || chave === 'folha' || chave === 'ir' || chave === 'cpmf') {
+    contarImposto(estado, chave, valor);
+  }
+}
+
+// IMPOSTÔMETRO: tudo o que o Estado arrecadou de impostos no ano, por tributo
+export type TipoTributo =
+  | 'consumo'
+  | 'ir'
+  | 'previdencia'
+  | 'folha'
+  | 'lucros'
+  | 'dividendos'
+  | 'igf'
+  | 'heranca'
+  | 'cpmf'
+  | 'lazer'
+  | 'multas';
+
+export const NOMES_TRIBUTO: Record<TipoTributo, string> = {
+  consumo: 'Consumo (vendas/IVA)',
+  ir: 'Imposto de renda',
+  previdencia: 'Previdência',
+  folha: 'Encargos da folha',
+  lucros: 'Lucro das empresas',
+  dividendos: 'Dividendos',
+  igf: 'Grandes fortunas',
+  heranca: 'Herança',
+  cpmf: 'CPMF',
+  lazer: 'Imposto do lazer',
+  multas: 'Multas',
+};
+
+export interface Impostometro {
+  /** Ano do jogo (0 = primeiro ano). */
+  ano: number;
+  porTipo: Record<TipoTributo, number>;
+  /** Total do ano anterior (null no primeiro ano). */
+  anoAnterior: number | null;
+  porTipoAnterior: Record<TipoTributo, number> | null;
+  /** Desde o começo do jogo. */
+  totalGeral: number;
+}
+
+function tributosZerados(): Record<TipoTributo, number> {
+  return { consumo: 0, ir: 0, previdencia: 0, folha: 0, lucros: 0, dividendos: 0, igf: 0, heranca: 0, cpmf: 0, lazer: 0, multas: 0 };
+}
+
+export function totalImpostometro(im: Impostometro | undefined): number {
+  if (!im) return 0;
+  return Object.values(im.porTipo).reduce((s, v) => s + v, 0);
+}
+
+function contarImposto(estado: EstadoSimulacao, tipo: TipoTributo, valor: number): void {
+  if (!(valor > 0)) return;
+  if (!estado.impostometro) {
+    estado.impostometro = { ano: Math.floor(estado.dia / 365), porTipo: tributosZerados(), anoAnterior: null, porTipoAnterior: null, totalGeral: 0 };
+  }
+  estado.impostometro.porTipo[tipo] += valor;
+  estado.impostometro.totalGeral += valor;
+}
+
+function receberImposto(estado: EstadoSimulacao, tipo: TipoTributo, valor: number): void {
+  estado.caixaGoverno += valor;
+  estado.arrecadacaoCiclo += valor;
+  contarImposto(estado, tipo, valor);
+}
+
+function virarAnoImpostometro(estado: EstadoSimulacao): void {
+  const im = estado.impostometro;
+  const ano = Math.floor(estado.dia / 365);
+  if (!im || im.ano === ano) return;
+  estado.impostometro = {
+    ano,
+    porTipo: tributosZerados(),
+    anoAnterior: totalImpostometro(im),
+    porTipoAnterior: { ...im.porTipo },
+    totalGeral: im.totalGeral,
+  };
+}
+
+/** No modo avançado o IVA não é cumulativo: as vendas entre empresas não pagam (crédito do imposto), só o varejo. */
+function aliquotaAtacado(estado: EstadoSimulacao): number {
+  return fiscalAvancado(estado) ? 0 : estado.aliquotaImposto;
 }
 
 /** IR progressivo (marginal) sobre um rendimento mensal. */
@@ -3778,8 +3958,7 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
       v.rendaAutonomaCiclo += preco - imp;
       v.vendasRealizadas += 1;
       v.vendeuHoje += 1;
-      estado.caixaGoverno += imp;
-      estado.arrecadacaoCiclo += imp;
+      receberImposto(estado, 'consumo', imp);
       if (ehFazendeiro) v.graos -= 1;
       else v.peixe = (v.peixe ?? 0) - 1;
       if (b.comida >= 1.5) compradores.shift();
@@ -3941,7 +4120,7 @@ function precoMinerioAtual(estado: EstadoSimulacao, garimpeiros: Cidadao[]): num
   if (comEstoque.length === 0) return estado.precoMinerioMedio ?? 3.5;
   return (
     comEstoque.reduce(
-      (s, g) => s + calcularPrecoComImposto(g.custoUnitario, g.margemLucro, estado.aliquotaImposto).precoVenda,
+      (s, g) => s + calcularPrecoComImposto(g.custoUnitario, g.margemLucro, aliquotaAtacado(estado)).precoVenda,
       0
     ) / comEstoque.length
   );
@@ -4012,10 +4191,10 @@ function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, v
 function comprarMinerioParaObras(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   const obras = estado.empresas.filter((e) => e.ativa && e.obra && e.obra.minerioRecebido < e.obra.minerioNec);
   if (obras.length === 0) return;
-  const taxa = Math.max(0, estado.aliquotaImposto / 100);
+  const taxa = Math.max(0, aliquotaAtacado(estado) / 100);
   const vendedores = vivos
     .filter((g) => g.profissao === 'garimpeiro' && g.empresaId === null && g.minerio >= 1)
-    .map((g) => ({ g, preco: calcularPrecoComImposto(g.custoUnitario, g.margemLucro, estado.aliquotaImposto).precoVenda }))
+    .map((g) => ({ g, preco: calcularPrecoComImposto(g.custoUnitario, g.margemLucro, aliquotaAtacado(estado)).precoVenda }))
     .sort((a, b) => a.preco - b.preco);
   for (const emp of obras) {
     const obra = emp.obra!;
@@ -4036,8 +4215,7 @@ function comprarMinerioParaObras(estado: EstadoSimulacao, vivos: Cidadao[]): voi
         v.g.totalGanho += v.preco - imp;
         v.g.rendaAutonomaCiclo += v.preco - imp;
         v.g.vendasRealizadas += 1;
-        estado.caixaGoverno += imp;
-        estado.arrecadacaoCiclo += imp;
+        receberImposto(estado, 'consumo', imp);
         falta -= 1;
         if (v.g.minerio <= 0) v.g.margemLucro = Number(Math.min(1.2, v.g.margemLucro * 1.04 + 0.01).toFixed(3));
       }
@@ -4258,8 +4436,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         o.totalGanho += porOp;
         if (o.empresaId === null) o.rendaAutonomaCiclo += porOp;
       }
-      estado.caixaGoverno += imp;
-      estado.arrecadacaoCiclo += imp;
+      receberImposto(estado, 'consumo', imp);
     } else {
       estado.caixaGoverno += parcelaMO; // ninguém para contratar: sobra em taxa (raro)
     }
@@ -4325,6 +4502,7 @@ function executarUmDiaMutavel(
   nomesUsados: Set<string>
 ): void {
   estado.dia += 1;
+  virarAnoImpostometro(estado);
   estado.rotasComerciais = [];
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   if (vivos.length === 0) return;
@@ -4364,7 +4542,7 @@ function executarUmDiaMutavel(
   const salPrivRefDia = calcularSalarioReferenciaPrivado(estado, vivos, indiceMonetario);
   estado.salarioMedioPrivado = salPrivRefDia;
 
-  const fatorCascataAtual = Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
+  const fatorCascataAtual = fiscalAvancado(estado) ? 1 + Math.max(0, estado.aliquotaImposto) / 100 : Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
   const precoEquilibrioComida = 4.4 * indiceMonetario * fatorCascataAtual;
   const sinalAltaPreco = estado.precoMedioComida > precoEquilibrioComida * 1.20;
   // Custo REAL de repor comida na prateleira: preço de atacado (já com imposto do Elo 2)
@@ -4949,7 +5127,7 @@ function executarUmDiaMutavel(
 
   for (const c of vivos) {
     if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'fazendeiro' && c.graos >= 1) {
-      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, aliquotaAtacado(estado));
       ofertasGraos.push({
         tipo: 'graos',
         agente: c,
@@ -4959,7 +5137,7 @@ function executarUmDiaMutavel(
         ...calc,
       });
     } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'pescador' && (c.peixe ?? 0) >= 1) {
-      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, aliquotaAtacado(estado));
       ofertasPeixe.push({
         tipo: 'peixe',
         agente: c,
@@ -4969,7 +5147,7 @@ function executarUmDiaMutavel(
         ...calc,
       });
     } else if (c.empresaId === null && c.cargo === 'Autônomo' && c.profissao === 'garimpeiro' && c.minerio >= 1) {
-      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, estado.aliquotaImposto);
+      const calc = calcularPrecoComImposto(c.custoUnitario, c.margemLucro, aliquotaAtacado(estado));
       ofertasMinerio.push({
         tipo: 'minerio',
         agente: c,
@@ -4985,7 +5163,7 @@ function executarUmDiaMutavel(
     if (emp.setor === 'fazenda_avancada' && emp.estoqueProduto >= 1) {
       const dono = vivosById.get(emp.donoId);
       if (dono) {
-        const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, estado.aliquotaImposto);
+        const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, aliquotaAtacado(estado));
         ofertasGraos.push({
           tipo: 'graos',
           agente: dono,
@@ -5036,6 +5214,7 @@ function executarUmDiaMutavel(
       if (!of) break;
 
       emp.caixa -= of.precoVenda;
+      emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + of.precoVenda;
       emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, of.precoVenda);
       emp.estoqueInsumo += 1;
 
@@ -5056,8 +5235,7 @@ function executarUmDiaMutavel(
       of.agente.vendeuHoje += 1;
       of.estoqueRestante -= 1;
 
-      estado.caixaGoverno += of.imposto;
-      estado.arrecadacaoCiclo += of.imposto;
+      receberImposto(estado, 'consumo', of.imposto);
 
       if (of.tipo === 'graos') {
         somaGraosValor += of.precoVenda;
@@ -5185,7 +5363,7 @@ function executarUmDiaMutavel(
 
   for (const emp of empresasElo2) {
     if (emp.estoqueProduto < 1) continue;
-    const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, estado.aliquotaImposto);
+    const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, aliquotaAtacado(estado));
     const entry: OfertaElo2 = {
       empresa: emp,
       setor: emp.setor,
@@ -5238,6 +5416,7 @@ function executarUmDiaMutavel(
         if (!of) break;
 
         loja.caixa -= of.precoVenda;
+        loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
         loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
         loja.estoqueProduto += 1;
@@ -5248,8 +5427,7 @@ function executarUmDiaMutavel(
         of.empresa.vendasDia += 1;
         of.estoqueRestante -= 1;
 
-        estado.caixaGoverno += of.imposto;
-        estado.arrecadacaoCiclo += of.imposto;
+        receberImposto(estado, 'consumo', of.imposto);
         somaAtacadoValor += of.precoVenda;
         somaAtacadoUn += 1;
         comprouAtacado += 1;
@@ -5285,6 +5463,7 @@ function executarUmDiaMutavel(
         const of = listaBens.find((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * 1.15);
         if (!of) break;
         loja.caixa -= of.precoVenda;
+        loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, of.precoVenda);
         loja.estoqueBens += 1;
 
@@ -5294,8 +5473,7 @@ function executarUmDiaMutavel(
         of.empresa.vendasDia += 1;
         of.estoqueRestante -= 1;
 
-        estado.caixaGoverno += of.imposto;
-        estado.arrecadacaoCiclo += of.imposto;
+        receberImposto(estado, 'consumo', of.imposto);
       }
     }
   }
@@ -5331,8 +5509,7 @@ function executarUmDiaMutavel(
       of.empresa.vendasDia += 1;
       of.estoqueRestante -= 1;
 
-      estado.caixaGoverno += of.imposto;
-      estado.arrecadacaoCiclo += of.imposto;
+      receberImposto(estado, 'consumo', of.imposto);
       somaAtacadoValor += of.precoVenda;
       somaAtacadoUn += 1;
       comprouLoja += 1;
@@ -5369,8 +5546,7 @@ function executarUmDiaMutavel(
         ofB.empresa.vendasDia += 1;
         ofB.estoqueRestante -= 1;
 
-        estado.caixaGoverno += ofB.imposto;
-        estado.arrecadacaoCiclo += ofB.imposto;
+        receberImposto(estado, 'consumo', ofB.imposto);
       }
     }
   }
@@ -5539,8 +5715,7 @@ function executarUmDiaMutavel(
     vend.agente.vendasRealizadas += 1;
     vend.agente.vendeuHoje += 1;
     vend.estoqueRestante -= 1;
-    estado.caixaGoverno += vend.imposto;
-    estado.arrecadacaoCiclo += vend.imposto;
+    receberImposto(estado, 'consumo', vend.imposto);
     totalValorNegociado += vend.precoVenda;
     totalUnidadesNegociadas += 1;
   };
@@ -5639,8 +5814,7 @@ function executarUmDiaMutavel(
       if (!pad || Math.random() >= 0.08) continue;
       const multa = Math.min(Math.max(0, pad.caixa), valor * 3);
       pad.caixa -= multa;
-      estado.caixaGoverno += multa;
-      estado.arrecadacaoCiclo += multa;
+      receberImposto(estado, 'multas', multa);
       estado.totalMultasMercadoNegro += multa;
       if (multa >= 5) {
         adicionarLog(
@@ -5831,8 +6005,7 @@ function executarUmDiaMutavel(
         vb.agente.estoqueLojaBens = Math.max(0, vb.agente.estoqueLojaBens - 1);
       }
       vb.estoqueRestante -= 1;
-      estado.caixaGoverno += vb.imposto;
-      estado.arrecadacaoCiclo += vb.imposto;
+      receberImposto(estado, 'consumo', vb.imposto);
     }
   }
 
@@ -5872,8 +6045,7 @@ function executarUmDiaMutavel(
         art.totalGanho += baseSrv;
         art.rendaAutonomaCiclo += baseSrv;
         art.vendasRealizadas += 1;
-        estado.caixaGoverno += impSrv;
-        estado.arrecadacaoCiclo += impSrv;
+        receberImposto(estado, 'consumo', impSrv);
         art.preco_servico = Number(
           Math.min(Math.max(40, avgPriceTemp * 4), art.preco_servico * 1.03).toFixed(2)
         );
@@ -6353,7 +6525,11 @@ function executarUmDiaMutavel(
         return acc + (f ? Math.max(0, f.salarioMensal - f.adiantamentoCiclo) : 0);
       }, 0);
       emp.receitaUltimoCiclo = emp.receitaCiclo;
-      emp.lucroUltimoCiclo = emp.receitaCiclo - (emp.proLabore + folhaPre);
+      // Lucro de verdade: receita menos insumos/mercadoria, folha cheia (inclui vales), pró-labore e custos administrativos
+      const folhaCheia = emp.funcionariosIds.reduce((acc, fid) => acc + (vivosById.get(fid)?.salarioMensal ?? 0), 0);
+      emp.lucroUltimoCiclo =
+        emp.receitaCiclo - (emp.custoInsumoCiclo ?? 0) - folhaCheia * (1 + encargoFolha) - emp.proLabore - emp.custoAdminMensal;
+      emp.custoInsumoCiclo = 0;
       if (fisc && !emp.estatal) {
         // Imposto sobre o lucro da empresa
         if (emp.lucroUltimoCiclo > 0 && fisc.lucroEmpresaPct > 0) {
@@ -7127,8 +7303,7 @@ function executarUmDiaMutavel(
         c.dinheiro -= pago;
         c.totalGasto += pago;
         const base = pago / (1 + taxaConsumo);
-        estado.caixaGoverno += pago - base;
-        estado.arrecadacaoCiclo += pago - base;
+        receberImposto(estado, 'consumo', pago - base);
         // metade em serviços de artesãos autônomos, metade em bens de fábricas e ateliês
         const parteServico = artesaosServico.length > 0 ? (fabricasEluxo.length > 0 ? 0.5 : 1) : 0;
         if (parteServico > 0) {
@@ -7214,8 +7389,7 @@ function executarUmDiaMutavel(
         const imp = custo - baseConst;
         ped.dinheiro += baseConst;
         ped.totalGanho += baseConst;
-        estado.caixaGoverno += imp;
-        estado.arrecadacaoCiclo += imp;
+        receberImposto(estado, 'consumo', imp);
       } else {
         const ped = pick(vivos);
         ped.dinheiro += custo;
@@ -7478,6 +7652,7 @@ function executarUmDiaMutavel(
     if (herdeiros.length > 0) {
       const imposto = espolio * aliquotaHeranca;
       recolherAoEstado(imposto);
+      contarImposto(estado, 'heranca', imposto);
       if (fiscHer) registrarFiscal(estado, 'heranca', imposto, false);
       const cota = (espolio - imposto) / herdeiros.length;
       // A poupança passa de conta para conta (não precisa sair do banco)
@@ -7488,6 +7663,7 @@ function executarUmDiaMutavel(
         const recebido = Math.min(impostoPoupanca, Math.max(0, estado.reservaBanco));
         estado.reservaBanco -= recebido;
         recolherAoEstado(recebido);
+        contarImposto(estado, 'heranca', recebido);
         if (fiscHer) registrarFiscal(estado, 'heranca', recebido, false);
       }
       for (const h of herdeiros) {
@@ -7918,6 +8094,9 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
     fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
     arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ? { ...estadoAtual.arrecadacaoFiscal } : undefined,
+    impostometro: estadoAtual.impostometro
+      ? { ...estadoAtual.impostometro, porTipo: { ...estadoAtual.impostometro.porTipo } }
+      : undefined,
     trafego: estadoAtual.trafego ? [...estadoAtual.trafego] : undefined,
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,

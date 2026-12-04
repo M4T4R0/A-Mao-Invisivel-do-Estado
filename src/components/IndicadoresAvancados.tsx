@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, TIPOS_CAPITAL } from '../engine/simulation';
+import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
 
 const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
@@ -139,6 +139,21 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       aria-label="Indicadores econômicos avançados"
       className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4 lg:grid-cols-6"
     >
+      <Card
+        titulo="Impostômetro (ano por tributo)"
+        valor={dinheiro(totalImpostometro(estado.impostometro))}
+        cor="text-rose-300"
+        linhas={
+          estado.impostometro
+            ? (Object.keys(NOMES_TRIBUTO) as TipoTributo[])
+                .filter((k) => estado.impostometro!.porTipo[k] > 0)
+                .sort((a, b) => estado.impostometro!.porTipo[b] - estado.impostometro!.porTipo[a])
+                .slice(0, 4)
+                .map((k) => `${NOMES_TRIBUTO[k]} ${dinheiro(estado.impostometro!.porTipo[k])}`)
+            : ['Nada arrecadado ainda']
+        }
+        ajuda="Tudo o que o Estado arrecadou em impostos neste ano do jogo, separado por tributo (passe o mouse no impostômetro do topo para ver a lista completa). Zera na virada do ano."
+      />
       <Card
         titulo="Inflação mensal"
         valor={ind.inflMensal === null ? '—' : sinal(ind.inflMensal, 2)}

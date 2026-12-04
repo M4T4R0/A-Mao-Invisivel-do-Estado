@@ -35,7 +35,7 @@ const GRUPOS: { titulo: string; linhas: Linha[] }[] = [
     linhas: [
       { k: 'igfPct', rotulo: 'Grandes fortunas (IGF)', dica: '% ao ano sobre o patrimônio acima do teto, cobrado todo mês. Acima de ~1% os mais ricos começam a vender tudo e sair do mapa com a família, fechando a empresa.', min: 0, max: 10, passo: 0.5, arrecada: 'igf' },
       { k: 'igfTetoAnos', rotulo: 'Teto do IGF (anos de salário médio)', dica: 'Patrimônio (dinheiro + poupança + valor da empresa) acima de N anos de salário médio paga o IGF.', min: 2, max: 60, passo: 1, sufixo: ' anos' },
-      { k: 'lucroEmpresaPct', rotulo: 'Lucro das empresas', dica: '% do lucro mensal da empresa. Soma-se aos dividendos: se a carga total passar de 60% os donos param de contratar; acima de 80% fecham empresas.', min: 0, max: 90, passo: 1, arrecada: 'lucros' },
+      { k: 'lucroEmpresaPct', rotulo: 'Lucro das empresas', dica: '% do lucro mensal da empresa (receita menos insumos, folha, encargos, pró-labore e custos administrativos). Soma-se aos dividendos: se a carga total passar de 60% os donos param de contratar; acima de 80% fecham empresas.', min: 0, max: 90, passo: 1, arrecada: 'lucros' },
       { k: 'dividendosPct', rotulo: 'Dividendos e lucros distribuídos', dica: '% do lucro que a empresa distribui ao dono (retenção na fonte).', min: 0, max: 90, passo: 1, arrecada: 'dividendos' },
       { k: 'herancaPct', rotulo: 'Herança', dica: '% do espólio (dinheiro e poupança) que vai ao Estado quando alguém morre. Substitui a regra de ¼ da alíquota.', min: 0, max: 90, passo: 1, arrecada: 'heranca' },
     ],
@@ -52,7 +52,7 @@ const GRUPOS: { titulo: string; linhas: Linha[] }[] = [
   {
     titulo: 'Consumo e circulação',
     linhas: [
-      { k: 'ivaPct', rotulo: 'IVA (imposto sobre vendas)', dica: 'No modo avançado, a alíquota global vira o IVA, cobrado em cada elo da cadeia (efeito cascata).', min: 0, max: 150, passo: 1 },
+      { k: 'ivaPct', rotulo: 'IVA (imposto sobre vendas)', dica: 'Imposto sobre valor agregado, não cumulativo: entra uma vez só no preço final ao consumidor. As vendas entre empresas saem sem imposto (equivale a abater o imposto pago nas compras).', min: 0, max: 150, passo: 1 },
       { k: 'cpmfPct', rotulo: 'CPMF (movimentação financeira)', dica: 'Micro-taxa sobre o dinheiro que entra (vendas) e sai (salários) das empresas todo mês. Drena a circulação.', min: 0, max: 3, passo: 0.1, arrecada: 'cpmf' },
     ],
   },
@@ -103,12 +103,12 @@ export const ImpostosAvancadosPanel: React.FC<Props> = ({ estado, onChange, onEs
       </div>
       {!f.avancado ? (
         <div className="text-[11px] text-slate-500">
-          Hoje existe uma única alíquota global. Ligue para controlar cada tributo separadamente (IGF, lucros, herança, folha, IR progressivo, IVA, CPMF, salário mínimo, subsídio e estatização). Ao ligar, o IVA começa igual à alíquota atual ({estado.aliquotaImposto}%) e os demais em zero.
+          Hoje existe uma única alíquota global, cobrada em cascata em cada elo da cadeia. Ligue para controlar cada tributo separadamente (IGF, lucros, herança, folha, IR progressivo, IVA, CPMF, salário mínimo, subsídio e estatização). Ao ligar, a cascata é desligada e o IVA começa igual à alíquota atual ({estado.aliquotaImposto}%), agora não cumulativo; os demais tributos começam em zero.
         </div>
       ) : (
         <>
           <div className="text-[11px] text-slate-500">
-            Os percentuais se somam: a alíquota global do painel acima passa a ser o IVA, e cada tributo abaixo atua sobre a sua própria base.
+            O imposto em cascata fica desligado: o IVA abaixo o substitui, cobrado uma vez só no preço final (as empresas não pagam imposto nas compras entre si). Os demais tributos se somam, cada um sobre a sua própria base.
           </div>
           {GRUPOS.map((g) => (
             <div key={g.titulo} className="flex flex-col gap-2">

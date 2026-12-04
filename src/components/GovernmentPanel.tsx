@@ -54,6 +54,10 @@ interface GovernmentPanelProps {
   precoMercadoNegro?: number;
   /** Seções extras renderizadas no fim da grade (ex.: painel dos bancos) */
   children?: React.ReactNode;
+  /** Modo fiscal avançado ligado: a cascata é substituída pelo IVA. */
+  modoFiscalAvancado?: boolean;
+  /** Painel dos impostos avançados (fica ao lado do imposto em cascata). */
+  painelImpostos?: React.ReactNode;
   onChangeServicosPublicos: (campos: {
     previdenciaPct?: number;
     investimentoSaudePct?: number;
@@ -116,6 +120,8 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   servidoresVivos,
   precoMercadoNegro = 0,
   children,
+  modoFiscalAvancado = false,
+  painelImpostos,
   impressaoPendente = 0,
   diasImpressaoRestantes = 0,
   impressaoPorCanal,
@@ -434,7 +440,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
         <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
             <InfoTip ajuda="imposto" className="text-sm font-medium text-slate-200">
-              Imposto em Cascata (por Elo)
+              Imposto em Cascata (por Elo){modoFiscalAvancado ? ' · desligado' : ''}
             </InfoTip>
             <span
               className={`font-mono-tabular text-sm font-semibold ${
@@ -445,7 +451,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
                     : 'text-sky-400'
               }`}
             >
-              {aliquotaImposto}%
+              {modoFiscalAvancado ? `IVA ${aliquotaImposto}%` : `${aliquotaImposto}%`}
             </span>
           </div>
 
@@ -455,15 +461,21 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
             min={0}
             max={150}
             step={1}
-            value={aliquotaImposto}
+            value={modoFiscalAvancado ? 0 : aliquotaImposto}
+            disabled={modoFiscalAvancado}
             onChange={(e) => onChangeImposto(Number(e.target.value))}
-            className="econ-slider"
+            className={`econ-slider ${modoFiscalAvancado ? 'opacity-30 cursor-not-allowed' : ''}`}
           />
+          {modoFiscalAvancado && (
+            <div className="text-[11px] text-amber-300/90">
+              Substituído pelo IVA do modo avançado (ao lado): cobrado uma vez só, no preço final ao consumidor.
+            </div>
+          )}
 
           <div className="flex items-center justify-between text-xs text-slate-400 font-mono-tabular">
             <span>0%</span>
             <span className="text-slate-300">
-              Cascata: <span className="text-amber-300">{fatorCascata.toFixed(1)}x</span> · Caixa: $
+              Cascata: <span className="text-amber-300">{modoFiscalAvancado ? '1,0' : fatorCascata.toFixed(1)}x</span> · Caixa: $
               {caixaGoverno.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
             </span>
             <span>150%</span>
@@ -590,6 +602,8 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
             </button>
           </div>
         </section>
+
+        {painelImpostos}
 
         {children}
       </div>

@@ -1793,11 +1793,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           }
           if (h.predio) drawPixelPredio(ctx, hx, hy, h.moradoresIds.length / Math.max(1, h.capacidade), time);
           else drawPixelHouse(ctx, hx, hy, h.nivel, ref?.tier ?? 'Classe Trabalhadora', ref?.profissao ?? 'artesao', time);
-          if (h.aVenda) {
-            // Placa de "vende-se"
+          const alugaSe = !h.predio && h.paraAlugar && h.moradoresIds.length === 0;
+          if (h.aVenda || alugaSe) {
+            // Placa de "vende-se" (amarela) ou "aluga-se" (verde)
             ctx.fillStyle = '#78350F';
             ctx.fillRect(Math.floor(hx) + 9, Math.floor(hy) - 6, 1, 9);
-            ctx.fillStyle = '#FDE047';
+            ctx.fillStyle = alugaSe ? '#4ADE80' : '#FDE047';
             ctx.fillRect(Math.floor(hx) + 6, Math.floor(hy) - 9, 7, 4);
             ctx.fillStyle = '#7C2D12';
             ctx.fillRect(Math.floor(hx) + 8, Math.floor(hy) - 8, 3, 1);
