@@ -1,5 +1,6 @@
 import {
   ajustarAoTerreno,
+  GradeMundo,
   gerarMapa,
   lerGrade,
   locaisCivicos,
@@ -8,6 +9,7 @@ import {
   MapaSerial,
   TipoLugar,
 } from './terreno';
+import { acharCaminho, medirCaminho } from './caminhos';
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
@@ -483,6 +485,10 @@ export interface EstadoSimulacao {
   nextCasaId?: number;
   /** Trânsito de pedestres numa grade sobre o mapa (TRAFEGO_W x TRAFEGO_H): onde passa mais gente, a estrada de terra é mais larga. */
   trafego?: number[];
+  /** Custo de deslocamento ligado: a distância casa-trabalho tira horas do expediente (padrão: desligado). */
+  custoDeslocamento?: boolean;
+  /** Último dia com o custo ligado: média de horas de ida e volta e de produtividade perdida de quem trabalha em empresa. */
+  deslocamentoStats?: { horasMedias: number; perdaMedia: number; trabalhadores: number };
   /** Tavernas e teatros (saves antigos não têm). */
   lazerLocais?: EstabelecimentoLazer[];
   nextLazerId?: number;
@@ -4241,6 +4247,57 @@ function setorCapital(emp: Empresa): InfoTipoCapital['setor'] | null {
   return null;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Custo de deslocamento (fase 7): quem mora longe do trabalho perde horas do expediente
+// ---------------------------------------------------------------------------------------------
+
+/** Células andadas por hora de jogo (a mesma que o modo tempo real usa: 10 células/s no 1x, dia de 120 s). */
+const CELULAS_POR_HORA = 50;
+const HORAS_EXPEDIENTE = 8;
+const cacheTempoCaminho = new WeakMap<GradeMundo, Map<string, number>>();
+
+/** Tempo de caminhada (em células na grama) entre dois pontos normalizados, pelo caminho que contorna obstáculos. */
+function tempoDeCaminho(g: GradeMundo, ax: number, ay: number, bx: number, by: number): number {
+  const ca = Math.floor(ax * g.cols) + Math.floor(ay * g.rows) * g.cols;
+  const cb = Math.floor(bx * g.cols) + Math.floor(by * g.rows) * g.cols;
+  let cache = cacheTempoCaminho.get(g);
+  if (!cache) {
+    cache = new Map();
+    cacheTempoCaminho.set(g, cache);
+  }
+  const chave = `${ca}:${cb}`;
+  const guardado = cache.get(chave);
+  if (guardado !== undefined) return guardado;
+  const reto = Math.hypot((bx - ax) * g.cols, (by - ay) * g.rows);
+  let tempo: number;
+  if (reto < 1) tempo = reto;
+  else {
+    const rota = acharCaminho(g, ax, ay, bx, by);
+    tempo = rota ? medirCaminho(g, ax, ay, rota).tempo : reto * 3; // sem rota por terra: estimativa dura
+  }
+  if (cache.size > 20000) cache.clear();
+  cache.set(chave, tempo);
+  return tempo;
+}
+
+/**
+ * Fração do expediente aproveitada por quem mora em (hx,hy) e trabalha em (ex,ey). 1 = sem perda.
+ * Investimento em infraestrutura encurta o trajeto (as mesmas estradas que o jogo desenha).
+ */
+export function fatorDeslocamento(
+  estado: EstadoSimulacao,
+  hx: number,
+  hy: number,
+  ex: number,
+  ey: number,
+  infraFator: number
+): { fator: number; horas: number } {
+  const g = lerGrade(estado.mapa);
+  const horas = (2 * tempoDeCaminho(g, hx, hy, ex, ey)) / CELULAS_POR_HORA / infraFator;
+  const perda = Math.min(0.6, horas / HORAS_EXPEDIENTE);
+  return { fator: 1 - perda, horas };
+}
+
 /** Multiplicador de produtividade dos bens de capital prontos da empresa. */
 export function multiplicadorCapital(emp: Empresa): number {
   const cap = emp.capital;
@@ -4763,6 +4820,18 @@ function executarUmDiaMutavel(
   // Infrastructure productivity multiplier for all private firms (0% = 1.0x, 100% = 1.45x)
   const infraFator = 1 + 0.45 * (estado.investimentoInfraPct / 100);
 
+  // Custo de deslocamento: acumula o que cada trabalhador perde (só com a opção ligada)
+  const custoDesloc = estado.custoDeslocamento === true;
+  const deslocAcc = { horas: 0, perda: 0, n: 0 };
+  const fDesloc = (m: Cidadao, emp: Empresa): number => {
+    if (!custoDesloc) return 1;
+    const r = fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
+    deslocAcc.horas += r.horas;
+    deslocAcc.perda += 1 - r.fator;
+    deslocAcc.n++;
+    return r.fator;
+  };
+
   // 0. State Institutions: Classe Política & Concurso Público
   const salPoliticoAtual = Math.max(
     30,
@@ -5281,7 +5350,7 @@ function executarUmDiaMutavel(
         membros.length > 5 ? Math.max(0.65, 1 - (membros.length - 5) * 0.05) : 1.0;
       let prodTotal = 0;
       for (const m of membros) {
-        prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
+        prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
       }
       prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta * multiplicadorCapital(emp);
       const capFazenda = Math.max(54, Math.round(membros.length * 14 * infraFator * multiplicadorCapital(emp)));
@@ -5495,7 +5564,7 @@ function executarUmDiaMutavel(
       membros.length > 6 ? Math.max(0.68, 1 - (membros.length - 6) * 0.04) : 1.0;
     let prodTotal = 0;
     for (const m of membros) {
-      prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135);
+      prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
     }
     prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp);
 
@@ -8329,6 +8398,13 @@ function executarUmDiaMutavel(
       'demografia',
       `Dia ${estado.dia}: Nascimento na vila (${nascimentosHoje} ${nascimentosHoje === 1 ? 'novo cidadão' : 'novos cidadãos'}).`
     );
+  }
+  if (custoDesloc && deslocAcc.n > 0) {
+    estado.deslocamentoStats = {
+      horasMedias: Number((deslocAcc.horas / deslocAcc.n).toFixed(2)),
+      perdaMedia: Number((deslocAcc.perda / deslocAcc.n).toFixed(3)),
+      trabalhadores: deslocAcc.n,
+    };
   }
 }
 

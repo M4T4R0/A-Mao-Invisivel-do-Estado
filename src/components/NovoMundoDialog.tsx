@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dices, FolderOpen, Play } from 'lucide-react';
+import { Dices, FolderOpen, Library, Play } from 'lucide-react';
 import {
   PARAMS_PADRAO,
   ParamsMapa,
@@ -23,6 +23,7 @@ interface NovoMundoDialogProps {
   relatorio: RelatorioMapa | null;
   onComecar: () => void;
   onAbrirMundos: () => void;
+  onAbrirBiblioteca: () => void;
 }
 
 /** Tela de preparação: o mapa aparece atrás, já com os mobs, antes de a simulação rodar. */
@@ -38,6 +39,7 @@ export const NovoMundoDialog: React.FC<NovoMundoDialogProps> = ({
   relatorio,
   onComecar,
   onAbrirMundos,
+  onAbrirBiblioteca,
 }) => {
   return (
     <div className="absolute left-1/2 top-1/2 z-20 max-h-[92%] w-[min(92vw,380px)] -translate-x-1/2 overflow-y-auto -translate-y-1/2 rounded-2xl border border-slate-700/80 bg-[#0B0F17]/92 p-5 shadow-2xl backdrop-blur">
@@ -188,6 +190,15 @@ export const NovoMundoDialog: React.FC<NovoMundoDialogProps> = ({
       >
         <Play className="h-4 w-4" />
         <span>Começar simulação</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onAbrirBiblioteca}
+        className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg py-2 text-xs text-slate-400 transition-colors hover:text-slate-100"
+      >
+        <Library className="h-3.5 w-3.5" />
+        <span>Biblioteca de mapas</span>
       </button>
 
       <button

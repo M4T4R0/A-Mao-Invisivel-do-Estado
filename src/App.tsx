@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, UserPlus, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, Route, UserPlus, X } from 'lucide-react';
 import {
   adicionarCidadao,
   alternarCongelamento,
@@ -57,6 +57,7 @@ import { EventLog } from './components/EventLog';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
 import { NovoMundoDialog } from './components/NovoMundoDialog';
 import { EditorMapa } from './components/EditorMapa';
+import { BibliotecaMapas } from './components/BibliotecaMapas';
 import type { MapaSerial } from './engine/terreno';
 import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
@@ -98,6 +99,13 @@ export default function App() {
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
   const [editandoMapa, setEditandoMapa] = useState(false);
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+  // Custo de deslocamento: a distância casa-trabalho tira horas do expediente (desligado = economia como sempre foi)
+  const [custoDesloc, setCustoDesloc] = useState(false);
+  const custoDeslocRef = useRef(false);
+  custoDeslocRef.current = custoDesloc;
+  const comFlag = (e: EstadoSimulacao): EstadoSimulacao =>
+    e.custoDeslocamento === custoDeslocRef.current ? e : { ...e, custoDeslocamento: custoDeslocRef.current };
 
   const pulsoMs = periodo === 0 ? 1000 : Math.round(INTERVALO_PULSO_MS[periodo] / velocidade);
 
@@ -105,7 +113,7 @@ export default function App() {
   useEffect(() => {
     if (fase !== 'rodando' || periodo === 0 || modoTempo === 'real') return;
     const timer = window.setInterval(() => {
-      setEstado((prev) => avancarDias(prev, periodo));
+      setEstado((prev) => avancarDias(comFlag(prev), periodo));
     }, pulsoMs);
     return () => window.clearInterval(timer);
   }, [fase, periodo, pulsoMs, modoTempo]);
@@ -118,7 +126,7 @@ export default function App() {
       let f = fracDiaRef.current + passoMs / (DIA_TEMPO_REAL_MS / velocidade);
       if (f >= 1) {
         f -= 1;
-        setEstado((prev) => avancarDias(prev, 1));
+        setEstado((prev) => avancarDias(comFlag(prev), 1));
       }
       fracDiaRef.current = f;
       const meiaHora = Math.floor(f * 48);
@@ -234,6 +242,7 @@ export default function App() {
 
   const handleCarregarMundo = useCallback((carregado: EstadoSimulacao) => {
     setEstado(carregado);
+    setCustoDesloc(carregado.custoDeslocamento === true);
     setModoJogo(carregado.modoJogo ?? 'estabelecido');
     setFase('rodando');
     setPeriodo(0);
@@ -246,7 +255,7 @@ export default function App() {
 
   // ---------- Ações sobre o mundo ----------
   const handleStepDay = useCallback(() => {
-    setEstado((prev) => avancarDias(prev, 1));
+    setEstado((prev) => avancarDias(comFlag(prev), 1));
   }, []);
 
   const handleAdicionarMob = useCallback(
@@ -679,6 +688,23 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setCustoDesloc((v) => !v)}
+                title={
+                  custoDesloc
+                    ? `Custo de deslocamento LIGADO: quem mora longe do trabalho perde horas do expediente${
+                        estado.deslocamentoStats
+                          ? ` (hoje: ${estado.deslocamentoStats.horasMedias.toFixed(1)} h de ida e volta, ${(estado.deslocamentoStats.perdaMedia * 100).toFixed(0)}% de produtividade perdida em média). Infraestrutura encurta o trajeto.`
+                          : '.'
+                      } Clique para desligar.`
+                    : 'Custo de deslocamento desligado. Ligue para a distância casa-trabalho reduzir a produtividade.'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-slate-800/80 ${custoDesloc ? 'bg-amber-500/15 text-amber-300' : 'text-slate-200'}`}
+              >
+                <Route className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Deslocamento{custoDesloc ? ': on' : ''}</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleEditarMapa}
                 title="Editar o mapa: pausa tudo e abre o editor de terreno"
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
@@ -773,6 +799,20 @@ export default function App() {
           </a>
         )}
 
+        {bibliotecaAberta && !editandoMapa && (
+          <BibliotecaMapas
+            mapaAtual={estado.mapa}
+            onFechar={() => setBibliotecaAberta(false)}
+            onUsar={(mapa) => {
+              setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, mapa, modo: modoJogo }));
+              setRelatorioMapa(null);
+              setSelectedId(null);
+              setEmpresaSelId(null);
+              setBibliotecaAberta(false);
+            }}
+          />
+        )}
+
         {editandoMapa && (
           <EditorMapa estado={estado} onCancelar={() => setEditandoMapa(false)} onConfirmar={handleConfirmarMapa} />
         )}
@@ -790,6 +830,7 @@ export default function App() {
             relatorio={relatorioMapa}
             onComecar={handleComecar}
             onAbrirMundos={() => setMundosAberto(true)}
+            onAbrirBiblioteca={() => setBibliotecaAberta(true)}
           />
         )}
       </section>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Hand, Maximize2, Minus, PaintBucket, Paintbrush, Plus, Redo2, Undo2, Eraser, Link2, X } from 'lucide-react';
+import { Check, Hand, Maximize2, Minus, PaintBucket, Paintbrush, Plus, Redo2, Undo2, Eraser, Library, Link2, X } from 'lucide-react';
 import {
   COLS_MAX,
   COLS_MIN,
@@ -16,6 +16,7 @@ import {
 } from '../engine/terreno';
 import { TAMANHOS_MUNDO, analisarGrade, validarEConectar } from '../engine/geradorMapa';
 import type { EstadoSimulacao } from '../engine/simulation';
+import { BibliotecaMapas } from './BibliotecaMapas';
 
 interface EditorMapaProps {
   estado: EstadoSimulacao;
@@ -115,6 +116,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
   const [tamCols, setTamCols] = useState(gradeRef.current.cols);
   const [tamRows, setTamRows] = useState(gradeRef.current.rows);
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [biblioteca, setBiblioteca] = useState<MapaSerial | null>(null);
 
   const ferramentaRef = useRef(ferramenta);
   ferramentaRef.current = ferramenta;
@@ -715,6 +717,11 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
           <p className="mt-1 text-[10px] leading-snug text-slate-500">Atual: {gAtual.cols}×{gAtual.rows}. Ao mudar, o desenho é esticado.</p>
         </div>
 
+        <button type="button" onClick={() => setBiblioteca(serializarGrade(gradeRef.current))} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 py-1.5 text-[11px] text-slate-200 hover:border-sky-500/50">
+          <Library className="h-3.5 w-3.5 text-sky-400" />
+          Biblioteca de mapas
+        </button>
+
         <button type="button" onClick={conectar} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 py-1.5 text-[11px] text-slate-200 hover:border-sky-500/50">
           <Link2 className="h-3.5 w-3.5 text-sky-400" />
           Ligar regiões isoladas
@@ -735,6 +742,18 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
           Roda do mouse: zoom · botão direito/meio: mover · [ e ]: pincel · {NOMES_TERRENO[ITENS[itemIdx].v] && ITENS[itemIdx].tipo === 't' ? NOMES_TERRENO[ITENS[itemIdx].v] : ITENS[itemIdx].nome}
         </div>
       </div>
+
+      {biblioteca && (
+        <BibliotecaMapas
+          mapaAtual={biblioteca}
+          onFechar={() => setBiblioteca(null)}
+          onUsar={(m) => {
+            trocarGrade(copiarGrade(lerGrade(m)));
+            setBiblioteca(null);
+            setMensagem('Mapa da biblioteca carregado no editor. Confirme para aplicar ao mundo (desfazer volta ao anterior).');
+          }}
+        />
+      )}
 
       {/* Zoom */}
       <div className="absolute right-3 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-slate-700/80 bg-[#0B0F17]/92 p-1 backdrop-blur">
