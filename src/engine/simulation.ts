@@ -6172,8 +6172,9 @@ function executarUmDiaMutavel(
         // Bakery/store owners eat 1 unit from their own inventory rather than shutting down while holding stock
         emp.estoqueProduto -= 1;
         dono.comida += 1;
-      } else if (emp.caixa >= avgPriceTemp * 2.0) {
-        const proVale = Math.min(avgPriceTemp * 3.0, emp.caixa * 0.5);
+      } else if (emp.caixa >= avgPriceTemp * 1.0 && (emp.caixa >= avgPriceTemp * 2.0 || dono.diasSemComer >= 2)) {
+        // O dono nunca passa fome enquanto a empresa tem caixa: saca o suficiente para comer (mais do que metade, se preciso)
+        const proVale = Math.min(avgPriceTemp * 3.0, emp.caixa * (emp.caixa >= avgPriceTemp * 2.0 ? 0.5 : 0.9));
         emp.caixa -= proVale;
         dono.dinheiro += proVale;
         dono.totalGanho += proVale;
@@ -7493,10 +7494,44 @@ function executarUmDiaMutavel(
       // Subsistence grain safeguard: farmers don't starve on their own farm
       c.graos -= 1;
       c.diasSemComer = 0;
+    } else if (c.graos >= 1 && c.cargo === 'Dono / CEO') {
+      // Dono com grãos guardados (ex.: fazenda avançada) come o que tem em casa
+      c.graos -= 1;
+      c.diasSemComer = 0;
+    } else if (
+      c.cargo === 'Dono / CEO' &&
+      c.empresaId !== null &&
+      (() => {
+        const ep = estado.empresas.find((x) => x.id === c.empresaId && x.ativa);
+        return Boolean(
+          ep && ep.estoqueProduto >= 1 && (ep.setor === 'padaria' || ep.setor === 'mercado' || ep.setor === 'fazenda_avancada')
+        );
+      })()
+    ) {
+      // Dono de empresa de alimentos nunca morre de fome com o estoque cheio: come da própria produção
+      const ep = estado.empresas.find((x) => x.id === c.empresaId)!;
+      ep.estoqueProduto -= 1;
+      c.diasSemComer = 0;
     } else if (c.profissao === 'pescador' && (c.peixe ?? 0) >= 1) {
       // O pescador também come do próprio barco
       c.peixe = (c.peixe ?? 0) - 1;
       c.diasSemComer = 0;
+    } else if (
+      c.idadeDias >= 16 * 365 &&
+      c.diasSemComer >= 1 &&
+      (() => {
+        const loja = vendedoresVarejo.find((v) => v.estoqueRestante >= 1 && c.dinheiro >= v.precoVenda * 1.05);
+        if (!loja) return false;
+        // Adulto com fome e dinheiro compra pão de emergência numa loja com estoque (o dinheiro vai para o vendedor)
+        c.dinheiro -= loja.precoVenda;
+        c.totalGasto += loja.precoVenda;
+        registrarVendaVarejo(loja);
+        c.diasSemComer = 0;
+        c.ultimaAcao = 'Comprou pão de emergência depois de um dia sem comer';
+        return true;
+      })()
+    ) {
+      // (compra de emergência feita acima)
     } else if (c.idadeDias < 16 * 365) {
       const pai = c.paiId ? vivosById.get(c.paiId) : undefined;
       const mae = c.maeId ? vivosById.get(c.maeId) : undefined;
@@ -7562,6 +7597,7 @@ function executarUmDiaMutavel(
     if (c.diasSemComer >= limiteInanicao) {
       c.vivo = false;
       c.causaMorte = 'fome';
+      contarFechamento(estado, 'morte_fome:' + c.cargo + (c.empresaId !== null ? '(emp)' : ''));
       mortesFomeHoje += 1;
       estado.mortesPorFome += 1;
       if (c.profissao === 'artesao') mortesArtesaos += 1;
