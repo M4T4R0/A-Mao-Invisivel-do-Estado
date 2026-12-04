@@ -481,6 +481,12 @@ export interface EstadoSimulacao {
   arrecadacaoFiscal?: ArrecadacaoFiscal;
   /** Impostômetro: arrecadação do ano por tributo. */
   impostometro?: Impostometro;
+  /** Calote da dívida pública: bloqueia novos títulos por anos e deixa um prêmio de risco nos juros. */
+  calote?: { dia: number; pct: number; bloqueadoAteDia: number; totalCancelado: number };
+  /** Juros da dívida pagos no ano corrente e no anterior. */
+  jurosDividaAno?: number;
+  jurosDividaAnoAnterior?: number;
+  anoJuros?: number;
   totalImpostoLazer?: number;
   totalSubsidioLazer?: number;
   visitasLazerMes?: number;
@@ -714,6 +720,44 @@ export const SELIC_MAX_PCT = 1000;
 const JURO_REAL_NEUTRO_PCT = 4.5;
 
 /** Converte a Selic anual (%) em taxa ao mês (fração). */
+/** Governo sem acesso ao mercado de títulos (depois de um calote). */
+export function creditoPublicoBloqueado(estado: EstadoSimulacao): boolean {
+  return !!estado.calote && estado.dia < estado.calote.bloqueadoAteDia;
+}
+
+/** Prêmio de risco (p.p. ao ano) que os credores cobram por cima da Selic depois de um calote: 8 p.p. enquanto bloqueado, caindo a zero em 5 anos. */
+export function premioRiscoAnualPct(estado: EstadoSimulacao): number {
+  const c = estado.calote;
+  if (!c) return 0;
+  if (estado.dia < c.bloqueadoAteDia) return 8 + c.pct * 0.07;
+  const diasDepois = estado.dia - c.bloqueadoAteDia;
+  return Math.max(0, (8 + c.pct * 0.07) * (1 - diasDepois / (5 * 365)));
+}
+
+/** Juros efetivos da dívida (Selic + prêmio de risco), % ao ano. */
+export function jurosDividaAnualPct(estado: EstadoSimulacao): number {
+  return Math.max(0, estado.selicAnualPct) + premioRiscoAnualPct(estado);
+}
+
+/** PIB pela ótica da renda: salários, autônomos, pró-labore, lucros e folha do Estado. Devolve o PIB do mês. */
+export function calcularPibMes(estado: EstadoSimulacao): number {
+  let pib = 0;
+  for (const c of estado.cidadaos) {
+    if (!c.vivo) continue;
+    if (c.cargo === 'Político' || c.cargo === 'Servidor Público') pib += c.salarioMensal;
+    else if (c.empresaId !== null && c.cargo !== 'Dono / CEO') pib += c.salarioMensal;
+    else if (c.empresaId === null && c.cargo === 'Autônomo') pib += c.rendaAutonomaUltimoMes || 0;
+  }
+  for (const e of estado.empresas) if (e.ativa) pib += e.proLabore + Math.max(0, e.lucroUltimoCiclo);
+  return pib;
+}
+
+/** Dívida pública em % do PIB anual (null se ainda não há PIB medido). */
+export function dividaPctPib(estado: EstadoSimulacao): number | null {
+  const pibAno = calcularPibMes(estado) * 12;
+  return pibAno > 0 ? (estado.dividaPublica / pibAno) * 100 : null;
+}
+
 export function selicMensal(selicAnualPct: number): number {
   return Math.pow(1 + Math.max(0, selicAnualPct) / 100, 1 / 12) - 1;
 }
@@ -3581,6 +3625,11 @@ function receberImposto(estado: EstadoSimulacao, tipo: TipoTributo, valor: numbe
 function virarAnoImpostometro(estado: EstadoSimulacao): void {
   const im = estado.impostometro;
   const ano = Math.floor(estado.dia / 365);
+  if ((estado.anoJuros ?? 0) !== ano) {
+    estado.jurosDividaAnoAnterior = estado.jurosDividaAno ?? 0;
+    estado.jurosDividaAno = 0;
+    estado.anoJuros = ano;
+  }
   if (!im || im.ano === ano) return;
   estado.impostometro = {
     ano,
@@ -6177,7 +6226,9 @@ function executarUmDiaMutavel(
 
     // A dívida pública paga a Selic (os títulos do Tesouro rendem a taxa básica)
     const jurosDividaMes =
-      estado.dividaPublica > 0 ? estado.dividaPublica * selicMensal(estado.selicAnualPct) : 0;
+      estado.dividaPublica > 0 ? estado.dividaPublica * selicMensal(jurosDividaAnualPct(estado)) : 0;
+    estado.jurosDividaAno = (estado.jurosDividaAno ?? 0) + jurosDividaMes;
+    const semCredito = creditoPublicoBloqueado(estado);
     const dinheiroCircAtual = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
     const tetoDivida =
       estado.arrecadacaoUltimoMes > 0
@@ -6257,7 +6308,7 @@ function executarUmDiaMutavel(
     } else {
       const deficit = totalGastosMes - estado.caixaGoverno;
       estado.caixaGoverno = 0;
-      const espacoDivida = Math.max(0, tetoDivida - estado.dividaPublica);
+      const espacoDivida = semCredito ? 0 : Math.max(0, tetoDivida - estado.dividaPublica);
       const emitido = Math.min(deficit, espacoDivida);
       const monetizado = Math.max(0, deficit - emitido);
 
@@ -6362,7 +6413,7 @@ function executarUmDiaMutavel(
       adicionarLog(
         estado,
         'inflacao',
-        `Dia ${estado.dia}: Dívida atingiu o teto de 10x a arrecadação — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!`
+        semCredito ? `Dia ${estado.dia}: Sem acesso ao mercado de títulos (calote recente) — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!` : `Dia ${estado.dia}: Dívida atingiu o teto de 10x a arrecadação — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!`
       );
     }
 
@@ -8093,6 +8144,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
     fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
+    calote: estadoAtual.calote ? { ...estadoAtual.calote } : undefined,
     arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ? { ...estadoAtual.arrecadacaoFiscal } : undefined,
     impostometro: estadoAtual.impostometro
       ? { ...estadoAtual.impostometro, porTipo: { ...estadoAtual.impostometro.porTipo } }
@@ -8159,7 +8211,38 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
   return estado;
 }
 
+/** Calote: cancela parte da dívida pública. Os credores (o banco) perdem, o governo fica anos sem vender títulos e paga prêmio de risco depois. */
+export function darCalote(estadoAtual: EstadoSimulacao, pct: number): EstadoSimulacao {
+  const p = limitar(pct, 0, 100);
+  if (estadoAtual.dividaPublica <= 0 || p <= 0) return estadoAtual;
+  const estado: EstadoSimulacao = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  const perda = estado.dividaPublica * (p / 100);
+  estado.dividaPublica -= perda;
+  // Metade dos títulos está no banco (sai do capital dele); o resto é de investidores de fora
+  const noBanco = Math.min(perda * 0.5, Math.max(0, estado.reservaBanco) * 0.8);
+  estado.reservaBanco -= noBanco;
+  const anos = p >= 100 ? 6 : p >= 50 ? 4 : 2;
+  const ate = estado.dia + anos * 365;
+  estado.calote = {
+    dia: estado.dia,
+    pct: Math.max(p, estado.calote?.pct ?? 0),
+    bloqueadoAteDia: Math.max(ate, estado.calote?.bloqueadoAteDia ?? 0),
+    totalCancelado: (estado.calote?.totalCancelado ?? 0) + perda,
+  };
+  adicionarLog(
+    estado,
+    'crise',
+    `Dia ${estado.dia}: CALOTE — o Estado cancelou ${p}% da dívida pública ($${perda.toFixed(0)}). O banco perdeu $${noBanco.toFixed(0)}; o governo fica ${anos} anos sem vender títulos e depois paga juros de risco por mais 5.`
+  );
+  return estado;
+}
+
 export function aplicarProgramaSocial(estadoAtual: EstadoSimulacao): EstadoSimulacao {
+  if (creditoPublicoBloqueado(estadoAtual)) {
+    const bloqueado: EstadoSimulacao = { ...estadoAtual, logs: [...estadoAtual.logs] };
+    adicionarLog(bloqueado, 'politica', `Dia ${bloqueado.dia}: o auxílio com títulos foi recusado — o Estado está sem acesso ao crédito depois do calote.`);
+    return bloqueado;
+  }
   const estado: EstadoSimulacao = {
     ...estadoAtual,
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),

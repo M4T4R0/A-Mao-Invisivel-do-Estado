@@ -13,6 +13,8 @@ import {
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
   alterarPoliticaFiscal,
+  darCalote,
+  dividaPctPib,
   estatizarEmpresas,
   PoliticaFiscal,
   PoliticaLazer,
@@ -45,6 +47,7 @@ import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
 import { ImpostosAvancadosPanel } from './components/ImpostosAvancadosPanel';
+import { DividaPanel } from './components/DividaPanel';
 import { FichaMini } from './components/FichaMini';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
@@ -242,6 +245,10 @@ export default function App() {
     setEstado((prev) => alterarPoliticaFiscal(prev, campos));
   }, []);
 
+  const handleCalote = useCallback((pct: number) => {
+    setEstado((prev) => darCalote(prev, pct));
+  }, []);
+
   const handleEstatizar = useCallback((ids: number[], indenizacaoPct: number) => {
     setEstado((prev) => estatizarEmpresas(prev, ids, indenizacaoPct));
   }, []);
@@ -407,7 +414,7 @@ export default function App() {
                   No banco ${(estado.depositosBanco || 0).toFixed(0)} · Dívida ${estado.dividaPublica.toFixed(0)}
                 </div>
               </div>
-              <div className="px-3 py-2" title="Dinheiro disponível no cofre do governo agora (fora a conta da previdência no banco).">
+              <div className="px-3 py-2" title="Dinheiro disponível no cofre do governo agora (fora a conta da previdência no banco). Embaixo: dívida pública em % do PIB anual.">
                 <div className="text-[11px] text-slate-400">Caixa do governo</div>
                 <div
                   className={`text-base font-semibold font-mono-tabular ${estado.caixaGoverno < 0 ? 'text-rose-400' : 'text-emerald-300'}`}
@@ -415,7 +422,7 @@ export default function App() {
                   ${Math.round(estado.caixaGoverno).toLocaleString('pt-BR')}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
-                  Arrecadou ${Math.round(estado.arrecadacaoUltimoMes || 0).toLocaleString('pt-BR')} no último mês
+                  Dívida ${dividaPctPib(estado) === null ? '—' : `${dividaPctPib(estado)!.toFixed(0)}% do PIB`}
                 </div>
               </div>
               <div
@@ -743,6 +750,7 @@ export default function App() {
           >
             <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
+            <DividaPanel estado={estado} onCalote={handleCalote} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
           </GovernmentPanel>

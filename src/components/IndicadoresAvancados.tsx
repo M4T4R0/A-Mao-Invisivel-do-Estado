@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
+import { creditoPublicoBloqueado, dividaPctPib, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
 
 const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
@@ -139,6 +139,17 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       aria-label="Indicadores econômicos avançados"
       className="grid grid-cols-2 divide-x divide-y divide-slate-800/80 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur sm:grid-cols-4 lg:grid-cols-6"
     >
+      <Card
+        titulo="Dívida pública / PIB"
+        valor={dividaPctPib(estado) === null ? '—' : pct(dividaPctPib(estado)!, 1)}
+        cor={(dividaPctPib(estado) ?? 0) >= 90 ? 'text-rose-400' : (dividaPctPib(estado) ?? 0) >= 60 ? 'text-amber-300' : 'text-emerald-300'}
+        linhas={[
+          `Dívida ${dinheiro(estado.dividaPublica)} · juros ${pct(jurosDividaAnualPct(estado), 1)} a.a.`,
+          `Juros no ano ${dinheiro(estado.jurosDividaAno ?? 0)}`,
+          creditoPublicoBloqueado(estado) ? 'Sem crédito (calote)' : 'Com acesso ao crédito',
+        ]}
+        ajuda="Dívida pública em relação ao PIB de 12 meses. Os juros (Selic, mais prêmio de risco depois de um calote) são pagos todo mês."
+      />
       <Card
         titulo="Impostômetro (ano por tributo)"
         valor={dinheiro(totalImpostometro(estado.impostometro))}
