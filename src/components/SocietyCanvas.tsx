@@ -3207,6 +3207,22 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                   Árvore Familiar & Herdeiros ({filhosSelecionado.length} {filhosSelecionado.length === 1 ? 'filho' : 'filhos'})
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                  {selectedAgent.conjugeId != null && (() => {
+                    const conj = cidadaos.find((x) => x.id === selectedAgent.conjugeId);
+                    return conj ? (
+                      <>
+                        <span>Cônjuge:</span>
+                        <button
+                          type="button"
+                          onClick={() => onSelectCidadao(conj.id)}
+                          className="text-fuchsia-300 hover:text-fuchsia-200 underline-offset-2 hover:underline"
+                        >
+                          {conj.nome}
+                        </button>
+                        <span>·</span>
+                      </>
+                    ) : null;
+                  })()}
                   <span>Pais:</span>
                   {paiSelecionado || maeSelecionada ? (
                     <>

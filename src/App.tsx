@@ -48,6 +48,7 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
 import type { RigorPenal } from './engine/crime';
@@ -370,6 +371,10 @@ export default function App() {
   );
 
   const handleChangeSaude = useCallback((campos: { saudeIndividual?: boolean }) => {
+    setEstado((prev) => ({ ...prev, ...campos }));
+  }, []);
+
+  const handleChangeCasais = useCallback((campos: { casamentos?: boolean }) => {
     setEstado((prev) => ({ ...prev, ...campos }));
   }, []);
 
@@ -937,6 +942,7 @@ export default function App() {
             <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
             <CrimePanel estado={estado} onChange={handleChangeCrime} />
             <SaudePanel estado={estado} onChange={handleChangeSaude} />
+            <CasaisPanel estado={estado} onChange={handleChangeCasais} />
           </GovernmentPanel>
 
           <PublicFinancePanel

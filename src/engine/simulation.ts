@@ -10,6 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { acharCaminho, medirCaminho } from './caminhos';
+import { atualizarCasais, CasaisStats } from './casais';
 import { atualizarSaude, Doenca, fatorTrabalhoSaude, SaudeStats } from './saude';
 import { atualizarCrime, CrimeStats, fatorTrabalhoCrime, RigorPenal } from './crime';
 import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRevolta } from './dinamicaSocial';
@@ -319,6 +320,11 @@ export interface Cidadao {
   doenca?: Doenca;
   imuneAteDia?: number;
   morteDoencaPendente?: boolean;
+  /** Casamento: cônjuge atual, dia do casamento, viuvez e separação recentes. */
+  conjugeId?: number | null;
+  diaCasamento?: number;
+  viuvoDia?: number;
+  divorcioDia?: number;
   presoAteDia?: number;
   vitimaDia?: number;
   crimesTotal?: number;
@@ -523,6 +529,11 @@ export interface EstadoSimulacao {
   totalRevoltas?: number;
   /** Protestos e greves proibidos até esse dia (depois de uma repressão). */
   supressaoAteDia?: number;
+  /** Casais e casamento ligados (padrão: desligado; os filhos nascem de pai sorteado). */
+  casamentos?: boolean;
+  casaisStats?: CasaisStats;
+  totalCasamentos?: number;
+  totalDivorcios?: number;
   /** Saúde individual ligada: doenças, surtos e tratamento (padrão: desligada). */
   saudeIndividual?: boolean;
   saudeStats?: SaudeStats;
@@ -7900,6 +7911,9 @@ function executarUmDiaMutavel(
     const filhos = falecido.filhosIds
       .map((fid) => survById.get(fid))
       .filter((f): f is Cidadao => Boolean(f && f.vivo));
+    // Com casamentos ligados, o cônjuge vivo herda junto com os filhos
+    const conj = estado.casamentos && falecido.conjugeId != null ? survById.get(falecido.conjugeId) : undefined;
+    if (conj && conj.vivo) return [conj, ...filhos];
     if (filhos.length > 0) return filhos;
     const pais = [falecido.paiId, falecido.maeId]
       .map((id) => (id !== null ? survById.get(id) : undefined))
@@ -8110,7 +8124,10 @@ function executarUmDiaMutavel(
 
     for (let i = 0; i < mulheresFerteis.length && vivosCount < tetoPopulacao; i++) {
       const mae = mulheresFerteis[i];
+      const conjMae =
+        estado.casamentos && mae.conjugeId != null ? sobreviventesPosMorte.find((x) => x.id === mae.conjugeId) : undefined;
       const pai =
+        conjMae ??
         paisDisponiveis[i % Math.max(1, paisDisponiveis.length)] ??
         sobreviventesPosMorte.find((x) => x.id !== mae.id && x.idadeDias >= 18 * 365) ??
         mae;
@@ -8128,7 +8145,9 @@ function executarUmDiaMutavel(
         mae.tier !== 'Base da Pirâmide' && escassezPctAtual > 35 && mae.comida < 0.5;
       const fatorFome = fomeExtremaNaoBase ? 0.30 : 1.0;
 
-      let chanceMensal = (taxaAnualAlvo / 12) * capacidadeFactor * fatorFome;
+      // Com casamentos ligados, o casal tem mais filhos do que quem não tem parceiro
+      const fatorCasal = estado.casamentos ? (conjMae ? 1.3 : 0.5) : 1;
+      let chanceMensal = (taxaAnualAlvo / 12) * capacidadeFactor * fatorFome * fatorCasal;
       if (vivosCount < 35 * escalaPop && mae.diasSemComer === 0) {
         chanceMensal = Math.max(chanceMensal, 0.10);
       }
@@ -8470,6 +8489,9 @@ function executarUmDiaMutavel(
   // Dinâmica social (opcional): satisfação, protestos, greves e revoltas
   if (estado.dinamicaSocial) {
     atualizarDinamicaSocial(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
+  }
+  if (estado.casamentos) {
+    atualizarCasais(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog);
   }
   if (estado.saudeIndividual) {
     atualizarSaude(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog);

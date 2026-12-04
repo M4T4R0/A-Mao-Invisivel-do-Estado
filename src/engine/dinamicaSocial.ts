@@ -7,6 +7,7 @@
  */
 import { penalidadeInseguranca } from './crime';
 import { penalidadeDoenca } from './saude';
+import { bonusCasal } from './casais';
 import type { Cidadao, Empresa, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RespostaRevolta = 'ceder' | 'reprimir' | 'deixar_cair';
@@ -91,6 +92,9 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   add('Desigualdade', -(1 - p) * ctx.gini * 26 * (0.75 + c.ambicao / 200) + p * 3);
   add('Saúde e educação', Math.min(5, estado.investimentoSaudePct * 0.06) + Math.min(4, estado.investimentoEducacaoPct * 0.05));
   const ins = penalidadeInseguranca(estado, c);
+  const casal = bonusCasal(estado, c);
+  add('Vida a dois', casal.casado);
+  add('Luto', -casal.luto);
   add('Doença', -penalidadeDoenca(estado, c));
   add('Vítima de crime', -ins.vitima);
   add('Insegurança', -ins.geral);
