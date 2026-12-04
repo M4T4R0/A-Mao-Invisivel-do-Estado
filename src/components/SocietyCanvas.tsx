@@ -99,6 +99,8 @@ interface CitizenPanelProps {
   onSelectCasa?: (id: number | null) => void;
   /** Período do dia que o mapa está mostrando agora */
   faseDia?: PeriodoDia;
+  /** Dinâmica social ligada: devolve o detalhe da satisfação do cidadão (ou null). */
+  detalheSatisfacao?: (c: Cidadao) => { base: number; itens: { nome: string; valor: number }[]; alvo: number } | null;
 }
 
 const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
@@ -2331,6 +2333,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           isHighlighted,
           time
         );
+        // Dinâmica social: faixa laranja em quem protesta, vermelha em quem está em greve
+        const diaAgora = diaRef.current;
+        const emGreve = (item.c.greveAteDia ?? -1) > diaAgora;
+        const emProtesto = (item.c.protestoAteDia ?? -1) > diaAgora;
+        if (emGreve || emProtesto) {
+          ctx.fillStyle = emGreve ? '#f43f5e' : '#fb923c';
+          ctx.fillRect(item.px - 4, item.py - 22, 8, 3);
+          ctx.fillRect(item.px - 1, item.py - 19, 2, 4);
+        }
       }
 
       // Nomes: no selecionado e no que está sob o cursor (sempre), em todos com o botão "Nomes" ou com zoom alto.
@@ -2728,6 +2739,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
   casas = [],
   onSelectCasa,
   faseDia = 'tarde',
+  detalheSatisfacao,
 }) => {
   const vivos = cidadaos.filter((c) => c.vivo);
 
@@ -3141,6 +3153,23 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                     </div>
                     <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.lazer ?? 0)}</span>
                   </div>
+                  {selectedAgent.satisfacao !== undefined && (() => {
+                    const det = detalheSatisfacao?.(selectedAgent) ?? null;
+                    const sat = Math.round(selectedAgent.satisfacao ?? 0);
+                    const dica = det
+                      ? `Satisfação ${sat}/100 (alvo ${Math.round(det.alvo)}). Base ${det.base}; ` +
+                        det.itens.filter((i) => Math.abs(i.valor) >= 0.5).map((i) => `${i.nome} ${i.valor > 0 ? '+' : ''}${i.valor.toFixed(1)}`).join('; ')
+                      : `Satisfação ${sat}/100.`;
+                    return (
+                      <div className="flex items-center justify-between gap-2" title={dica}>
+                        <span className="text-slate-300">Satisfação</span>
+                        <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div className={`h-full ${sat < 32 ? 'bg-rose-400' : sat < 55 ? 'bg-amber-400' : 'bg-emerald-400'}`} style={{ width: `${sat}%` }} />
+                        </div>
+                        <span className="text-slate-200 w-10 text-right">{sat}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

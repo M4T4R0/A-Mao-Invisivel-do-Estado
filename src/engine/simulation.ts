@@ -10,6 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { acharCaminho, medirCaminho } from './caminhos';
+import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRevolta } from './dinamicaSocial';
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
@@ -82,7 +83,8 @@ export type LogTipo =
   | 'demografia'
   | 'construcao'
   | 'empresa'
-  | 'mobilidade';
+  | 'mobilidade'
+  | 'social';
 
 export type NivelCasa = 0 | 1 | 2 | 3;
 
@@ -152,6 +154,9 @@ export interface Empresa {
   producaoTotal?: number;
   /** Empresa pública: sem lucro, o Estado cobre os prejuízos e fica com o lucro. */
   estatal?: boolean;
+  /** Dinâmica social: greve em andamento (até que dia) e a última que houve. */
+  greveAteDia?: number;
+  diaUltimaGreve?: number;
   /** Quanto gastou comprando insumos e mercadoria no mês (para apurar o lucro de verdade). */
   custoInsumoCiclo?: number;
 }
@@ -303,6 +308,11 @@ export interface Cidadao {
   /** Para onde foi se divertir hoje (id do estabelecimento) — só visual. */
   lazerHojeId?: number | null;
   gastoLazerTotal?: number;
+  /** Dinâmica social: satisfação de 0 a 100 (só quem é adulto), dias muito insatisfeito, e até que dia protesta ou está em greve. */
+  satisfacao?: number;
+  diasMuitoInsatisfeito?: number;
+  protestoAteDia?: number;
+  greveAteDia?: number;
   nome: string;
   sexo: 'F' | 'M';
   profissao: Profissao;
@@ -405,6 +415,9 @@ export interface PontoHistorico {
   dividaPublica: number;
   caixaGoverno: number;
   escassezPct: number;
+  /** Dinâmica social (opcionais). */
+  satisfacaoMedia?: number;
+  pctProtestando?: number;
   pctRiquezaTop1: number;
   pctRiquezaTop10: number;
   pctRiquezaMediaAlta: number;
@@ -487,6 +500,18 @@ export interface EstadoSimulacao {
   trafego?: number[];
   /** Custo de deslocamento ligado: a distância casa-trabalho tira horas do expediente (padrão: desligado). */
   custoDeslocamento?: boolean;
+  /** Dinâmica social ligada: satisfação, protestos, greves e revoltas (padrão: desligada). */
+  dinamicaSocial?: boolean;
+  /** 0 a 100: quanto o Estado reprime protestos. Reduz protestos, mas azeda o humor de todos. */
+  repressaoPct?: number;
+  /** O que o governo faz quando o povo se revolta. */
+  respostaRevolta?: RespostaRevolta;
+  humorPopular?: HumorPopular;
+  diasTensaoAlta?: number;
+  diaUltimaRevolta?: number;
+  totalRevoltas?: number;
+  /** Protestos e greves proibidos até esse dia (depois de uma repressão). */
+  supressaoAteDia?: number;
   /** Último dia com o custo ligado: média de horas de ida e volta e de produtividade perdida de quem trabalha em empresa. */
   deslocamentoStats?: { horasMedias: number; perdaMedia: number; trabalhadores: number };
   /** Tavernas e teatros (saves antigos não têm). */
@@ -4824,12 +4849,13 @@ function executarUmDiaMutavel(
   const custoDesloc = estado.custoDeslocamento === true;
   const deslocAcc = { horas: 0, perda: 0, n: 0 };
   const fDesloc = (m: Cidadao, emp: Empresa): number => {
-    if (!custoDesloc) return 1;
+    const social = fatorTrabalhoSocial(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
+    if (!custoDesloc) return social;
     const r = fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
     deslocAcc.horas += r.horas;
     deslocAcc.perda += 1 - r.fator;
     deslocAcc.n++;
-    return r.fator;
+    return r.fator * social;
   };
 
   // 0. State Institutions: Classe Política & Concurso Público
@@ -8316,6 +8342,8 @@ function executarUmDiaMutavel(
       dividaPublica: Number(estado.dividaPublica.toFixed(2)),
       caixaGoverno: Number(estado.caixaGoverno.toFixed(2)),
       escassezPct,
+      satisfacaoMedia: estado.dinamicaSocial ? estado.humorPopular?.satisfacaoMedia : undefined,
+      pctProtestando: estado.dinamicaSocial ? estado.humorPopular?.pctProtestando : undefined,
       pctRiquezaTop1: dist.pctTop1,
       pctRiquezaTop10: dist.pctTop10,
       pctRiquezaMediaAlta: dist.pctMediaAlta,
@@ -8405,6 +8433,10 @@ function executarUmDiaMutavel(
       perdaMedia: Number((deslocAcc.perda / deslocAcc.n).toFixed(3)),
       trabalhadores: deslocAcc.n,
     };
+  }
+  // Dinâmica social (opcional): satisfação, protestos, greves e revoltas
+  if (estado.dinamicaSocial) {
+    atualizarDinamicaSocial(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
   }
 }
 

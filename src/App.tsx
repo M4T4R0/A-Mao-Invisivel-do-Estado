@@ -38,6 +38,7 @@ import {
   POPULACAO_INICIAL_PADRAO,
   Profissao,
   sortearMapaSeed,
+  calcularPibMes,
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { EmpresaPanel } from './components/EmpresaPanel';
@@ -47,6 +48,8 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { DinamicaSocialPanel } from './components/DinamicaSocialPanel';
+import { detalharSatisfacao, montarContexto, RespostaRevolta } from './engine/dinamicaSocial';
 import { ImpostosAvancadosPanel } from './components/ImpostosAvancadosPanel';
 import { DividaPanel } from './components/DividaPanel';
 import { FichaMini } from './components/FichaMini';
@@ -347,6 +350,22 @@ export default function App() {
       setEstado((prev) => alterarPoliticaLazer(prev, campos));
     },
     []
+  );
+
+  const handleChangeDinamicaSocial = useCallback(
+    (campos: { dinamicaSocial?: boolean; repressaoPct?: number; respostaRevolta?: RespostaRevolta }) => {
+      setEstado((prev) => ({ ...prev, ...campos }));
+    },
+    []
+  );
+
+  const detalheSatisfacao = useCallback(
+    (c: import('./engine/simulation').Cidadao) => {
+      if (!estado.dinamicaSocial) return null;
+      const adultos = estado.cidadaos.filter((x) => x.vivo && x.idadeDias >= 16 * 365);
+      return detalharSatisfacao(estado, c, montarContexto(estado, adultos, calcularPibMes(estado)));
+    },
+    [estado]
   );
 
   const handleChangeServicosPublicos = useCallback(
@@ -850,6 +869,7 @@ export default function App() {
             casas={estado.casas ?? []}
             onSelectCasa={setCasaSelId}
             faseDia={faseDia}
+            detalheSatisfacao={detalheSatisfacao}
           />
 
           <GovernmentPanel
@@ -899,6 +919,7 @@ export default function App() {
             <DividaPanel estado={estado} onCalote={handleCalote} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+            <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
           </GovernmentPanel>
 
           <PublicFinancePanel

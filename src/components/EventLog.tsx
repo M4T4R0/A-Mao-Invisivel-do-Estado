@@ -9,6 +9,7 @@ const TIPO_LABEL: Record<LogTipo, { texto: string; cor: string }> = {
   politica: { texto: 'Política Pública', cor: 'text-sky-400' },
   inflacao: { texto: 'Inflação & Moeda', cor: 'text-amber-400' },
   crise: { texto: 'Crise Social', cor: 'text-rose-400' },
+  social: { texto: 'Povo', cor: 'text-orange-400' },
   mercado: { texto: 'Mercado', cor: 'text-cyan-300' },
   demografia: { texto: 'Demografia', cor: 'text-emerald-400' },
   construcao: { texto: 'Arquitetura & Casas', cor: 'text-violet-300' },
