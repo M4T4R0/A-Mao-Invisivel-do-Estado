@@ -119,6 +119,8 @@ export interface Empresa {
   donoId: number;
   caixa: number;
   dividaBanco: number;
+  /** Meses seguidos em que a empresa não conseguiu pagar o juro do banco (o juro foi somado à dívida). */
+  mesesSemPagarJuros?: number;
   salarioBase: number;
   proLabore: number;
   precoFator: number;
@@ -592,6 +594,10 @@ export interface EstadoSimulacao {
   alavancagemBancos: number;
   /** Juro de mercado dos empréstimos, ao mês (0.02 = 2% a.m.). Também remunera a dívida pública. */
   jurosEmprestimoMes: number;
+  /** Juro que o banco recebeu em dinheiro das empresas no mês corrente (ainda acumulando). */
+  jurosRecebidosBancoCiclo?: number;
+  /** Juro que o banco recebeu em dinheiro no último mês fechado: é o que ele pode repassar à poupança. */
+  jurosRecebidosBancoMes?: number;
   /** Juro pago à poupança, ao mês. */
   jurosPoupancaMes: number;
   /**
@@ -795,6 +801,8 @@ export const ALAVANCAGEM_BANCOS_MIN = 1;
 export const ALAVANCAGEM_BANCOS_MAX = 50;
 const JUROS_EMPRESTIMO_INICIAL_MES = 0.02;
 export const SELIC_INICIAL_PCT = 7.5;
+/** Meses seguidos sem pagar o juro do banco até a empresa ir à falência (o banco dá baixa no que sobrar). */
+export const MESES_SEM_PAGAR_JUROS_FALENCIA = 6;
 export const META_INFLACAO_PADRAO_PCT = 3;
 export const SELIC_MIN_PCT = 0;
 /** Teto da Selic: em hiperinflação o juro básico vai a centenas de % (Argentina chegou a 133% em 2023). */
@@ -2486,8 +2494,13 @@ function executarMercadoBancario(
   // O banco só paga de rendimento o que recebe: juro dos empréstimos às empresas e juro dos títulos do
   // Tesouro. Sem essa trava, uma Selic alta fazia a poupança render do nada, o saldo crescia sem lastro
   // (dinheiro criado do ar), os preços disparavam e o Copom subia a Selic ainda mais.
-  const receitaJurosMes =
-    estado.creditoBancarioTotal * estado.jurosEmprestimoMes + estado.dividaPublica * selicMes;
+  // Conta só o juro que entrou de fato no caixa no último mês: juro não pago é somado à dívida da empresa,
+  // e repassar esse juro "no papel" criava poupança sem dinheiro por trás (a hiperinflação das rodadas longas).
+  if (fechamentoMes) {
+    estado.jurosRecebidosBancoMes = estado.jurosRecebidosBancoCiclo ?? 0;
+    estado.jurosRecebidosBancoCiclo = 0;
+  }
+  const receitaJurosMes = (estado.jurosRecebidosBancoMes ?? 0) + estado.dividaPublica * selicMes;
   const jurosPoupancaFinanciavel = receitaJurosMes / Math.max(1, estado.depositosBanco);
   estado.jurosPoupancaMes = Number(Math.min(jurosPoupancaDesejado, jurosPoupancaFinanciavel).toFixed(4));
   calcularJuroNatural(estado, vivos);
@@ -6840,8 +6853,12 @@ function executarUmDiaMutavel(
           emp.caixa -= amort;
           emp.dividaBanco = Math.max(0, emp.dividaBanco - amort);
           estado.reservaBanco += amort;
+          // Só o juro pago em dinheiro vira receita do banco (e pode render a poupança)
+          estado.jurosRecebidosBancoCiclo = (estado.jurosRecebidosBancoCiclo ?? 0) + Math.min(amort, juros);
+          emp.mesesSemPagarJuros = 0;
         } else {
           emp.ciclosPrejuizo += 1;
+          emp.mesesSemPagarJuros = (emp.mesesSemPagarJuros ?? 0) + 1;
         }
       }
 
@@ -6992,7 +7009,13 @@ function executarUmDiaMutavel(
         }
       }
 
-      if (!emp.estatal && emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) {
+      // Falência por dívida: sem caixa nem estoque, ou 6 meses seguidos sem pagar o juro do banco (a dívida
+      // só crescia no papel). Sem a segunda regra, a empresa zumbi devia trilhões e o banco contava isso como ativo.
+      const dividaImpagavel = emp.dividaBanco > 0 && (emp.mesesSemPagarJuros ?? 0) >= MESES_SEM_PAGAR_JUROS_FALENCIA;
+      if (
+        !emp.estatal &&
+        ((emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) || dividaImpagavel)
+      ) {
         contarFechamento(estado, 'falencia_divida', emp);
         emp.ativa = false;
         estado.falencias += 1;
@@ -7036,7 +7059,9 @@ function executarUmDiaMutavel(
         adicionarLog(
           estado,
           'empresa',
-          `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} encerrou atividades; funcionários ficaram desempregados.`
+          dividaImpagavel
+            ? `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} passou ${MESES_SEM_PAGAR_JUROS_FALENCIA} meses sem pagar o juro do banco e encerrou atividades; o banco deu baixa na dívida que ninguém vai pagar.`
+            : `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} encerrou atividades; funcionários ficaram desempregados.`
         );
         continue;
       }

@@ -69,6 +69,7 @@ import type { MapaSerial } from './engine/terreno';
 import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
+import { moedaCurta, pctCurto } from './utils/formato';
 
 type Fase = 'preparando' | 'rodando';
 
@@ -505,11 +506,11 @@ export default function App() {
               <div className="px-3 py-2">
                 <div className="text-[11px] text-slate-400">Comida na prateleira</div>
                 <div className="text-base font-semibold font-mono-tabular text-sky-400">
-                  ${estado.precoMedioComida.toFixed(2)}
+                  {moedaCurta(estado.precoMedioComida, 2)}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
                   {inflacaoDoCopom(estado).medida
-                    ? `Infl. ${inflacaoDoCopom(estado).valor.toFixed(1).replace('.', ',')}%`
+                    ? `Infl. ${pctCurto(inflacaoDoCopom(estado).valor)}`
                     : `${estado.estoqueTotalLojas} em estoque`}{' '}
                   · Selic {(estado.selicAnualPct ?? 0).toFixed(2).replace('.', ',')}%
                 </div>
@@ -517,7 +518,7 @@ export default function App() {
               <div className="hidden lg:block px-3 py-2">
                 <div className="text-[11px] text-slate-400">Trabalho</div>
                 <div className="text-base font-semibold font-mono-tabular text-violet-300">
-                  {estado.salarioMedioMensal > 0 ? `$${estado.salarioMedioMensal}/mês` : '—'}
+                  {estado.salarioMedioMensal > 0 ? `${moedaCurta(estado.salarioMedioMensal)}/mês` : '—'}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular">
                   Desemp. {estado.taxaDesempregoPct.toFixed(1)}%
@@ -535,10 +536,10 @@ export default function App() {
               <div className="hidden lg:block px-3 py-2">
                 <div className="text-[11px] text-slate-400">Dinheiro total</div>
                 <div className="text-base font-semibold font-mono-tabular text-amber-400">
-                  ${resumo.dinheiroCirculacao.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                  {moedaCurta(resumo.dinheiroCirculacao)}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular">
-                  No banco ${(estado.depositosBanco || 0).toFixed(0)} · Dívida ${estado.dividaPublica.toFixed(0)}
+                  No banco {moedaCurta(estado.depositosBanco || 0)} · Dívida {moedaCurta(estado.dividaPublica)}
                 </div>
               </div>
               <div className="px-3 py-2" title="Dinheiro disponível no cofre do governo agora (fora a conta da previdência no banco). Embaixo: dívida pública em % do PIB anual.">
@@ -546,7 +547,7 @@ export default function App() {
                 <div
                   className={`text-base font-semibold font-mono-tabular ${estado.caixaGoverno < 0 ? 'text-rose-400' : 'text-emerald-300'}`}
                 >
-                  ${Math.round(estado.caixaGoverno).toLocaleString('pt-BR')}
+                  {moedaCurta(estado.caixaGoverno)}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
                   Dívida ${dividaPctPib(estado) === null ? '—' : `${dividaPctPib(estado)!.toFixed(0)}% do PIB`}
@@ -566,12 +567,12 @@ export default function App() {
               >
                 <div className="text-[11px] text-slate-400">Impostômetro · ano {anoAtual}</div>
                 <div className="text-base font-semibold font-mono-tabular text-rose-300">
-                  ${Math.round(totalImpostometro(estado.impostometro)).toLocaleString('pt-BR')}
+                  {moedaCurta(totalImpostometro(estado.impostometro))}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
                   {estado.impostometro?.anoAnterior != null
-                    ? `Ano passado $${Math.round(estado.impostometro.anoAnterior).toLocaleString('pt-BR')}`
-                    : `Total $${Math.round(estado.impostometro?.totalGeral ?? 0).toLocaleString('pt-BR')}`}
+                    ? `Ano passado ${moedaCurta(estado.impostometro.anoAnterior)}`
+                    : `Total ${moedaCurta(estado.impostometro?.totalGeral ?? 0)}`}
                 </div>
               </div>
             </section>

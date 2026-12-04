@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { creditoPublicoBloqueado, dividaPctPib, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
+import { moedaCurta, pctCurto } from '../utils/formato';
 
-const pct = (v: number, casas = 1) => `${v.toFixed(casas).replace('.', ',')}%`;
+const pct = (v: number, casas = 1) => pctCurto(v, casas);
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
-const dinheiro = (v: number) => `$${Math.round(v).toLocaleString('pt-BR')}`;
+const dinheiro = (v: number) => moedaCurta(v);
 
 const Card: React.FC<{
   titulo: string;
@@ -14,7 +15,7 @@ const Card: React.FC<{
 }> = ({ titulo, valor, cor, linhas, ajuda }) => (
   <div className="px-3 py-2.5" title={ajuda}>
     <div className="text-[11px] text-slate-400">{titulo}</div>
-    <div className={`text-base font-semibold font-mono-tabular ${cor}`}>{valor}</div>
+    <div className={`truncate text-base font-semibold font-mono-tabular ${cor}`}>{valor}</div>
     {linhas.map((l) => (
       <div key={l} className="truncate text-[11px] text-slate-400 font-mono-tabular">
         {l}
