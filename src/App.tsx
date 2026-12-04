@@ -12,6 +12,9 @@ import {
   alterarPrevidencia,
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
+  alterarPoliticaFiscal,
+  estatizarEmpresas,
+  PoliticaFiscal,
   PoliticaLazer,
   PeriodoDia,
   inflacaoDoCopom,
@@ -38,6 +41,7 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { ImpostosAvancadosPanel } from './components/ImpostosAvancadosPanel';
 import { FichaMini } from './components/FichaMini';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
@@ -230,6 +234,14 @@ export default function App() {
     },
     []
   );
+
+  const handleChangeFiscal = useCallback((campos: Partial<PoliticaFiscal>) => {
+    setEstado((prev) => alterarPoliticaFiscal(prev, campos));
+  }, []);
+
+  const handleEstatizar = useCallback((ids: number[], indenizacaoPct: number) => {
+    setEstado((prev) => estatizarEmpresas(prev, ids, indenizacaoPct));
+  }, []);
 
   const handleChangePoliticaLazer = useCallback(
     (campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }) => {
@@ -692,6 +704,7 @@ export default function App() {
             <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
             <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+            <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
           </GovernmentPanel>
 

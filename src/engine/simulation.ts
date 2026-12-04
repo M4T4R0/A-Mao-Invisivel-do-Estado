@@ -137,6 +137,8 @@ export interface Empresa {
   producaoDia?: number;
   capacidadeProducao?: number;
   producaoTotal?: number;
+  /** Empresa pública: sem lucro, o Estado cobre os prejuízos e fica com o lucro. */
+  estatal?: boolean;
 }
 
 export type TipoCapitalId =
@@ -352,7 +354,7 @@ export interface Cidadao {
   vendasRealizadas: number;
   ultimoDiaFilho: number;
   filhosGerados: number;
-  causaMorte?: 'fome' | 'velhice';
+  causaMorte?: 'fome' | 'velhice' | 'emigrou';
   vivo: boolean;
   x: number;
   y: number;
@@ -468,6 +470,9 @@ export interface EstadoSimulacao {
   politicaLazer?: PoliticaLazer;
   /** Imposto extra sobre o lazer, em % do preço (imposto do pecado). */
   impostoLazerPct?: number;
+  /** Modo fiscal avançado (tributos separados) e quanto cada um já arrecadou. */
+  fiscal?: PoliticaFiscal;
+  arrecadacaoFiscal?: ArrecadacaoFiscal;
   totalImpostoLazer?: number;
   totalSubsidioLazer?: number;
   visitasLazerMes?: number;
@@ -783,7 +788,9 @@ function somarDepositos(estado: EstadoSimulacao, vivos: Cidadao[]): number {
  * do trabalhador, guardado no banco. Quem já tem 65+ não contribui. Devolve o total descontado.
  */
 function descontarPrevidencia(estado: EstadoSimulacao, c: Cidadao, salario: number): number {
-  if (salario <= 0 || c.idadeDias >= 65 * 365) return 0;
+  if (salario <= 0) return 0;
+  const ir = descontarIR(estado, salario);
+  if (c.idadeDias >= 65 * 365) return ir;
   const estatal = temPrevidenciaEstatal(estado) ? salario * (estado.contribuicaoEstatalPct / 100) : 0;
   const privada = temPrevidenciaPrivada(estado) ? salario * (estado.contribuicaoPrivadaPct / 100) : 0;
   if (estatal > 0) {
@@ -801,7 +808,7 @@ function descontarPrevidencia(estado: EstadoSimulacao, c: Cidadao, salario: numb
     estado.reservaBanco += privada;
     estado.depositosBanco += privada;
   }
-  return estatal + privada;
+  return estatal + privada + ir;
 }
 
 export function temPrevidenciaEstatal(estado: EstadoSimulacao): boolean {
@@ -3303,6 +3310,419 @@ function montarRotinaBase(
     : { manha: trabalho(tManha), tarde: compraPt(`${trabalha ? 'Depois do trabalho' : 'À tarde'}: ${compra}${sufixo}`), noite };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// MODO FISCAL AVANÇADO: o jogador mexe em cada tributo separadamente (tudo em %).
+// No modo simples só existe a alíquota global (aliquotaImposto). No avançado a alíquota global passa a ser
+// o IVA (imposto sobre vendas) e os demais tributos se somam a ele.
+// ─────────────────────────────────────────────────────────────────────────────
+export interface PoliticaFiscal {
+  avancado: boolean;
+  /** IGF: % ao ano sobre o patrimônio acima do teto (cobrado todo mês, 1/12). */
+  igfPct: number;
+  /** Teto do IGF em anos de salário médio privado (patrimônio acima disso paga). */
+  igfTetoAnos: number;
+  /** Imposto sobre o lucro da empresa (% do lucro do mês). */
+  lucroEmpresaPct: number;
+  /** Imposto sobre dividendos (% do que a empresa distribui ao dono). */
+  dividendosPct: number;
+  /** Imposto sobre herança (% do espólio). */
+  herancaPct: number;
+  /** Encargos da folha: % do salário pago pela empresa ao Estado. */
+  folhaPct: number;
+  /** IR progressivo: isento até X% do salário médio; alíquota média até 2,5x o salário médio; alta acima disso. */
+  irIsencaoPct: number;
+  irMediaPct: number;
+  irAltaPct: number;
+  /** IVA / imposto sobre vendas (substitui a alíquota global). */
+  ivaPct: number;
+  /** CPMF: % sobre a movimentação das empresas (vendas recebidas e salários pagos). */
+  cpmfPct: number;
+  /** Salário mínimo: % do piso de sobrevivência (0 = sem piso legal). */
+  salarioMinimoPct: number;
+  /** Subsídio da comida: % do preço pago pelo Estado na compra. */
+  subsidioComidaPct: number;
+  /** Quanto o Estado paga ao dono numa estatização, em % do valor de mercado. */
+  indenizacaoPct: number;
+}
+
+export interface ArrecadacaoFiscal {
+  igf: number;
+  lucros: number;
+  dividendos: number;
+  heranca: number;
+  folha: number;
+  ir: number;
+  cpmf: number;
+  subsidioComida: number;
+  indenizacoes: number;
+  aportesEstatais: number;
+  lucroEstatais: number;
+  emigrados: number;
+  capitalFugido: number;
+  empresasFechadasFuga: number;
+}
+
+export function fiscalPadrao(ivaPct: number): PoliticaFiscal {
+  return {
+    avancado: false,
+    igfPct: 0,
+    igfTetoAnos: 15,
+    lucroEmpresaPct: 0,
+    dividendosPct: 0,
+    herancaPct: Math.round(ivaPct * 0.25),
+    folhaPct: 0,
+    irIsencaoPct: 60,
+    irMediaPct: 0,
+    irAltaPct: 0,
+    ivaPct,
+    cpmfPct: 0,
+    salarioMinimoPct: 0,
+    subsidioComidaPct: 0,
+    indenizacaoPct: 100,
+  };
+}
+
+export function arrecadacaoFiscalVazia(): ArrecadacaoFiscal {
+  return {
+    igf: 0,
+    lucros: 0,
+    dividendos: 0,
+    heranca: 0,
+    folha: 0,
+    ir: 0,
+    cpmf: 0,
+    subsidioComida: 0,
+    indenizacoes: 0,
+    aportesEstatais: 0,
+    lucroEstatais: 0,
+    emigrados: 0,
+    capitalFugido: 0,
+    empresasFechadasFuga: 0,
+  };
+}
+
+/** Política fiscal só quando o modo avançado está ligado. */
+export function fiscalAvancado(estado: EstadoSimulacao): PoliticaFiscal | null {
+  return estado.fiscal && estado.fiscal.avancado ? estado.fiscal : null;
+}
+
+function registrarFiscal(estado: EstadoSimulacao, chave: keyof ArrecadacaoFiscal, valor: number, aoCaixa = true): void {
+  if (valor <= 0) return;
+  if (!estado.arrecadacaoFiscal) estado.arrecadacaoFiscal = arrecadacaoFiscalVazia();
+  estado.arrecadacaoFiscal[chave] += valor;
+  if (aoCaixa) {
+    estado.caixaGoverno += valor;
+    estado.arrecadacaoCiclo += valor;
+  }
+}
+
+/** IR progressivo (marginal) sobre um rendimento mensal. */
+function calcularIR(estado: EstadoSimulacao, rendimento: number): number {
+  const f = fiscalAvancado(estado);
+  if (!f || rendimento <= 0 || (f.irMediaPct <= 0 && f.irAltaPct <= 0)) return 0;
+  const media = Math.max(40, estado.salarioMedioPrivado || 195);
+  const isento = media * (f.irIsencaoPct / 100);
+  const alto = Math.max(isento + 1, media * 2.5);
+  const ir =
+    Math.max(0, Math.min(rendimento, alto) - isento) * (f.irMediaPct / 100) +
+    Math.max(0, rendimento - alto) * (f.irAltaPct / 100);
+  return Math.min(ir, rendimento * 0.8);
+}
+
+function descontarIR(estado: EstadoSimulacao, rendimento: number): number {
+  const ir = calcularIR(estado, rendimento);
+  if (ir > 0) registrarFiscal(estado, 'ir', ir);
+  return ir;
+}
+
+/** Carga total sobre o lucro do empresário (imposto da empresa + dividendos), de 0 a 1. */
+function cargaSobreLucro(estado: EstadoSimulacao): number {
+  const f = fiscalAvancado(estado);
+  if (!f) return 0;
+  return 1 - (1 - f.lucroEmpresaPct / 100) * (1 - f.dividendosPct / 100);
+}
+
+/** Empresas estatais não visam lucro: margem mínima. */
+function aplicarEstatais(estado: EstadoSimulacao): void {
+  for (const e of estado.empresas) if (e.estatal && e.ativa) e.margemLucro = 0.02;
+}
+
+/** Fecha a empresa (fuga de capital, carga fiscal): paga o banco, demite todos; o resto fica com `destino`. */
+function encerrarEmpresaFiscal(
+  estado: EstadoSimulacao,
+  emp: Empresa,
+  porId: Map<number, Cidadao>,
+  sobraParaDono: boolean
+): void {
+  const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
+  estado.reservaBanco += pagoBanco;
+  const sobra = Math.max(0, emp.caixa - pagoBanco);
+  const dono = porId.get(emp.donoId);
+  if (dono && sobraParaDono && sobra > 0) {
+    dono.dinheiro += sobra;
+    dono.totalGanho += sobra;
+  }
+  emp.caixa = 0;
+  emp.dividaBanco = 0;
+  for (const fid of emp.funcionariosIds) {
+    const f = porId.get(fid);
+    if (!f) continue;
+    f.empresaId = null;
+    f.cargo = 'Desempregado';
+    f.diasDesempregado = 0;
+    f.adiantamentoCiclo = 0;
+    f.salarioMensal = 0;
+    f.ultimaAcao = `Desempregado: ${emp.nome} fechou as portas`;
+  }
+  emp.funcionariosIds = [];
+  emp.ativa = false;
+  if (dono) {
+    dono.empresaId = null;
+    dono.cargo = 'Desempregado';
+    dono.diasDesempregado = 0;
+    dono.adiantamentoCiclo = 0;
+    dono.salarioMensal = 0;
+  }
+}
+
+/** Mensal: cobra o IGF dos patrimônios acima do teto. */
+function cobrarIGF(estado: EstadoSimulacao, vivos: Cidadao[], empresasById: Map<number, Empresa>): void {
+  const f = fiscalAvancado(estado);
+  if (!f || f.igfPct <= 0) return;
+  const teto = igfTeto(estado);
+  for (const c of vivos) {
+    if (c.idadeDias < 18 * 365 || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
+    const emp = c.cargo === 'Dono / CEO' && c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
+    const patr = c.dinheiro + (c.poupanca || 0) + (emp && !emp.estatal ? emp.valorMercado : 0);
+    if (patr <= teto) continue;
+    let devido = ((patr - teto) * f.igfPct) / 100 / 12;
+    // Paga do bolso; depois da poupança; por fim o dono tira da empresa (até metade do caixa)
+    let pago = Math.min(devido, Math.max(0, c.dinheiro));
+    c.dinheiro -= pago;
+    devido -= pago;
+    if (devido > 0.01 && (c.poupanca || 0) > 0) {
+      const saque = sacarPoupanca(estado, c, devido);
+      pago += saque;
+      devido -= saque;
+    }
+    if (devido > 0.01 && emp) {
+      const tira = Math.min(devido, Math.max(0, emp.caixa) * 0.5);
+      emp.caixa -= tira;
+      pago += tira;
+    }
+    if (pago > 0) {
+      c.totalGasto += pago;
+      registrarFiscal(estado, 'igf', pago);
+    }
+  }
+}
+
+export function igfTeto(estado: EstadoSimulacao): number {
+  const f = estado.fiscal;
+  return Math.max(60, (estado.salarioMedioPrivado || 195) * 12 * (f?.igfTetoAnos ?? 15));
+}
+
+/** Mensal, depois das mortes: quem tem fortuna acima do teto e é muito taxado vende tudo e vai embora com a família. */
+function executarFugaECarga(estado: EstadoSimulacao, sobreviventes: Cidadao[], porId: Map<number, Cidadao>): void {
+  const f = fiscalAvancado(estado);
+  if (!f) return;
+  if (!estado.arrecadacaoFiscal) estado.arrecadacaoFiscal = arrecadacaoFiscalVazia();
+  const empresasById = new Map<number, Empresa>(estado.empresas.filter((e) => e.ativa).map((e) => [e.id, e]));
+
+  // 1. Fuga de capitais por causa do IGF
+  if (f.igfPct > 1) {
+    const teto = igfTeto(estado);
+    const pFuga = limitar((f.igfPct - 1) / 8, 0, 0.5);
+    let saidas = 0;
+    for (const c of sobreviventes) {
+      if (!c.vivo || saidas >= 3) continue;
+      if (c.idadeDias < 18 * 365 || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
+      const emp = c.cargo === 'Dono / CEO' && c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
+      const patr = c.dinheiro + (c.poupanca || 0) + (emp && !emp.estatal ? emp.valorMercado : 0);
+      if (patr <= teto || Math.random() >= pFuga) continue;
+
+      // Família que vai junto: filhos menores ou da mesma casa, mais o outro genitor
+      const familia = new Map<number, Cidadao>();
+      familia.set(c.id, c);
+      for (const fid of c.filhosIds) {
+        const filho = porId.get(fid);
+        if (!filho || !filho.vivo || filho.cargo === 'Dono / CEO' || filho.cargo === 'Político') continue;
+        if (filho.idadeDias < 18 * 365 || (c.casaId != null && filho.casaId === c.casaId)) {
+          familia.set(filho.id, filho);
+          const outro = [filho.paiId, filho.maeId].find((id) => id !== null && id !== c.id);
+          const par = outro != null ? porId.get(outro) : undefined;
+          if (par && par.vivo && par.cargo !== 'Dono / CEO' && par.cargo !== 'Político' && par.cargo !== 'Servidor Público') {
+            familia.set(par.id, par);
+          }
+        }
+      }
+      if (emp) {
+        const valorEmpresa = emp.valorMercado + Math.max(0, emp.caixa - emp.dividaBanco);
+        encerrarEmpresaFiscal(estado, emp, porId, false);
+        estado.arrecadacaoFiscal!.capitalFugido += valorEmpresa;
+        estado.arrecadacaoFiscal!.empresasFechadasFuga += 1;
+      }
+      let levado = 0;
+      for (const m of familia.values()) {
+        const dep = (m.poupanca || 0) + (m.fundoPrevidencia || 0);
+        const saque = Math.min(dep, Math.max(0, estado.reservaBanco));
+        estado.reservaBanco -= saque;
+        levado += Math.max(0, m.dinheiro) + saque;
+        m.dinheiro = 0;
+        m.poupanca = 0;
+        m.fundoPrevidencia = 0;
+        // Sai do emprego (se for empregado de outra empresa)
+        if (m.empresaId !== null && m.cargo !== 'Dono / CEO') {
+          const eAnt = estado.empresas.find((e) => e.id === m.empresaId);
+          if (eAnt) eAnt.funcionariosIds = eAnt.funcionariosIds.filter((id) => id !== m.id);
+        }
+        m.empresaId = null;
+        m.vivo = false;
+        m.causaMorte = 'emigrou';
+        m.ultimaAcao = `Emigrou do país (fuga de capitais por causa do IGF)`;
+      }
+      estado.arrecadacaoFiscal!.emigrados += familia.size;
+      estado.arrecadacaoFiscal!.capitalFugido += levado;
+      saidas += 1;
+      adicionarLog(
+        estado,
+        'crise',
+        `Dia ${estado.dia}: FUGA DE CAPITAIS — ${c.nome}${emp ? ` fechou ${emp.nome}` : ''} e deixou o país com ${familia.size - 1 > 0 ? `a família (${familia.size} pessoas)` : 'a fortuna'}, levando $${levado.toFixed(0)}.`
+      );
+    }
+  }
+
+  // 2. Carga sobre o lucro tão alta que o empresário joga a toalha
+  const carga = cargaSobreLucro(estado);
+  if (carga >= 0.8) {
+    for (const emp of estado.empresas) {
+      if (!emp.ativa || emp.estatal || Math.random() >= 0.06) continue;
+      const dono = porId.get(emp.donoId);
+      if (!dono || !dono.vivo) continue;
+      encerrarEmpresaFiscal(estado, emp, porId, true);
+      dono.ultimaAcao = `Fechou ${emp.nome}: a tributação sobre o lucro não compensa`;
+      adicionarLog(
+        estado,
+        'empresa',
+        `Dia ${estado.dia}: ${emp.nome} fechou — impostos sobre lucros e dividendos (${(carga * 100).toFixed(0)}% do lucro) inviabilizaram o negócio.`
+      );
+    }
+  }
+}
+
+/** Custo para o Estado estatizar uma empresa (indenização + dívida com o banco assumida). */
+export function custoEstatizacao(emp: Empresa, indenizacaoPct: number): number {
+  return Math.round((emp.valorMercado * indenizacaoPct) / 100 + emp.dividaBanco);
+}
+
+function estatizarMutavel(estado: EstadoSimulacao, emp: Empresa, indenizacaoPct: number): boolean {
+  if (!emp.ativa || emp.estatal) return false;
+  const custo = custoEstatizacao(emp, indenizacaoPct);
+  if (estado.caixaGoverno < custo) return false;
+  const dono = estado.cidadaos.find((c) => c.id === emp.donoId);
+  const indenizacao = (emp.valorMercado * indenizacaoPct) / 100;
+  estado.caixaGoverno -= custo;
+  estado.reservaBanco += emp.dividaBanco;
+  emp.dividaBanco = 0;
+  if (dono) {
+    dono.dinheiro += indenizacao;
+    dono.totalGanho += indenizacao;
+    dono.ultimaAcao = `${emp.nome} foi estatizada (indenização $${indenizacao.toFixed(0)}); segue como gestor`;
+  }
+  emp.estatal = true;
+  emp.margemLucro = 0.02;
+  registrarFiscal(estado, 'indenizacoes', custo, false);
+  return true;
+}
+
+function clonarParaFiscal(estadoAtual: EstadoSimulacao): EstadoSimulacao {
+  return {
+    ...estadoAtual,
+    cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c })),
+    empresas: estadoAtual.empresas.map((e) => ({ ...e })),
+    logs: [...estadoAtual.logs],
+    fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
+    arrecadacaoFiscal: { ...(estadoAtual.arrecadacaoFiscal ?? arrecadacaoFiscalVazia()) },
+  };
+}
+
+export function estatizarEmpresas(
+  estadoAtual: EstadoSimulacao,
+  ids: number[],
+  indenizacaoPct: number
+): EstadoSimulacao {
+  const estado = clonarParaFiscal(estadoAtual);
+  let feitas = 0;
+  let semCaixa = 0;
+  for (const id of ids) {
+    const emp = estado.empresas.find((e) => e.id === id);
+    if (!emp) continue;
+    if (estatizarMutavel(estado, emp, indenizacaoPct)) {
+      feitas += 1;
+      adicionarLog(estado, 'politica', `Dia ${estado.dia}: o Estado estatizou ${emp.nome} pagando ${indenizacaoPct}% do valor de mercado.`);
+    } else if (emp.ativa && !emp.estatal) semCaixa += 1;
+  }
+  if (semCaixa > 0) {
+    adicionarLog(estado, 'politica', `Dia ${estado.dia}: sem caixa para estatizar ${semCaixa} empresa(s) (indenização + dívidas).`);
+  }
+  return feitas > 0 || semCaixa > 0 ? estado : estadoAtual;
+}
+
+const LIMITES_FISCAL: Record<Exclude<keyof PoliticaFiscal, 'avancado'>, [number, number]> = {
+  igfPct: [0, 10],
+  igfTetoAnos: [2, 60],
+  lucroEmpresaPct: [0, 90],
+  dividendosPct: [0, 90],
+  herancaPct: [0, 90],
+  folhaPct: [0, 80],
+  irIsencaoPct: [0, 200],
+  irMediaPct: [0, 60],
+  irAltaPct: [0, 80],
+  ivaPct: [0, 150],
+  cpmfPct: [0, 3],
+  salarioMinimoPct: [0, 400],
+  subsidioComidaPct: [0, 90],
+  indenizacaoPct: [0, 200],
+};
+
+export function alterarPoliticaFiscal(
+  estadoAtual: EstadoSimulacao,
+  campos: Partial<PoliticaFiscal>
+): EstadoSimulacao {
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    logs: [...estadoAtual.logs],
+    fiscal: { ...(estadoAtual.fiscal ?? fiscalPadrao(estadoAtual.aliquotaImposto)) },
+    arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ?? arrecadacaoFiscalVazia(),
+  };
+  const f = estado.fiscal!;
+  if (campos.avancado !== undefined && campos.avancado !== f.avancado) {
+    f.avancado = campos.avancado;
+    if (f.avancado) {
+      // Ao ligar, o IVA nasce igual à alíquota atual (nada muda de repente)
+      f.ivaPct = estado.aliquotaImposto;
+      f.herancaPct = Math.round(estado.aliquotaImposto * 0.25);
+      adicionarLog(estado, 'politica', `Dia ${estado.dia}: modo fiscal avançado ligado — cada tributo passa a ser ajustado separadamente.`);
+    } else {
+      estado.aliquotaImposto = Math.round(f.ivaPct);
+      adicionarLog(estado, 'politica', `Dia ${estado.dia}: voltou à alíquota global única (${estado.aliquotaImposto}%).`);
+    }
+  }
+  for (const k of Object.keys(LIMITES_FISCAL) as (keyof typeof LIMITES_FISCAL)[]) {
+    const v = campos[k];
+    if (v === undefined) continue;
+    const [mn, mx] = LIMITES_FISCAL[k];
+    f[k] = Math.round(limitar(v, mn, mx) * 10) / 10;
+  }
+  if (campos.ivaPct !== undefined && f.avancado) {
+    estado.aliquotaImposto = Math.round(f.ivaPct);
+  }
+  if (campos.salarioMinimoPct !== undefined) {
+    adicionarLog(estado, 'politica', `Dia ${estado.dia}: salário mínimo ${f.salarioMinimoPct > 0 ? `fixado em ${f.salarioMinimoPct}% do piso de sobrevivência` : 'extinto'}.`);
+  }
+  return estado;
+}
+
 export function alterarPoliticaLazer(
   estadoAtual: EstadoSimulacao,
   campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }
@@ -3912,6 +4332,7 @@ function executarUmDiaMutavel(
   const vivosById = new Map<number, Cidadao>();
   for (const c of vivos) vivosById.set(c.id, c);
 
+  aplicarEstatais(estado);
   const empresasAtivas = estado.empresas.filter((e) => e.ativa);
   const empresasById = new Map<number, Empresa>();
   for (const e of empresasAtivas) {
@@ -5144,8 +5565,15 @@ function executarUmDiaMutavel(
 
       if (vend) {
         const preco = vend.precoVenda;
-        c.dinheiro -= preco;
-        c.totalGasto += preco;
+        // Subsídio da comida: o Estado paga parte do preço (enquanto houver caixa)
+        const subsPct = fiscalAvancado(estado)?.subsidioComidaPct ?? 0;
+        const subsidio = subsPct > 0 && estado.caixaGoverno > preco ? preco * (subsPct / 100) : 0;
+        if (subsidio > 0) {
+          estado.caixaGoverno -= subsidio;
+          registrarFiscal(estado, 'subsidioComida', subsidio, false);
+        }
+        c.dinheiro -= preco - subsidio;
+        c.totalGasto += preco - subsidio;
         c.comprasRealizadas += 1;
         c.comida += 1;
         c.comprouHoje = true;
@@ -5859,14 +6287,33 @@ function executarUmDiaMutavel(
   // 9. Monthly Cycle (Every 30 Days): Monthly Payroll, Layoffs from Overstock & Labor Market
   if (estado.dia % 30 === 0) {
 
-    const pisoSobrevivencia = Math.max(55, Math.round(115 * pressaoMonetaria));
-    // Peso do imposto nas decisões das empresas: cresce suavemente de 50% (0) a 90% (1) de alíquota
-    const pressaoFiscal = limitar((estado.aliquotaImposto - 50) / 40, 0, 1);
+    const fisc = fiscalAvancado(estado);
+    const pisoLegalSM = fisc && fisc.salarioMinimoPct > 0 ? Math.round((115 * pressaoMonetaria * fisc.salarioMinimoPct) / 100) : 0;
+    const pisoSobrevivencia = Math.max(55, Math.round(115 * pressaoMonetaria), pisoLegalSM);
+    const encargoFolha = fisc ? fisc.folhaPct / 100 : 0;
+    const cargaLucro = cargaSobreLucro(estado);
+    // Peso do imposto nas decisões das empresas: cresce suavemente de 50% (0) a 90% (1) de alíquota.
+    // No modo avançado também pesam a carga sobre o lucro (acima de 45%) e os encargos da folha (acima de 35%).
+    const pressaoFiscal = Math.max(
+      limitar((estado.aliquotaImposto - 50) / 40, 0, 1),
+      limitar((cargaLucro - 0.45) / 0.4, 0, 1),
+      limitar((encargoFolha * 100 - 35) / 50, 0, 1)
+    );
 
     for (const c of vivos) {
       c.rendaAutonomaUltimoMes = Number(c.rendaAutonomaCiclo.toFixed(2));
+      // IR progressivo também sobre a renda de quem trabalha por conta própria
+      if (fisc && c.rendaAutonomaCiclo > 0 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público') {
+        const irAut = Math.min(calcularIR(estado, c.rendaAutonomaCiclo), Math.max(0, c.dinheiro));
+        if (irAut > 0) {
+          c.dinheiro -= irAut;
+          c.totalGasto += irAut;
+          registrarFiscal(estado, 'ir', irAut);
+        }
+      }
       c.rendaAutonomaCiclo = 0;
     }
+    if (fisc) cobrarIGF(estado, vivos, empresasById);
 
     for (const emp of empresasAtivas) {
       if (!emp.ativa) continue;
@@ -5907,6 +6354,23 @@ function executarUmDiaMutavel(
       }, 0);
       emp.receitaUltimoCiclo = emp.receitaCiclo;
       emp.lucroUltimoCiclo = emp.receitaCiclo - (emp.proLabore + folhaPre);
+      if (fisc && !emp.estatal) {
+        // Imposto sobre o lucro da empresa
+        if (emp.lucroUltimoCiclo > 0 && fisc.lucroEmpresaPct > 0) {
+          const impLucro = Math.min(emp.lucroUltimoCiclo * (fisc.lucroEmpresaPct / 100), Math.max(0, emp.caixa) * 0.6);
+          emp.caixa -= impLucro;
+          registrarFiscal(estado, 'lucros', impLucro);
+        }
+      }
+      if (fisc && fisc.cpmfPct > 0) {
+        // CPMF: micro-taxa sobre o dinheiro que entra (vendas) e sai (folha) da empresa
+        const cpmf = Math.min(
+          (emp.receitaUltimoCiclo + folhaPre + emp.proLabore) * (fisc.cpmfPct / 100),
+          Math.max(0, emp.caixa) * 0.5
+        );
+        emp.caixa -= cpmf;
+        registrarFiscal(estado, 'cpmf', cpmf);
+      }
       emp.valorMercado = Math.max(
         60,
         emp.caixa + Math.max(0, emp.receitaCiclo * 2.0) + emp.funcionariosIds.length * 40
@@ -5916,14 +6380,31 @@ function executarUmDiaMutavel(
       let funcsAtivos = emp.funcionariosIds
         .map((fid) => vivosById.get(fid))
         .filter((f): f is Cidadao => Boolean(f));
-      let somaSalarios = funcsAtivos.reduce(
-        (s, f) => s + Math.max(0, f.salarioMensal - f.adiantamentoCiclo),
-        0
-      );
+      // Salário mínimo: ninguém recebe abaixo do piso legal (se a empresa não aguentar, demite)
+      if (pisoLegalSM > 0) {
+        for (const f of funcsAtivos) if (f.salarioMensal < pisoLegalSM) f.salarioMensal = pisoLegalSM;
+        emp.salarioBase = Math.max(emp.salarioBase, pisoLegalSM);
+      }
+      let somaSalarios =
+        funcsAtivos.reduce((s, f) => s + Math.max(0, f.salarioMensal - f.adiantamentoCiclo), 0) *
+        (1 + encargoFolha);
+      // Estatal: o Estado cobre a folha e o pró-labore com o caixa público
+      if (emp.estatal) {
+        const necessario = somaSalarios + emp.proLabore;
+        if (emp.caixa < necessario) {
+          const aporte = Math.min(necessario - emp.caixa, Math.max(0, estado.caixaGoverno));
+          if (aporte > 0) {
+            emp.caixa += aporte;
+            estado.caixaGoverno -= aporte;
+            registrarFiscal(estado, 'aportesEstatais', aporte, false);
+          }
+        }
+      }
 
       // If inventory is backed up (encalhe) or revenue dropped under high taxes, firm cuts staff!
       if (
         funcsAtivos.length > 0 &&
+        !emp.estatal &&
         ((emp.encalheDias >= 3 &&
           (emp.receitaUltimoCiclo < somaSalarios * 1.65 || Math.random() < pressaoFiscal)) ||
           (Math.random() < pressaoFiscal * pressaoFiscal &&
@@ -5933,7 +6414,7 @@ function executarUmDiaMutavel(
         funcsAtivos.sort((a, b) => a.esforco + a.habilidade - (b.esforco + b.habilidade));
         for (let k = 0; k < cortados && funcsAtivos.length > 0; k++) {
           const dm = funcsAtivos.shift()!;
-          somaSalarios -= Math.max(0, dm.salarioMensal - dm.adiantamentoCiclo);
+          somaSalarios -= Math.max(0, dm.salarioMensal - dm.adiantamentoCiclo) * (1 + encargoFolha);
           dm.empresaId = null;
           dm.cargo = 'Desempregado';
           dm.diasDesempregado = 0;
@@ -5973,7 +6454,7 @@ function executarUmDiaMutavel(
           let demitidos = 0;
           while (emp.caixa < somaSalarios && funcsAtivos.length > 0) {
             const dem = funcsAtivos.shift()!;
-            somaSalarios -= Math.max(0, dem.salarioMensal - dem.adiantamentoCiclo);
+            somaSalarios -= Math.max(0, dem.salarioMensal - dem.adiantamentoCiclo) * (1 + encargoFolha);
             dem.empresaId = null;
             dem.cargo = 'Desempregado';
             dem.diasDesempregado = 0;
@@ -5994,7 +6475,7 @@ function executarUmDiaMutavel(
         }
       }
 
-      if (emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) {
+      if (!emp.estatal && emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) {
         emp.ativa = false;
         estado.falencias += 1;
         // O banco recebe o caixa e cobra o resto da dívida do dono (deixando $20 para sobreviver);
@@ -6045,6 +6526,7 @@ function executarUmDiaMutavel(
       // Empresa zumbi: sem funcionários, estoque encalhado há mais de 45 dias e quase sem vendas.
       // Fecha as portas (antes ficava aberta derrubando o preço do atacado e travando o setor).
       if (
+        !emp.estatal &&
         funcsAtivos.length === 0 &&
         emp.encalheDias >= 45 &&
         emp.receitaUltimoCiclo < emp.proLabore * 0.5
@@ -6078,6 +6560,11 @@ function executarUmDiaMutavel(
         const pg = Math.min(liquidoFolha, emp.caixa);
         if (pg > 0) {
           emp.caixa -= pg;
+          if (encargoFolha > 0) {
+            const encargo = Math.min(pg * encargoFolha, Math.max(0, emp.caixa));
+            emp.caixa -= encargo;
+            registrarFiscal(estado, 'folha', encargo);
+          }
           const descontos = descontarPrevidencia(estado, f, pg);
           f.dinheiro += pg - descontos;
           f.totalGanho += pg - descontos;
@@ -6117,8 +6604,15 @@ function executarUmDiaMutavel(
         // O dono reinveste parte do lucro (antes levava 78% para casa e a empresa nunca tinha caixa para contratar)
         const lucroDono = excedente * 0.5;
         emp.caixa -= lucroDono;
-        dono.dinheiro += lucroDono;
-        dono.totalGanho += lucroDono;
+        if (emp.estatal) {
+          // Empresa pública: o lucro vai para o cofre do Estado, não para o dono
+          registrarFiscal(estado, 'lucroEstatais', lucroDono);
+        } else {
+          const impDiv = fisc ? lucroDono * (fisc.dividendosPct / 100) : 0;
+          if (impDiv > 0) registrarFiscal(estado, 'dividendos', impDiv);
+          dono.dinheiro += lucroDono - impDiv;
+          dono.totalGanho += lucroDono - impDiv;
+        }
         emp.ciclosPrejuizo = 0;
 
         const porMerito = [...funcsAtivos].sort(
@@ -6254,6 +6748,7 @@ function executarUmDiaMutavel(
 
       const empresaSaudavelParaCrescer =
         Math.random() >= pressaoFiscal &&
+        cargaLucro < 0.6 &&
         emp.ciclosPrejuizo < 1 &&
         emp.encalheDias < 3 &&
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
@@ -6848,7 +7343,10 @@ function executarUmDiaMutavel(
   // herdeiros = filhos vivos → senão pais vivos → senão irmãos vivos.
   // Com herdeiros: o Estado cobra imposto sobre herança (1/4 da alíquota geral, como o ITCMD de 4–8%).
   // Sem herdeiros: herança vacante, tudo vai para o Estado (como na lei brasileira).
-  const aliquotaHeranca = Math.min(1, Math.max(0, estado.aliquotaImposto) / 100) * 0.25;
+  const fiscHer = fiscalAvancado(estado);
+  const aliquotaHeranca = fiscHer
+    ? Math.min(0.95, fiscHer.herancaPct / 100)
+    : Math.min(1, Math.max(0, estado.aliquotaImposto) / 100) * 0.25;
   const encontrarHerdeiros = (falecido: Cidadao): Cidadao[] => {
     const filhos = falecido.filhosIds
       .map((fid) => survById.get(fid))
@@ -6980,6 +7478,7 @@ function executarUmDiaMutavel(
     if (herdeiros.length > 0) {
       const imposto = espolio * aliquotaHeranca;
       recolherAoEstado(imposto);
+      if (fiscHer) registrarFiscal(estado, 'heranca', imposto, false);
       const cota = (espolio - imposto) / herdeiros.length;
       // A poupança passa de conta para conta (não precisa sair do banco)
       const saldoBanco = (falecido.poupanca || 0) + (falecido.fundoPrevidencia || 0);
@@ -6989,6 +7488,7 @@ function executarUmDiaMutavel(
         const recebido = Math.min(impostoPoupanca, Math.max(0, estado.reservaBanco));
         estado.reservaBanco -= recebido;
         recolherAoEstado(recebido);
+        if (fiscHer) registrarFiscal(estado, 'heranca', recebido, false);
       }
       for (const h of herdeiros) {
         h.dinheiro += cota;
@@ -7012,6 +7512,10 @@ function executarUmDiaMutavel(
     falecido.fundoPrevidencia = 0;
   }
   estado.depositosBanco = somarDepositos(estado, sobreviventesPosMorte);
+  if (estado.dia % 30 === 0 && fiscalAvancado(estado)) {
+    executarFugaECarga(estado, sobreviventesPosMorte, survById);
+    estado.depositosBanco = somarDepositos(estado, estado.cidadaos.filter((c) => c.vivo));
+  }
 
   // 11c. Real Total Fertility Rate (TFR - Filhos/Mulher), Demographic Transition & Anti-Extinction (<30)
   let vivosCount = sobreviventesPosMorte.length;
@@ -7412,6 +7916,8 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
+    fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
+    arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ? { ...estadoAtual.arrecadacaoFiscal } : undefined,
     trafego: estadoAtual.trafego ? [...estadoAtual.trafego] : undefined,
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
@@ -7713,6 +8219,8 @@ export function alterarImposto(estadoAtual: EstadoSimulacao, novaAliquota: numbe
   const estado: EstadoSimulacao = {
     ...estadoAtual,
     aliquotaImposto: clamped,
+    // No modo avançado o slider global é o IVA
+    fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal, ivaPct: clamped } : undefined,
     logs: [...estadoAtual.logs],
   };
 
