@@ -1981,10 +1981,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           posMap.set(c.id, p);
         }
 
-        // Novo destino vindo da simulação. Cada mob decide sozinho quando sair (atraso), em que ritmo
-        // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
-        // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
-        const pulso = pulsoMsRef.current;
+        // Novo destino vindo da simulação. Cada mob anda num passo constante (independente da velocidade do
+        // relógio), partindo de onde está: nunca teleporta. Se o dia vira antes de chegar, segue do ponto atual
+        // para o novo destino. Cada um tem seu passo, sua hora de sair e sua curva no caminho.
         const pontoRota = c.rota ? c.rota.principal : undefined;
         const alvoX = c.targetX;
         const alvoY = c.targetY;
@@ -1998,18 +1997,28 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.dx = destino.x;
           p.dy = destino.y;
           p.t0 = time;
-          // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
-          p.jan = 0;
-          p.atraso = Math.random() * 1.3;
-          p.ritmo = 0.35 + Math.random() * 0.65;
-          p.curva = (Math.random() - 0.5) * 0.5;
+          // Passo de caminhada: ~0,012–0,02 do mapa por segundo (atravessar a cidade leva dezenas de segundos)
+          const passo = 0.012 + (p.cadencia - 120) / 90 * 0.008;
+          const distNova = Math.hypot(p.dx - p.x0, p.dy - p.y0);
+          p.jan = Math.max(400, (distNova / passo) * 1000); // duração da caminhada em ms
+          p.atraso = Math.random() * 900; // sai alguns instantes depois, cada um na sua hora (ms)
+          p.ritmo = 1;
+          p.curva = (Math.random() - 0.5) * 0.35;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
-        const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.9);
-        const inicio = p.t0 + janela * p.atraso;
-        const duracao = Math.max(200, janela * p.ritmo);
-        const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
-        const suave = k * k * (3 - 2 * k);
+        const inicio = p.t0 + p.atraso;
+        const duracao = Math.max(400, p.jan);
+        // Movimento quase linear (só suaviza a saída e a chegada), para a velocidade parecer constante
+        const kLin = Math.min(1, Math.max(0, (time - inicio) / duracao));
+        const k = kLin;
+        const ease = 0.08;
+        const vMax = 1 / (1 - ease);
+        const suave =
+          kLin < ease
+            ? (vMax * kLin * kLin) / (2 * ease)
+            : kLin > 1 - ease
+              ? 1 - (vMax * (1 - kLin) * (1 - kLin)) / (2 * ease)
+              : vMax * (kLin - ease / 2);
         const dx = p.dx - p.x0;
         const dy = p.dy - p.y0;
         const dist = Math.hypot(dx, dy);
@@ -2045,6 +2054,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
         }
         // O passeio à toa e a curva do caminho também não entram na água
+        const antesX = p.x;
+        const antesY = p.y;
         const pe = paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
         p.x = pe.x;
         p.y = pe.y;
@@ -2075,6 +2086,19 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             // No cais, anda só um pouco pelas tábuas
             p.x = ponto.shore.x + p.wx * 0.3;
             p.y = ponto.shore.y + p.wy * 0.3;
+          }
+        }
+
+        // O corpo segue o ponto desejado com velocidade máxima: se o caminho contorna a água, a rota muda,
+        // o porto muda ou a profissão muda, o mob anda até lá em vez de aparecer do outro lado (nunca teleporta)
+        {
+          const ddx = p.x - antesX;
+          const ddy = p.y - antesY;
+          const dd = Math.hypot(ddx, ddy);
+          const maxPasso = (0.035 * dtMs) / 1000;
+          if (dd > maxPasso && dtMs > 0) {
+            p.x = antesX + (ddx / dd) * maxPasso;
+            p.y = antesY + (ddy / dd) * maxPasso;
           }
         }
 
