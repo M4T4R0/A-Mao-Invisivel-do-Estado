@@ -238,7 +238,10 @@ export interface PontoRota {
   dentro: boolean;
   txt: string;
 }
-export type RotaDia = Record<PeriodoDia, PontoRota>;
+export type RotaDia = Record<PeriodoDia, PontoRota> & {
+  /** Destino físico do dia no mapa (o mob caminha devagar até lá, como antes): lazer, loja ou trabalho. */
+  principal: PontoRota;
+};
 
 export type TipoLazer = 'taverna' | 'teatro';
 export type PoliticaLazer = 'livre' | 'subsidiado' | 'proibido';
@@ -3014,23 +3017,20 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 
 
 
-export const TRAFEGO_W = 128;
-export const TRAFEGO_H = 80;
-
-const CW = TRAFEGO_W / 2;
-const CH = TRAFEGO_H / 2;
-const _dist = new Float64Array(CW * CH);
-const _prev = new Int32Array(CW * CH);
+export const TRAFEGO_W = 64;
+export const TRAFEGO_H = 40;
+const _dist = new Float64Array(TRAFEGO_W * TRAFEGO_H);
+const _prev = new Int32Array(TRAFEGO_W * TRAFEGO_H);
 const _caminhos = new Map<string, number[]>();
 
-/** Células (índices da grade fina) de uma reta entre duas células finas, por Bresenham. */
+/** Células de uma reta entre duas células (Bresenham). */
 function celulasDaReta(x0: number, y0: number, x1: number, y1: number, saida: number[]): void {
   const dx = Math.abs(x1 - x0);
   const dy = Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1;
   const sy = y0 < y1 ? 1 : -1;
   let err = dx - dy;
-  for (let n = 0; n < 400; n++) {
+  for (let n = 0; n < 200; n++) {
     saida.push(y0 * TRAFEGO_W + x0);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
@@ -3046,14 +3046,13 @@ function celulasDaReta(x0: number, y0: number, x1: number, y1: number, saida: nu
 }
 
 /**
- * Caminho mais barato entre duas células grossas (grade 64x40). Trilhas já batidas custam menos, então os mobs
- * tendem a reaproveitar o mesmo caminho: é assim que nascem as estradas principais. Devolve células da grade fina.
+ * Caminho mais barato entre duas células. Trilha já aberta por outro mob custa muito menos, então todos tendem a
+ * seguir o mesmo caminho: é assim que nascem as vias.
  */
-function caminhoPelaTrilha(gc: Float32Array, sx: number, sy: number, tx: number, ty: number): number[] {
-  const origem = sy * CW + sx;
-  const destino = ty * CW + tx;
-  const fino: number[] = [];
-  if (origem === destino) return fino;
+function caminhoPelaTrilha(g: number[], sx: number, sy: number, tx: number, ty: number): number[] {
+  const origem = sy * TRAFEGO_W + sx;
+  const destino = ty * TRAFEGO_W + tx;
+  if (origem === destino) return [origem];
   _dist.fill(Infinity);
   _prev.fill(-1);
   _dist[origem] = 0;
@@ -3102,17 +3101,17 @@ function caminhoPelaTrilha(gc: Float32Array, sx: number, sy: number, tx: number,
     }
     if (c > _dist[n]) continue;
     if (n === destino) break;
-    const nx = n % CW;
-    const ny = (n / CW) | 0;
+    const nx = n % TRAFEGO_W;
+    const ny = (n / TRAFEGO_W) | 0;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
         const mx = nx + dx;
         const my = ny + dy;
-        if (mx < 0 || my < 0 || mx >= CW || my >= CH) continue;
-        const m = my * CW + mx;
+        if (mx < 0 || my < 0 || mx >= TRAFEGO_W || my >= TRAFEGO_H) continue;
+        const m = my * TRAFEGO_W + mx;
         const passo = dx !== 0 && dy !== 0 ? 1.414 : 1;
-        const custo = c + passo / (1 + 0.1 * Math.min(30, Math.sqrt(gc[m])));
+        const custo = c + passo / (1 + 0.6 * Math.min(12, Math.sqrt(g[m])));
         if (custo < _dist[m]) {
           _dist[m] = custo;
           _prev[m] = n;
@@ -3121,62 +3120,42 @@ function caminhoPelaTrilha(gc: Float32Array, sx: number, sy: number, tx: number,
       }
     }
   }
-  const nos: number[] = [];
-  for (let n = destino; n !== -1 && nos.length < 300; n = _prev[n]) nos.push(n);
-  nos.reverse();
-  for (let i = 0; i < nos.length - 1; i++) {
-    const a = nos[i];
-    const b = nos[i + 1];
-    celulasDaReta((a % CW) * 2 + 1, ((a / CW) | 0) * 2 + 1, (b % CW) * 2 + 1, ((b / CW) | 0) * 2 + 1, fino);
-  }
-  return fino;
+  const cels: number[] = [];
+  for (let n = destino; n !== -1 && cels.length < 200; n = _prev[n]) cels.push(n);
+  return cels;
 }
 
-/** Os caminhos do dia (casa → manhã → tarde → noite → casa) viram trânsito; o tempo apaga as trilhas pouco usadas. */
+/** A viagem do dia (casa → destino → casa) vira trânsito; o tempo apaga as trilhas pouco usadas. */
 function registrarTrafego(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   if (!estado.trafego || estado.trafego.length !== TRAFEGO_W * TRAFEGO_H) {
     estado.trafego = new Array(TRAFEGO_W * TRAFEGO_H).fill(0);
     _caminhos.clear();
   }
   const g = estado.trafego;
-  if (estado.dia % 240 === 0 || _caminhos.size > 6000) _caminhos.clear();
-  let calculados = 0; // orçamento de buscas de caminho por dia (o resto anda em linha reta até ser calculado)
-  // Trânsito na grade grossa: o maior valor entre as 4 células finas de cada bloco
-  const gc = new Float32Array(CW * CH);
-  for (let y = 0; y < CH; y++) {
-    for (let x = 0; x < CW; x++) {
-      const i = y * 2 * TRAFEGO_W + x * 2;
-      gc[y * CW + x] = Math.max(g[i], g[i + 1], g[i + TRAFEGO_W], g[i + TRAFEGO_W + 1]);
-    }
-  }
+  if (estado.dia % 10 === 0 || _caminhos.size > 6000) _caminhos.clear(); // refaz os caminhos para seguir as vias novas
+  let calculados = 0;
   const cg = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
   for (const c of vivos) {
     if (!c.rota) continue;
-    const casa = { x: c.homeX, y: c.homeY };
-    const pts = [casa, c.rota.manha, c.rota.tarde, c.rota.noite, casa];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (Math.hypot(a.x - b.x, a.y - b.y) < 0.02) continue;
-      const sx = cg(a.x, CW);
-      const sy = cg(a.y, CH);
-      const tx = cg(b.x, CW);
-      const ty = cg(b.y, CH);
-      if (sx === tx && sy === ty) continue;
-      const chave = `${estado.mapaSeed}:${sy * CW + sx}:${ty * CW + tx}`;
-      let cels = _caminhos.get(chave);
-      if (!cels) {
-        if (calculados < 6) {
-          calculados++;
-          cels = caminhoPelaTrilha(gc, sx, sy, tx, ty);
-          _caminhos.set(chave, cels);
-        } else {
-          cels = [];
-          celulasDaReta(sx * 2 + 1, sy * 2 + 1, tx * 2 + 1, ty * 2 + 1, cels);
-        }
+    const b = c.rota.principal;
+    const sx = cg(c.homeX, TRAFEGO_W);
+    const sy = cg(c.homeY, TRAFEGO_H);
+    const tx = cg(b.x, TRAFEGO_W);
+    const ty = cg(b.y, TRAFEGO_H);
+    if (sx === tx && sy === ty) continue;
+    const chave = `${estado.mapaSeed}:${sy * TRAFEGO_W + sx}:${ty * TRAFEGO_W + tx}`;
+    let cels = _caminhos.get(chave);
+    if (!cels) {
+      if (calculados < 60) {
+        calculados++;
+        cels = caminhoPelaTrilha(g, sx, sy, tx, ty);
+        _caminhos.set(chave, cels);
+      } else {
+        cels = [];
+        celulasDaReta(sx, sy, tx, ty, cels);
       }
-      for (const cel of cels) g[cel] += 1;
     }
+    for (const cel of cels) g[cel] += 2; // ida e volta
   }
   // Trilhas esquecidas: a cada 5 dias perde ~10%
   if (estado.dia % 5 === 0) {
@@ -3195,6 +3174,22 @@ function montarRotinaDia(
   empresasById: Map<number, Empresa>,
   lazerPorId: Map<number, EstabelecimentoLazer>
 ): RotaDia {
+  const base = montarRotinaBase(estado, c, empresasById, lazerPorId);
+  // Destino físico do dia (o mob caminha até ele devagar e entra): lazer, depois loja, depois trabalho
+  const ehCompra = (t: string) => /^(Antes do trabalho|De manhã|Depois do trabalho|À tarde):/.test(t);
+  let principal: PontoRota = base.manha;
+  if (c.lazerHojeId != null) principal = base.noite;
+  else if (c.compraLoja) principal = ehCompra(base.manha.txt) ? base.manha : ehCompra(base.tarde.txt) ? base.tarde : base.manha;
+  else if (ehCompra(base.manha.txt)) principal = base.tarde;
+  return { ...base, principal };
+}
+
+function montarRotinaBase(
+  estado: EstadoSimulacao,
+  c: Cidadao,
+  empresasById: Map<number, Empresa>,
+  lazerPorId: Map<number, EstabelecimentoLazer>
+): Record<PeriodoDia, PontoRota> {
   const jit = () => (Math.random() - 0.5) * 0.008;
   const ponto = (x: number, y: number, dentro: boolean, txt: string): PontoRota => ({ x: x + jit(), y: y + jit(), dentro, txt });
   const casa = { x: c.homeX, y: c.homeY };
@@ -7222,8 +7217,8 @@ function executarUmDiaMutavel(
   for (const c of todosVivos) {
     if (c.rota) c.rotinaOntem = { manha: c.rota.manha.txt, tarde: c.rota.tarde.txt, noite: c.rota.noite.txt };
     c.rota = montarRotinaDia(estado, c, empresasById, lazerPorId);
-    c.targetX = c.rota.tarde.x;
-    c.targetY = c.rota.tarde.y;
+    c.targetX = c.rota.principal.x;
+    c.targetY = c.rota.principal.y;
   }
   registrarTrafego(estado, todosVivos);
 

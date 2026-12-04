@@ -451,11 +451,12 @@ function construirEstradas(
   const cw = largura / TRAFEGO_W;
   const ch = altura / TRAFEGO_H;
   const escala = Math.max(0.6, Math.min(1.6, largura / 1400));
-  const limite = 30;
+  const bruto = trafego.filter((v) => v >= 8).sort((a, b) => a - b);
   // Largura relativa ao trecho mais movimentado: trilha fina onde passa pouca gente, estrada larga onde passa muita
-  const positivos = trafego.filter((v) => v >= limite).sort((a, b) => a - b);
-  const ref = Math.max(400, positivos.length > 0 ? positivos[Math.floor(positivos.length * 0.98)] : 0);
-  const larg = (t: number) => (0.7 + 8 * Math.pow(Math.min(1.4, t / ref), 0.75)) * escala;
+  const ref = Math.max(80, bruto.length > 0 ? bruto[Math.floor(bruto.length * 0.98)] : 0);
+  // Só vira caminho o que passa de ~10% do trecho mais usado: o resto continua grama
+  const limite = Math.max(8, ref * 0.1);
+  const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
   const agua = (px: number, py: number) => {
     const ix = Math.max(0, Math.min(terreno.width - 1, Math.floor(px)));
     const iy = Math.max(0, Math.min(terreno.height - 1, Math.floor(py)));
@@ -1983,9 +1984,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
         // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
         const pulso = pulsoMsRef.current;
-        const pontoRota = c.rota ? c.rota[faseAtual] : undefined;
-        const alvoX = pontoRota ? pontoRota.x : c.targetX;
-        const alvoY = pontoRota ? pontoRota.y : c.targetY;
+        const pontoRota = c.rota ? c.rota.principal : undefined;
+        const alvoX = c.targetX;
+        const alvoY = c.targetY;
         if (p.tx !== alvoX || p.ty !== alvoY) {
           p.x0 = p.rx;
           p.y0 = p.ry;
@@ -1996,12 +1997,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.dx = destino.x;
           p.dy = destino.y;
           p.t0 = time;
-          // Largada espalhada e duração própria: cada um sai numa hora diferente.
-          // Em pulso longo a viagem cabe dentro do período do dia (manhã, tarde ou noite), para dar tempo de chegar e entrar.
-          const rapido = pulso < 700;
-          p.jan = rapido ? Math.max(250, pulso * 0.9) : Math.max(600, (Math.max(1500, pulso) * 0.95) / 3);
-          p.atraso = rapido ? Math.random() * 1.3 : Math.random() * 0.4;
-          p.ritmo = rapido ? 0.35 + Math.random() * 0.65 : 0.25 + Math.random() * 0.3;
+          // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
+          p.jan = 0;
+          p.atraso = Math.random() * 1.3;
+          p.ritmo = 0.35 + Math.random() * 0.65;
           p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
