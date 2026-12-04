@@ -821,6 +821,25 @@ export function impressoAcumulado(estado: EstadoSimulacao): number {
   return c ? c.politica + c.social + c.contratos + c.credito + c.obras : 0;
 }
 
+/** Agricultor autônomo que vendeu menos que esta fração do piso de sobrevivência no mês é "de subsistência". */
+export const FRACAO_RENDA_SAIDA_ROCA = 0.25;
+/** Fração do excesso de agricultores (acima do limite de terra) que larga a roça a cada mês. */
+export const FRACAO_EXCESSO_SAI_ROCA = 0.35;
+
+/** Reserva de precaução na poupança, em meses de renda: acima disso, com juro baixo, a pessoa gasta o excesso. */
+export const MESES_RESERVA_POUPANCA = 3;
+/** Fração do excesso de poupança sacada a cada rodada do mercado bancário quando o juro não compensa. */
+export const FRACAO_SAQUE_EXCESSO_POUPANCA = 0.08;
+
+/** Fração da renda que sobra depois da comida que cada adulto gasta por mês em bens e serviços. */
+export const PROPENSAO_CONSUMO_RENDA = 0.35;
+
+/** Máximo de funcionários que uma empresa contrata (antes era 6 fixo). */
+export const TETO_EQUIPE_EMPRESA = 20;
+
+/** Lucro mínimo (fração da receita do mês) para a empresa repassar ganho ao salário. */
+export const LUCRO_MINIMO_PARTILHA = 0.15;
+
 export const SELIC_INICIAL_PCT = 7.5;
 /** Meses seguidos sem pagar o juro do banco até a empresa ir à falência (o banco dá baixa no que sobrar). */
 export const MESES_SEM_PAGAR_JUROS_FALENCIA = 6;
@@ -2412,7 +2431,13 @@ function executarMercadoBancario(
     if (c.idadeDias < 16 * 365) continue;
     const excesso = c.dinheiro - reservaConsumo;
     const rPessoal = taxaDescontoMes(c);
-    if (excesso > 5) {
+    // Reserva de precaução: uns 3 meses de renda (ou de comida). Acima dela, com o banco pagando menos que a
+    // impaciência da pessoa, não vale a pena deixar o dinheiro parado: ela tira aos poucos para gastar.
+    const alvoPoupanca = MESES_RESERVA_POUPANCA * Math.max(rendaMensalCidadao(c), precoComida * 30);
+    const juroNaoCompensa = jPoup < rPessoal * 0.5;
+    if (juroNaoCompensa && c.poupanca > alvoPoupanca) {
+      sacarPoupanca(estado, c, (c.poupanca - alvoPoupanca) * FRACAO_SAQUE_EXCESSO_POUPANCA);
+    } else if (excesso > 5 && !(juroNaoCompensa && c.poupanca >= alvoPoupanca)) {
       const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
       const paciencia = 1 - impaciencia(c) / 100;
       const atratividade = limitar((jPoup + 0.004) / (rPessoal + 0.004), 0.15, 2.5);
@@ -5243,6 +5268,29 @@ function executarUmDiaMutavel(
     }
   }
 
+  // Saída da subsistência (custo de oportunidade): com a terra lotada, o agricultor que passou o mês
+  // sem vender quase nada larga a roça e vai procurar emprego, levando o grão do silo para comer
+  // enquanto procura. Se não achar vaga em 90 dias, vira artesão autônomo (regra do desempregado).
+  if (estado.dia % 30 === 15 && fazendeirosAutonomos.length > limiteTerra) {
+    const rendaMinimaRoca = Math.max(20, 115 * indiceMonetario * FRACAO_RENDA_SAIDA_ROCA);
+    const parados = fazendeirosAutonomos
+      .filter((c) => c.cargo === 'Autônomo' && c.profissao === 'fazendeiro' && c.rendaAutonomaUltimoMes < rendaMinimaRoca)
+      .sort((a, b) => a.rendaAutonomaUltimoMes - b.rendaAutonomaUltimoMes);
+    const excesso = fazendeirosAutonomos.length - limiteTerra;
+    const saem = Math.min(parados.length, Math.ceil(excesso * FRACAO_EXCESSO_SAI_ROCA));
+    for (let m = 0; m < saem; m++) {
+      const c = parados[m];
+      c.profissao = 'artesao';
+      c.aparencia = gerarAparenciaUnica('artesao');
+      const novaOf = posOficina(c.id, vivos.length, estado);
+      c.homeX = novaOf.x;
+      c.homeY = novaOf.y;
+      c.cargo = 'Desempregado';
+      c.diasDesempregado = 0;
+      c.ultimaAcao = `Largou a roça (vendeu só $${Math.round(c.rendaAutonomaUltimoMes)} no mês) e foi procurar emprego`;
+    }
+  }
+
   // Garimpeiros (~4%-6% of pop)
   const dinheiroTotalInicio = vivos.reduce((acc, x) => acc + x.dinheiro, 0);
   const dinheiroPerCapita = dinheiroTotalInicio / Math.max(1, vivos.length);
@@ -6041,9 +6089,8 @@ function executarUmDiaMutavel(
     if (c.comida < 1) {
       // Autonomous farmers holding home grain and low cash eat from their own harvest rather than queuing broke
       if (
-        c.profissao === 'fazendeiro' &&
+        (c.profissao === 'fazendeiro' ? c.graos >= 2 : c.graos >= 1) &&
         c.empresaId === null &&
-        c.graos >= 2 &&
         c.dinheiro < estado.precoMedioComida * 1.25
       ) {
         c.graos -= 1;
@@ -7311,6 +7358,20 @@ function executarUmDiaMutavel(
         emp.salarioBase = Math.max(pisoSobrevivencia, Math.round(emp.salarioBase * 0.88));
       } else {
         emp.salarioBase = Math.max(pisoSobrevivencia, emp.salarioBase);
+        // Partilha de ganhos: empresa com lucro folgado sobe o salário aos poucos, até a parte da receita
+        // que cabe a cada membro. Sem isso o salário ficava colado no piso (perto do custo da comida) e
+        // ninguém tinha renda sobrando para comprar outra coisa além de pão.
+        if (
+          emp.funcionariosIds.length > 0 &&
+          emp.lucroUltimoCiclo > emp.receitaUltimoCiclo * LUCRO_MINIMO_PARTILHA &&
+          emp.salarioBase < tetoEconomico * 0.9
+        ) {
+          emp.salarioBase = Math.min(Math.round(tetoEconomico * 0.9), Math.max(emp.salarioBase + 3, Math.round(emp.salarioBase * 1.04)));
+          for (const fid of emp.funcionariosIds) {
+            const ef = vivosById.get(fid);
+            if (ef && ef.salarioMensal < emp.salarioBase) ef.salarioMensal = emp.salarioBase;
+          }
+        }
       }
 
       const empresaSaudavelParaCrescer =
@@ -7337,9 +7398,12 @@ function executarUmDiaMutavel(
         }
       }
       if (empresaSaudavelParaCrescer && emp.caixa >= emp.salarioBase * 1.25) {
+        // Equipe-alvo: o que o caixa paga e o que a receita do mês sustenta (antes havia um teto fixo de 6,
+        // e a padaria que abastecia a cidade inteira não podia crescer)
         const alvoEquipe = Math.min(
-          6,
-          Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35))
+          TETO_EQUIPE_EMPRESA,
+          Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
+          Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25)))
         );
         emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
       } else {
@@ -7683,14 +7747,21 @@ function executarUmDiaMutavel(
         (e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo')
       );
       const taxaConsumo = Math.max(0, estado.aliquotaImposto / 100);
+      const custoComidaMes = avgPriceTemp * 30;
       for (const c of vivos) {
         if (c.idadeDias < 18 * 365) continue;
         const riqueza = c.dinheiro + (c.poupanca || 0);
-        if (riqueza <= folgaMinima * 2) continue;
-        const gasto = (riqueza - folgaMinima * 2) * 0.05;
+        // Função consumo: parte da renda que sobra depois da comida vai para bens e serviços todo mês
+        // (roupa, móveis, conserto), e quem tem muita folga gasta também uma parte do patrimônio.
+        const rendaLivre = Math.max(0, rendaMensalCidadao(c) - custoComidaMes);
+        const gastoRenda = rendaLivre * PROPENSAO_CONSUMO_RENDA;
+        const gastoRiqueza = riqueza > folgaMinima * 2 ? (riqueza - folgaMinima * 2) * 0.05 : 0;
+        const gasto = gastoRenda + gastoRiqueza;
         if (gasto < 5) continue;
-        if (c.dinheiro < gasto) sacarPoupanca(estado, c, gasto - c.dinheiro);
-        const pago = Math.min(gasto, c.dinheiro);
+        // Nunca gasta a reserva de comida de 10 dias que tem em mãos
+        const reservaMao = avgPriceTemp * 10;
+        if (c.dinheiro - reservaMao < gasto && gastoRiqueza > 0) sacarPoupanca(estado, c, gasto - (c.dinheiro - reservaMao));
+        const pago = Math.min(gasto, c.dinheiro - reservaMao);
         if (pago < 5) continue;
         c.dinheiro -= pago;
         c.totalGasto += pago;
@@ -7704,12 +7775,31 @@ function executarUmDiaMutavel(
           art.totalGanho += base * parteServico;
           art.rendaAutonomaCiclo += base * parteServico;
         }
-        const restante = base * (1 - parteServico);
+        let restante = base * (1 - parteServico);
         if (restante > 0) {
           if (fabricasEluxo.length > 0) {
             const fab = fabricasEluxo[Math.floor(Math.random() * fabricasEluxo.length)];
-            fab.caixa += restante;
-            fab.receitaCiclo += restante;
+            // Compra mercadoria de verdade: sai do estoque da fábrica (sem isso o estoque encalhava e ela
+            // demitia mesmo vendendo). Se não houver produto, o que sobra vira serviço de artesão.
+            const precoUn = Math.max(1, fab.custoUnitario * (1 + fab.margemLucro));
+            const unidades = Math.min(Math.floor(fab.estoqueProduto), Math.floor(restante / precoUn));
+            if (unidades > 0) {
+              const valor = unidades * precoUn;
+              fab.estoqueProduto -= unidades;
+              fab.caixa += valor;
+              fab.receitaCiclo += valor;
+              fab.vendasDia += unidades;
+              restante -= valor;
+            }
+            if (restante > 0.01 && artesaosServico.length > 0) {
+              const art = artesaosServico[Math.floor(Math.random() * artesaosServico.length)];
+              art.dinheiro += restante;
+              art.totalGanho += restante;
+              art.rendaAutonomaCiclo += restante;
+            } else if (restante > 0.01) {
+              fab.caixa += restante;
+              fab.receitaCiclo += restante;
+            }
           } else {
             const recebedor = vivos[Math.floor(Math.random() * vivos.length)];
             recebedor.dinheiro += restante;
