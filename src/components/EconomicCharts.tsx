@@ -17,18 +17,24 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
   const socialCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const wealthCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mobilityCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const monetaryCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const capitalCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const inflationChartRef = useRef<Chart | null>(null);
   const socialChartRef = useRef<Chart | null>(null);
   const wealthChartRef = useRef<Chart | null>(null);
   const mobilityChartRef = useRef<Chart | null>(null);
+  const monetaryChartRef = useRef<Chart | null>(null);
+  const capitalChartRef = useRef<Chart | null>(null);
 
   useEffect(() => {
     const infCanvas = inflationCanvasRef.current;
     const socCanvas = socialCanvasRef.current;
     const wltCanvas = wealthCanvasRef.current;
     const mobCanvas = mobilityCanvasRef.current;
-    if (!infCanvas || !socCanvas || !wltCanvas || !mobCanvas) return;
+    const monCanvas = monetaryCanvasRef.current;
+    const capCanvas = capitalCanvasRef.current;
+    if (!infCanvas || !socCanvas || !wltCanvas || !mobCanvas || !monCanvas || !capCanvas) return;
 
     Chart.defaults.color = '#94A3B8';
     Chart.defaults.font.family = '"Plus Jakarta Sans", sans-serif';
@@ -322,7 +328,125 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
       },
     });
 
+    monetaryChartRef.current = new Chart(monCanvas, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Selic (% a.a.)',
+            data: [],
+            borderColor: '#38BDF8',
+            borderWidth: 2,
+            pointRadius: 0,
+            stepped: true,
+          },
+          {
+            label: 'Inflação anual (%)',
+            data: [],
+            borderColor: '#F43F5E',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.25,
+          },
+          {
+            label: 'Meta de inflação (%)',
+            data: [],
+            borderColor: '#10B981',
+            borderDash: [5, 5],
+            borderWidth: 1.5,
+            pointRadius: 0,
+          },
+          {
+            label: 'Juro do empréstimo (% a.a.)',
+            data: [],
+            borderColor: '#F59E0B',
+            borderDash: [2, 3],
+            borderWidth: 1.5,
+            pointRadius: 0,
+            tension: 0.25,
+          },
+          {
+            label: 'Juro natural (% a.a.)',
+            data: [],
+            borderColor: '#A78BFA',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { boxWidth: 10, usePointStyle: true, padding: 10 } },
+          tooltip: commonTooltip,
+        },
+        scales: {
+          x: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { maxTicksLimit: 8 } },
+          y: {
+            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            ticks: { callback: (v) => `${v}%` },
+          },
+        },
+      },
+    });
+
+    capitalChartRef.current = new Chart(capCanvas, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Capital instalado ($)',
+            data: [],
+            borderColor: '#38BDF8',
+            backgroundColor: 'rgba(56, 189, 248, 0.12)',
+            fill: true,
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.25,
+          },
+          {
+            label: 'Dinheiro em obras andando ($)',
+            data: [],
+            borderColor: '#F59E0B',
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.25,
+          },
+          {
+            label: 'Malinvestimento acumulado ($)',
+            data: [],
+            borderColor: '#F43F5E',
+            borderWidth: 2,
+            pointRadius: 0,
+            stepped: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { boxWidth: 10, usePointStyle: true, padding: 10 } },
+          tooltip: commonTooltip,
+        },
+        scales: {
+          x: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { maxTicksLimit: 8 } },
+          y: { beginAtZero: true, grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { callback: (v) => `$${v}` } },
+        },
+      },
+    });
+
     return () => {
+      capitalChartRef.current?.destroy();
+      monetaryChartRef.current?.destroy();
       inflationChartRef.current?.destroy();
       socialChartRef.current?.destroy();
       wealthChartRef.current?.destroy();
@@ -373,6 +497,26 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
       mobChart.data.datasets[2].data = historico.map((p) => p.empresasAtivas);
       mobChart.data.datasets[3].data = historico.map((p) => p.falenciasAcumuladas);
       mobChart.update('none');
+    }
+
+    const monChart = monetaryChartRef.current;
+    if (monChart) {
+      monChart.data.labels = labels;
+      monChart.data.datasets[0].data = historico.map((p) => p.selicAnualPct ?? null);
+      monChart.data.datasets[1].data = historico.map((p) => p.inflacao12mPct ?? null);
+      monChart.data.datasets[2].data = historico.map((p) => p.metaInflacaoPct ?? null);
+      monChart.data.datasets[3].data = historico.map((p) => p.jurosEmprestimoAnualPct ?? null);
+      monChart.data.datasets[4].data = historico.map((p) => p.juroNaturalAnualPct ?? null);
+      monChart.update('none');
+    }
+
+    const capChart = capitalChartRef.current;
+    if (capChart) {
+      capChart.data.labels = labels;
+      capChart.data.datasets[0].data = historico.map((p) => p.capitalInstalado ?? null);
+      capChart.data.datasets[1].data = historico.map((p) => p.capitalEmObra ?? null);
+      capChart.data.datasets[2].data = historico.map((p) => p.malinvestimento ?? null);
+      capChart.update('none');
     }
   }, [historico, congelamentoAtivo, precoTeto]);
 
@@ -455,6 +599,42 @@ export const EconomicCharts: React.FC<EconomicChartsProps> = ({
         </div>
         <div className="p-4 h-72">
           <canvas ref={mobilityCanvasRef} />
+        </div>
+      </div>
+
+      <div className="flex flex-col bg-[#121824] border border-slate-800/80 rounded-xl overflow-hidden lg:col-span-2">
+        <div className="px-5 py-3.5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-100">5. Selic, Inflação, Juro de Mercado e Juro Natural</h3>
+            <p className="text-xs text-slate-400">
+              Juro do empréstimo (laranja) abaixo do juro natural (roxo) = crédito barato demais: sinal de boom artificial
+            </p>
+          </div>
+          <div className="font-mono-tabular text-xs text-slate-300 whitespace-nowrap">
+            Selic: <span className="text-sky-300">{(ultimo?.selicAnualPct ?? 0).toFixed(2)}%</span> · Inflação:{' '}
+            <span className="text-rose-400">{(ultimo?.inflacao12mPct ?? 0).toFixed(1)}%</span>
+          </div>
+        </div>
+        <div className="p-4 h-72">
+          <canvas ref={monetaryCanvasRef} />
+        </div>
+      </div>
+
+      <div className="flex flex-col bg-[#121824] border border-slate-800/80 rounded-xl overflow-hidden lg:col-span-2">
+        <div className="px-5 py-3.5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-100">6. Estrutura de Capital e Ciclo</h3>
+            <p className="text-xs text-slate-400">
+              Bens de capital prontos, dinheiro preso em obras e o que se perdeu em obras abandonadas
+            </p>
+          </div>
+          <div className="font-mono-tabular text-xs text-slate-300 whitespace-nowrap">
+            Capital: <span className="text-sky-300">${ultimo?.capitalInstalado ?? 0}</span> · Malinvestimento:{' '}
+            <span className="text-rose-400">${ultimo?.malinvestimento ?? 0}</span>
+          </div>
+        </div>
+        <div className="p-4 h-72">
+          <canvas ref={capitalCanvasRef} />
         </div>
       </div>
     </div>

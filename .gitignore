@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+# Gerados localmente (cache do TypeScript e lockfile do ambiente de desenvolvimento)
+tsconfig.tsbuildinfo
+package-lock.json

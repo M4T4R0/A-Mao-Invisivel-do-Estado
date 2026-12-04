@@ -1,53 +1,279 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, Route, UserPlus, X } from 'lucide-react';
 import {
+  adicionarCidadao,
   alternarCongelamento,
   alterarClassePolitica,
   alterarFuncionalismoPublico,
   alterarImposto,
   alterarProgramaSocialConfig,
   alterarServicosPublicos,
+  alterarAlavancagem,
+  alterarPrevidencia,
+  alterarPoliticaMonetaria,
+  alterarPoliticaLazer,
+  alterarPoliticaFiscal,
+  darCalote,
+  dividaPctPib,
+  estatizarEmpresas,
+  PoliticaFiscal,
+  PoliticaLazer,
+  PeriodoDia,
+  inflacaoDoCopom,
+  ModoCopom,
+  RitmoMonetario,
+  ModoPrevidencia,
   aplicarProgramaSocial,
   avancarDias,
   criarEstadoInicial,
+  realocarSobreTerreno,
+  ModoJogo,
   EstadoSimulacao,
   imprimirDinheiro,
   ModoProgramaSocial,
+  NOMES_PROFISSAO,
+  NOMES_TRIBUTO,
+  TipoTributo,
+  totalImpostometro,
+  POPULACAO_INICIAL_PADRAO,
+  Profissao,
+  sortearMapaSeed,
+  calcularPibMes,
 } from './engine/simulation';
-import { SocietyCanvas } from './components/SocietyCanvas';
-import { GovernmentPanel, PeriodoVelocidade } from './components/GovernmentPanel';
+import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
+import { EmpresaPanel } from './components/EmpresaPanel';
+import { CasaPanel } from './components/CasaPanel';
+import { IndicadoresAvancados } from './components/IndicadoresAvancados';
+import { GovernmentPanel } from './components/GovernmentPanel';
+import { BankPanel } from './components/BankPanel';
+import { PrevidenciaPanel } from './components/PrevidenciaPanel';
+import { LazerPanel } from './components/LazerPanel';
+import { CasaisPanel } from './components/CasaisPanel';
+import { SaudePanel } from './components/SaudePanel';
+import { CrimePanel } from './components/CrimePanel';
+import type { RigorPenal } from './engine/crime';
+import { DinamicaSocialPanel } from './components/DinamicaSocialPanel';
+import { detalharSatisfacao, montarContexto, RespostaRevolta } from './engine/dinamicaSocial';
+import { ImpostosAvancadosPanel } from './components/ImpostosAvancadosPanel';
+import { DividaPanel } from './components/DividaPanel';
+import { FichaMini } from './components/FichaMini';
+import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
-import { baixarSimuladorHtml } from './utils/exportStandaloneHtml';
+import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
+import { NovoMundoDialog } from './components/NovoMundoDialog';
+import { EditorMapa } from './components/EditorMapa';
+import { BibliotecaMapas } from './components/BibliotecaMapas';
+import type { MapaSerial } from './engine/terreno';
+import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
+import { MundosDialog } from './components/MundosDialog';
+import { InfoTip } from './components/InfoTip';
+import { moedaCurta, pctCurto } from './utils/formato';
+
+type Fase = 'preparando' | 'rodando';
+
+const PROFISSOES_PALETA: { valor: Profissao; cor: string }[] = [
+  { valor: 'fazendeiro', cor: 'bg-yellow-400' },
+  { valor: 'artesao', cor: 'bg-orange-500' },
+  { valor: 'comerciante', cor: 'bg-sky-400' },
+  { valor: 'garimpeiro', cor: 'bg-slate-300' },
+  { valor: 'pescador', cor: 'bg-cyan-400' },
+];
 
 export default function App() {
-  const [estado, setEstado] = useState<EstadoSimulacao>(() => criarEstadoInicial());
-  const [periodo, setPeriodo] = useState<PeriodoVelocidade>(1);
+  const [fase, setFase] = useState<Fase>('preparando');
+  const [popInicial, setPopInicial] = useState(POPULACAO_INICIAL_PADRAO);
+  const [modoJogo, setModoJogo] = useState<ModoJogo>('estabelecido');
+  const [paramsMapa, setParamsMapa] = useState<Omit<ParamsMapa, 'seed'>>(PARAMS_PADRAO);
+  const [relatorioMapa, setRelatorioMapa] = useState<RelatorioMapa | null>(null);
+  const [estado, setEstado] = useState<EstadoSimulacao>(() => {
+    const seed = sortearMapaSeed();
+    return criarEstadoInicial({
+      populacao: POPULACAO_INICIAL_PADRAO,
+      mapaSeed: seed,
+      mapa: gerarMapaParametrico({ ...PARAMS_PADRAO, seed }).mapa,
+    });
+  });
+  const [periodo, setPeriodo] = useState<PeriodoVelocidade>(0);
+  const [velocidade, setVelocidade] = useState(1);
+  const [modoTempo, setModoTempo] = useState<ModoTempo>('economico');
+  const [horaTxt, setHoraTxt] = useState('06:00');
+  const fracDiaRef = useRef(0.25);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
+  const [casaSelId, setCasaSelId] = useState<number | null>(null);
+  const [faseDia, setFaseDia] = useState<PeriodoDia>('tarde');
+  const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
+  const [mundosAberto, setMundosAberto] = useState(false);
+  const [editandoMapa, setEditandoMapa] = useState(false);
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
+  // Custo de deslocamento: a distância casa-trabalho tira horas do expediente (desligado = economia como sempre foi)
+  const [custoDesloc, setCustoDesloc] = useState(false);
+  const custoDeslocRef = useRef(false);
+  custoDeslocRef.current = custoDesloc;
+  const comFlag = (e: EstadoSimulacao): EstadoSimulacao =>
+    e.custoDeslocamento === custoDeslocRef.current ? e : { ...e, custoDeslocamento: custoDeslocRef.current };
 
+  const pulsoMs = periodo === 0 ? 1000 : Math.round(INTERVALO_PULSO_MS[periodo] / velocidade);
+
+  // Relógio da simulação: um pulso a cada `pulsoMs`, avançando `periodo` dias
   useEffect(() => {
-    if (periodo === 0) return;
-
-    const intervalMs =
-      periodo === 1 ? 750 : periodo === 7 ? 780 : periodo === 30 ? 820 : 920;
-
+    if (fase !== 'rodando' || periodo === 0 || modoTempo === 'real') return;
     const timer = window.setInterval(() => {
-      setEstado((prev) => avancarDias(prev, periodo));
-    }, intervalMs);
-
+      setEstado((prev) => avancarDias(comFlag(prev), periodo));
+    }, pulsoMs);
     return () => window.clearInterval(timer);
-  }, [periodo]);
+  }, [fase, periodo, pulsoMs, modoTempo]);
 
-  const handleStepDay = useCallback(() => {
-    setEstado((prev) => avancarDias(prev, 1));
+  // Modo tempo real: um dia de jogo dura DIA_TEMPO_REAL_MS no 1x. A economia roda uma vez por dia, na meia-noite.
+  useEffect(() => {
+    if (fase !== 'rodando' || periodo === 0 || modoTempo !== 'real') return;
+    const passoMs = 100;
+    const timer = window.setInterval(() => {
+      let f = fracDiaRef.current + passoMs / (DIA_TEMPO_REAL_MS / velocidade);
+      if (f >= 1) {
+        f -= 1;
+        setEstado((prev) => avancarDias(comFlag(prev), 1));
+      }
+      fracDiaRef.current = f;
+      const meiaHora = Math.floor(f * 48);
+      const txt = `${String(Math.floor(meiaHora / 2)).padStart(2, '0')}:${meiaHora % 2 ? '30' : '00'}`;
+      setHoraTxt((antes) => (antes === txt ? antes : txt));
+    }, passoMs);
+    return () => window.clearInterval(timer);
+  }, [fase, periodo, modoTempo, velocidade]);
+
+  // Esc sai do modo "adicionar mob"
+  useEffect(() => {
+    if (!modoAdicionar) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModoAdicionar(null);
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [modoAdicionar]);
+
+  // ---------- Novo mundo / preparação ----------
+  const handleChangePopInicial = useCallback(
+    (n: number) => {
+      setPopInicial(n);
+      setEstado((prev) => criarEstadoInicial({ populacao: n, mapaSeed: prev.mapaSeed, mapa: prev.mapa, modo: modoJogo }));
+    },
+    [modoJogo]
+  );
+
+  const handleMudarModo = useCallback(
+    (m: ModoJogo) => {
+      setModoJogo(m);
+      setSelectedId(null);
+      setEmpresaSelId(null);
+      setCasaSelId(null);
+      setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, mapa: prev.mapa, modo: m }));
+    },
+    [popInicial]
+  );
+
+  const handleSortearMapa = useCallback(() => {
+    const seed = sortearMapaSeed();
+    const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+    setRelatorioMapa(relatorio);
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: seed, mapa, modo: modoJogo }));
+    setSelectedId(null);
+    setEmpresaSelId(null);
+  }, [popInicial, modoJogo, paramsMapa]);
+
+  // Mudou preset, tamanho ou algum controle do mapa: gera de novo com a mesma semente (espera o usuário parar de mexer)
+  const geradorRef = useRef({ seed: 0, pop: 0, modo: 'estabelecido' as ModoJogo });
+  geradorRef.current = { seed: estado.mapaSeed, pop: popInicial, modo: modoJogo };
+  const primeiraGeracaoRef = useRef(true);
+  useEffect(() => {
+    if (primeiraGeracaoRef.current) {
+      primeiraGeracaoRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const { seed, pop, modo } = geradorRef.current;
+      const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+      setRelatorioMapa(relatorio);
+      setSelectedId(null);
+      setEmpresaSelId(null);
+      setEstado(criarEstadoInicial({ populacao: pop, mapaSeed: seed, mapa, modo }));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [paramsMapa]);
+
+  // Editar o mapa: tudo pausado; ao confirmar, o que ficou em lugar inválido vai para a terra firme mais próxima
+  const handleEditarMapa = useCallback(() => {
+    setPeriodo(0);
+    setModoAdicionar(null);
+    setSelectedId(null);
+    setEmpresaSelId(null);
+    setCasaSelId(null);
+    setEditandoMapa(true);
   }, []);
 
-  const handleReset = useCallback(() => {
-    setEstado(criarEstadoInicial());
-    setSelectedId(null);
+  const handleConfirmarMapa = useCallback((mapa: MapaSerial) => {
+    setEstado((prev) => {
+      const novo = structuredClone(prev);
+      novo.mapa = mapa;
+      realocarSobreTerreno(novo);
+      return novo;
+    });
+    setRelatorioMapa(null);
+    setEditandoMapa(false);
+  }, []);
+
+  const handleComecar = useCallback(() => {
+    setFase('rodando');
     setPeriodo(1);
   }, []);
+
+  const handleNovoMundo = useCallback(() => {
+    if (
+      fase === 'rodando' &&
+      !window.confirm('Começar um mundo novo? O mundo atual será descartado se você não tiver salvado.')
+    ) {
+      return;
+    }
+    setPeriodo(0);
+    setFase('preparando');
+    setSelectedId(null);
+    setEmpresaSelId(null);
+    setModoAdicionar(null);
+    const seed = sortearMapaSeed();
+    const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+    setRelatorioMapa(relatorio);
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: seed, mapa, modo: modoJogo }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [fase, popInicial, modoJogo, paramsMapa]);
+
+  const handleCarregarMundo = useCallback((carregado: EstadoSimulacao) => {
+    setEstado(carregado);
+    setCustoDesloc(carregado.custoDeslocamento === true);
+    setModoJogo(carregado.modoJogo ?? 'estabelecido');
+    setFase('rodando');
+    setPeriodo(0);
+    setSelectedId(null);
+    setEmpresaSelId(null);
+    setModoAdicionar(null);
+    setMundosAberto(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // ---------- Ações sobre o mundo ----------
+  const handleStepDay = useCallback(() => {
+    setEstado((prev) => avancarDias(comFlag(prev), 1));
+  }, []);
+
+  const handleAdicionarMob = useCallback(
+    (x: number, y: number) => {
+      if (!modoAdicionar) return;
+      const prof = modoAdicionar;
+      setEstado((prev) => adicionarCidadao(prev, prof, x, y));
+    },
+    [modoAdicionar]
+  );
 
   const handleChangeImposto = useCallback((val: number) => {
     setEstado((prev) => alterarImposto(prev, val));
@@ -81,6 +307,85 @@ export default function App() {
       setEstado((prev) => alterarProgramaSocialConfig(prev, modo, valorBeneficioPct));
     },
     []
+  );
+
+  const handleChangeAlavancagem = useCallback((alav: number) => {
+    setEstado((prev) => alterarAlavancagem(prev, alav));
+  }, []);
+
+  const handleChangePrevidencia = useCallback(
+    (campos: {
+      modoPrevidencia?: ModoPrevidencia;
+      contribuicaoEstatalPct?: number;
+      contribuicaoPrivadaPct?: number;
+      previdenciaPct?: number;
+    }) => {
+      setEstado((prev) => alterarPrevidencia(prev, campos));
+    },
+    []
+  );
+
+  const handleChangePoliticaMonetaria = useCallback(
+    (campos: {
+      modoCopom?: ModoCopom;
+      selicAnualPct?: number;
+      metaInflacaoPct?: number;
+      ritmoMonetario?: RitmoMonetario;
+      resgateBancario?: boolean;
+    }) => {
+      setEstado((prev) => alterarPoliticaMonetaria(prev, campos));
+    },
+    []
+  );
+
+  const handleChangeFiscal = useCallback((campos: Partial<PoliticaFiscal>) => {
+    setEstado((prev) => alterarPoliticaFiscal(prev, campos));
+  }, []);
+
+  const handleCalote = useCallback((pct: number) => {
+    setEstado((prev) => darCalote(prev, pct));
+  }, []);
+
+  const handleEstatizar = useCallback((ids: number[], indenizacaoPct: number) => {
+    setEstado((prev) => estatizarEmpresas(prev, ids, indenizacaoPct));
+  }, []);
+
+  const handleChangePoliticaLazer = useCallback(
+    (campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }) => {
+      setEstado((prev) => alterarPoliticaLazer(prev, campos));
+    },
+    []
+  );
+
+  const handleChangeDinamicaSocial = useCallback(
+    (campos: { dinamicaSocial?: boolean; repressaoPct?: number; respostaRevolta?: RespostaRevolta }) => {
+      setEstado((prev) => ({ ...prev, ...campos }));
+    },
+    []
+  );
+
+  const handleChangeCrime = useCallback(
+    (campos: { crimeSeguranca?: boolean; policiaPct?: number; rigorPenal?: RigorPenal }) => {
+      setEstado((prev) => ({ ...prev, ...campos }));
+    },
+    []
+  );
+
+  const handleChangeSaude = useCallback((campos: { saudeIndividual?: boolean }) => {
+    setEstado((prev) => ({ ...prev, ...campos }));
+  }, []);
+
+  const handleChangeCasais = useCallback((campos: { casamentos?: boolean }) => {
+    setEstado((prev) => ({ ...prev, ...campos }));
+  }, []);
+
+  const detalheSatisfacao = useCallback(
+    (c: import('./engine/simulation').Cidadao) => {
+      if (!estado.dinamicaSocial) return null;
+      const adultos = estado.cidadaos.filter((x) => x.vivo && x.idadeDias >= 16 * 365);
+      return detalharSatisfacao(estado, c, montarContexto(estado, adultos, calcularPibMes(estado)));
+    },
+    [estado]
   );
 
   const handleChangeServicosPublicos = useCallback(
@@ -117,7 +422,8 @@ export default function App() {
         : estado.modoProgramaSocial === 'rbu'
           ? vivos.length
           : vivos.filter((c) => c.tier === 'Base da Pirâmide').length;
-    const dinheiroCirculacao = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
+    // Dinheiro total das pessoas: em mãos + guardado no banco
+    const dinheiroCirculacao = vivos.reduce((acc, c) => acc + c.dinheiro + (c.poupanca || 0), 0);
     const ultimoPonto = estado.historico[estado.historico.length - 1];
     return {
       populacaoViva: vivos.length,
@@ -136,234 +442,542 @@ export default function App() {
   }, [estado]);
 
   const anoAtual = Math.floor(estado.dia / 365) + 1;
+  const preparando = fase === 'preparando';
+
+  // Só o mapa: esconde toda a interface sobre ele. Tela cheia do navegador liga esse modo sozinha.
+  const secaoMapaRef = useRef<HTMLElement | null>(null);
+  const [soMapa, setSoMapa] = useState(false);
+  const [mostrarIndicadores, setMostrarIndicadores] = useState(false);
+  const [telaCheia, setTelaCheia] = useState(false);
+  useEffect(() => {
+    const aoMudar = () => {
+      const cheia = !!document.fullscreenElement;
+      setTelaCheia(cheia);
+      setSoMapa(cheia);
+    };
+    document.addEventListener('fullscreenchange', aoMudar);
+    return () => document.removeEventListener('fullscreenchange', aoMudar);
+  }, []);
+  useEffect(() => {
+    if (!soMapa) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSoMapa(false);
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [soMapa]);
+  const alternarTelaCheia = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void secaoMapaRef.current?.requestFullscreen?.().catch(() => setSoMapa((v) => !v));
+    }
+  };
+
+  const painelIndicadores = (classe: string) => (
+            <section
+              aria-label="Indicadores econômicos em tempo real"
+              className={`${classe} grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17]/90 backdrop-blur divide-x divide-slate-800/80`}
+            >
+              <div className="px-3 py-2">
+                <div className="text-[11px] text-slate-400">Tempo</div>
+                <div className="text-base font-semibold font-mono-tabular">Dia {estado.dia}</div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular">
+                  Ano {anoAtual} · Escassez {resumo.escassezPct}%
+                </div>
+              </div>
+              <div className="px-3 py-2">
+                <div className="text-[11px] text-slate-400">População</div>
+                <div className="text-base font-semibold font-mono-tabular text-emerald-400">
+                  {resumo.populacaoViva}{' '}
+                  <span
+                    className={`text-[11px] ${
+                      estado.taxaFecundidadeTotal >= 2.1 ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                    title="Taxa de Fecundidade Total (filhos por mulher) vs. reposição de 2.1"
+                  >
+                    {estado.taxaFecundidadeTotal.toFixed(2)} f/m
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {resumo.fazendeiros} Faz · {resumo.artesaos} Art · {resumo.comerciantes} Com · {resumo.garimpeiros} Gar
+                </div>
+              </div>
+              <div className="px-3 py-2">
+                <div className="text-[11px] text-slate-400">Comida na prateleira</div>
+                <div className="text-base font-semibold font-mono-tabular text-sky-400">
+                  {moedaCurta(estado.precoMedioComida, 2)}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {inflacaoDoCopom(estado).medida
+                    ? `Infl. ${pctCurto(inflacaoDoCopom(estado).valor)}`
+                    : `${estado.estoqueTotalLojas} em estoque`}{' '}
+                  · Selic {(estado.selicAnualPct ?? 0).toFixed(2).replace('.', ',')}%
+                </div>
+              </div>
+              <div className="hidden lg:block px-3 py-2">
+                <div className="text-[11px] text-slate-400">Trabalho</div>
+                <div className="text-base font-semibold font-mono-tabular text-violet-300">
+                  {estado.salarioMedioMensal > 0 ? `${moedaCurta(estado.salarioMedioMensal)}/mês` : '—'}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular">
+                  Desemp. {estado.taxaDesempregoPct.toFixed(1)}%
+                </div>
+              </div>
+              <div className="hidden lg:block px-3 py-2">
+                <div className="text-[11px] text-slate-400">Empresas</div>
+                <div className="text-base font-semibold font-mono-tabular text-sky-400">
+                  {estado.empresas.filter((e) => e.ativa).length} ativas
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular">
+                  ↑{estado.totalSubiramTier} · ↓{estado.totalCairamTier} · {estado.falencias} falências
+                </div>
+              </div>
+              <div className="hidden lg:block px-3 py-2">
+                <div className="text-[11px] text-slate-400">Dinheiro total</div>
+                <div className="text-base font-semibold font-mono-tabular text-amber-400">
+                  {moedaCurta(resumo.dinheiroCirculacao)}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular">
+                  No banco {moedaCurta(estado.depositosBanco || 0)} · Dívida {moedaCurta(estado.dividaPublica)}
+                </div>
+              </div>
+              <div className="px-3 py-2" title="Dinheiro disponível no cofre do governo agora (fora a conta da previdência no banco). Embaixo: dívida pública em % do PIB anual.">
+                <div className="text-[11px] text-slate-400">Caixa do governo</div>
+                <div
+                  className={`text-base font-semibold font-mono-tabular ${estado.caixaGoverno < 0 ? 'text-rose-400' : 'text-emerald-300'}`}
+                >
+                  {moedaCurta(estado.caixaGoverno)}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  Dívida ${dividaPctPib(estado) === null ? '—' : `${dividaPctPib(estado)!.toFixed(0)}% do PIB`}
+                </div>
+              </div>
+              <div
+                className="px-3 py-2"
+                title={
+                  estado.impostometro
+                    ? (Object.keys(NOMES_TRIBUTO) as TipoTributo[])
+                        .filter((k) => estado.impostometro!.porTipo[k] > 0)
+                        .sort((a, b) => estado.impostometro!.porTipo[b] - estado.impostometro!.porTipo[a])
+                        .map((k) => `${NOMES_TRIBUTO[k]}: $${Math.round(estado.impostometro!.porTipo[k]).toLocaleString('pt-BR')}`)
+                        .join('\n')
+                    : 'Nenhum imposto arrecadado ainda'
+                }
+              >
+                <div className="text-[11px] text-slate-400">Impostômetro · ano {anoAtual}</div>
+                <div className="text-base font-semibold font-mono-tabular text-rose-300">
+                  {moedaCurta(totalImpostometro(estado.impostometro))}
+                </div>
+                <div className="text-[11px] text-slate-400 font-mono-tabular truncate">
+                  {estado.impostometro?.anoAnterior != null
+                    ? `Ano passado ${moedaCurta(estado.impostometro.anoAnterior)}`
+                    : `Total ${moedaCurta(estado.impostometro?.totalGeral ?? 0)}`}
+                </div>
+              </div>
+            </section>
+  );
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-slate-100 flex flex-col">
-      {/* Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0B0F17]/92 backdrop-blur-md">
-        <div className="max-w-[1400px] mx-auto px-6 py-3.5 flex items-center justify-between gap-8">
-          <a
-            href="#mapa-praca"
-            className="text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
-          >
-            Economia ACE
-          </a>
+    <div className="min-h-screen bg-[#0B0F17] text-slate-100">
+      {/* ================= Tela 1: só o mapa ================= */}
+      <section ref={secaoMapaRef} id="mapa-praca" className="relative h-[100svh] w-full overflow-hidden bg-[#163D5C]">
+        <SocietyCanvas
+          mapaSeed={estado.mapaSeed}
+          mapa={estado.mapa}
+          cidadaos={estado.cidadaos}
+          empresas={estado.empresas}
+          rotasComerciais={estado.rotasComerciais}
+          aliquotaImposto={estado.aliquotaImposto}
+          dia={estado.dia}
+          congelamentoAtivo={estado.congelamentoAtivo}
+          precoTeto={estado.precoTeto}
+          investimentoInfraPct={estado.investimentoInfraPct}
+          investimentoSaudePct={estado.investimentoSaudePct}
+          investimentoEducacaoPct={estado.investimentoEducacaoPct}
+          tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
+          metaFuncionalismoPct={estado.metaFuncionalismoPct}
+          selectedId={selectedId}
+          onSelectCidadao={setSelectedId}
+          modoAdicionar={preparando ? null : modoAdicionar}
+          onAdicionarMob={handleAdicionarMob}
+          pulsoMs={pulsoMs}
+          velocidade={velocidade}
+          ocultarControles={soMapa}
+          selectedEmpresaId={empresaSelId}
+          onSelectEmpresa={(id) => {
+            setEmpresaSelId(id);
+            if (id !== null) setCasaSelId(null);
+          }}
+          casas={estado.casas}
+          ruinas={estado.ruinas}
+          lazerLocais={estado.lazerLocais}
+          onFaseDia={setFaseDia}
+          tempoReal={{ ativo: modoTempo === 'real', fracRef: fracDiaRef }}
+          trafego={estado.trafego}
+          selectedCasaId={casaSelId}
+          onSelectCasa={(id) => {
+            setCasaSelId(id);
+            if (id !== null) setEmpresaSelId(null);
+          }}
+        />
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400">
-            <a
-              href="#mapa-praca"
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Mapa da Praça
-            </a>
-            <a
-              href="#politica-fiscal"
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Estado & Políticas
-            </a>
-            <a
-              href="#financas-publicas"
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Finanças Públicas
-            </a>
-            <a
-              href="#graficos"
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Gráficos
-            </a>
-            <a
-              href="#noticias"
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Notícias
-            </a>
-          </nav>
-
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={baixarSimuladorHtml}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Baixar simulador.html</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-6 py-6 flex flex-col gap-6">
-        {/* Macro KPI Strip */}
-        <section
-          aria-label="Indicadores econômicos em tempo real"
-          className="grid grid-cols-2 lg:grid-cols-6 bg-[#121824] border border-slate-800/80 rounded-xl overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80"
-        >
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Tempo da Simulação</div>
-            <div className="mt-1 text-2xl font-semibold font-mono-tabular text-slate-100">
-              Dia {estado.dia}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              Ano {anoAtual} · Escassez: {resumo.escassezPct}%
-            </div>
-          </div>
-
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">População &amp; Fecundidade</div>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold font-mono-tabular text-emerald-400">
-                {resumo.populacaoViva}
-              </span>
-              <span
-                className={`text-xs font-mono-tabular ${
-                  estado.taxaFecundidadeTotal >= 2.1 ? 'text-emerald-400' : 'text-amber-300'
-                }`}
-                title="Taxa de Fecundidade Total (Filhos por Mulher) vs. reposição de 2.1"
-              >
-                {estado.taxaFecundidadeTotal.toFixed(2)} f/m · Rep. 2.1
-              </span>
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              {resumo.fazendeiros} Faz · {resumo.artesaos} Art · {resumo.comerciantes} Com ·{' '}
-              {resumo.garimpeiros} Gar
-            </div>
-          </div>
-
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Mercado de Trabalho</div>
-            <div className="mt-1 text-2xl font-semibold font-mono-tabular text-violet-300">
-              {estado.salarioMedioMensal > 0 ? `$${estado.salarioMedioMensal}/mês` : '—'}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              Desemp.: {estado.taxaDesempregoPct.toFixed(1)}% · {resumo.assalariados} priv ·{' '}
-              {resumo.politicosVivos + resumo.servidoresVivos} públ
-            </div>
-          </div>
-
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Comida na Prateleira (Elo 3)</div>
-            <div className="mt-1 text-2xl font-semibold font-mono-tabular text-sky-400">
-              ${estado.precoMedioComida.toFixed(2)}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              {estado.volumeComidaNegociada} vend./dia · {estado.estoqueTotalLojas} em estoque
-            </div>
-          </div>
-
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Mobilidade & Empresas</div>
-            <div className="mt-1 text-2xl font-semibold font-mono-tabular text-sky-400">
-              {estado.empresas.filter((e) => e.ativa).length}{' '}
-              <span className="text-sm text-slate-400">ativas</span>
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              ↑{estado.totalSubiramTier} · ↓{estado.totalCairamTier} · {estado.falencias} falências
-            </div>
-          </div>
-
-          <div className="px-5 py-4">
-            <div className="text-xs text-slate-400">Dinheiro em Circulação</div>
-            <div className="mt-1 text-2xl font-semibold font-mono-tabular text-amber-400">
-              ${resumo.dinheiroCirculacao.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
-            </div>
-            <div className="mt-0.5 text-xs text-slate-400 font-mono-tabular">
-              Dívida: ${estado.dividaPublica.toFixed(0)} · Crédito: $
-              {estado.creditoBancarioTotal.toFixed(0)}
-            </div>
-          </div>
-        </section>
-
-        {/* Two-Zone Interactive Sandbox: 2D Canvas Stage + State/Government Controls */}
-        <section id="mapa-praca" className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <div className="xl:col-span-8">
-            <SocietyCanvas
-              mapaSeed={estado.mapaSeed}
-              cidadaos={estado.cidadaos}
+        {/* Ficha resumida do cidadão selecionado (à esquerda, para não cobrir as fichas de casa/empresa à direita) */}
+        {!preparando && !soMapa && selectedId !== null && (
+          <div className="pointer-events-none absolute bottom-16 left-3 z-10 flex items-end">
+            <FichaMini
+              cidadao={estado.cidadaos.find((c) => c.id === selectedId && c.vivo) ?? null}
+              casas={estado.casas ?? []}
               empresas={estado.empresas}
-              rotasComerciais={estado.rotasComerciais}
-              aliquotaImposto={estado.aliquotaImposto}
-              dia={estado.dia}
-              congelamentoAtivo={estado.congelamentoAtivo}
-              precoTeto={estado.precoTeto}
-              investimentoInfraPct={estado.investimentoInfraPct}
-              investimentoSaudePct={estado.investimentoSaudePct}
-              investimentoEducacaoPct={estado.investimentoEducacaoPct}
-              tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
-              metaFuncionalismoPct={estado.metaFuncionalismoPct}
-              selectedId={selectedId}
+              faseDia={faseDia}
+              onFechar={() => setSelectedId(null)}
+              onAbrirCasa={(id) => {
+                setCasaSelId(id);
+                setEmpresaSelId(null);
+              }}
+              onAbrirEmpresa={(id) => {
+                setEmpresaSelId(id);
+                setCasaSelId(null);
+              }}
+              onFichaCompleta={() => document.getElementById('ficha-cidadao')?.scrollIntoView({ behavior: 'smooth' })}
+            />
+          </div>
+        )}
+
+        {/* Ficha da casa clicada no mapa */}
+        {!preparando && !soMapa && casaSelId !== null && (
+          <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
+            <CasaPanel
+              casa={(estado.casas ?? []).find((h) => h.id === casaSelId) ?? null}
+              cidadaos={estado.cidadaos}
+              onFechar={() => setCasaSelId(null)}
               onSelectCidadao={setSelectedId}
             />
           </div>
+        )}
 
-          <div className="xl:col-span-4">
-            <GovernmentPanel
-              periodo={periodo}
-              onChangePeriodo={setPeriodo}
-              onStepPeriod={handleStepDay}
-              onReset={handleReset}
-              aliquotaImposto={estado.aliquotaImposto}
-              onChangeImposto={handleChangeImposto}
-              caixaGoverno={estado.caixaGoverno}
-              arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
-              totalGastoObrasPublicas={estado.totalGastoObrasPublicas}
-              dividaPublica={estado.dividaPublica}
-              dinheiroCirculacao={resumo.dinheiroCirculacao}
-              congelamentoAtivo={estado.congelamentoAtivo}
-              precoTeto={estado.precoTeto}
-              onToggleCongelamento={handleToggleCongelamento}
-              onImprimirDinheiro={handleImprimirDinheiro}
-              onProgramaSocial={handleProgramaSocial}
-              populacaoViva={resumo.populacaoViva}
-              escassezPct={resumo.escassezPct}
-              salarioMedioPrivado={estado.salarioMedioPrivado}
-              tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
-              salarioPoliticoRelativoPct={estado.salarioPoliticoRelativoPct}
-              onChangeClassePolitica={handleChangeClassePolitica}
-              metaFuncionalismoPct={estado.metaFuncionalismoPct}
-              premioSalarialPublicoPct={estado.premioSalarialPublicoPct}
-              onChangeFuncionalismo={handleChangeFuncionalismo}
-              modoProgramaSocial={estado.modoProgramaSocial}
-              valorBeneficioSocialPct={estado.valorBeneficioSocialPct}
-              onChangeProgramaSocialConfig={handleChangeProgramaSocialConfig}
-              previdenciaPct={estado.previdenciaPct}
-              investimentoSaudePct={estado.investimentoSaudePct}
-              investimentoEducacaoPct={estado.investimentoEducacaoPct}
-              investimentoInfraPct={estado.investimentoInfraPct}
-              onChangeServicosPublicos={handleChangeServicosPublicos}
-              politicosVivos={resumo.politicosVivos}
-              servidoresVivos={resumo.servidoresVivos}
+        {/* Ficha da empresa clicada no mapa */}
+        {!preparando && !soMapa && empresaSelId !== null && (
+          <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
+            <EmpresaPanel
+              empresa={estado.empresas.find((e) => e.id === empresaSelId) ?? null}
+              cidadaos={estado.cidadaos}
+              onFechar={() => setEmpresaSelId(null)}
+              onSelectCidadao={setSelectedId}
             />
           </div>
-        </section>
+        )}
 
-        {/* Phase 2: Painel de Finanças Públicas */}
-        <PublicFinancePanel
-          orcamento={estado.ultimoOrcamento}
-          dividaPublica={estado.dividaPublica}
-          caixaGoverno={estado.caixaGoverno}
-          arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
-          dinheiroCirculacao={resumo.dinheiroCirculacao}
-          aliquotaImposto={estado.aliquotaImposto}
-          politicosVivos={resumo.politicosVivos}
-          servidoresVivos={resumo.servidoresVivos}
-          beneficiariosAtivos={resumo.beneficiariosAtivos}
-          aposentadosVivos={resumo.aposentadosVivos}
-          modoProgramaSocial={estado.modoProgramaSocial}
+        {soMapa && !preparando && (
+          <button
+            type="button"
+            onClick={() => setSoMapa(false)}
+            title="Mostrar a interface (Esc)"
+            className="absolute right-3 top-3 z-10 rounded-lg border border-slate-800/60 bg-[#0B0F17]/50 p-2 text-slate-300 opacity-40 backdrop-blur transition-opacity hover:opacity-100"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+        )}
+
+        {/* Barra superior translúcida: marca, mundos e indicadores */}
+        <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex-col gap-2 p-3 ${soMapa ? 'hidden' : 'flex'}`}>
+          <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-4 py-2 backdrop-blur">
+            <span className="min-w-0 truncate text-[13px] sm:text-base font-bold tracking-tight">A Mão Invisível do Estado Simulator</span>
+            <div className="flex items-center gap-1.5">
+              {!preparando && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarIndicadores((v) => !v)}
+                    title="Mostrar ou esconder os indicadores sobre o mapa"
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-slate-800/80 ${
+                      mostrarIndicadores ? 'bg-slate-800/80 text-sky-300' : 'text-slate-200'
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Indicadores</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSoMapa(true)}
+                    title="Esconder a interface e ver só o mapa (Esc volta)"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Só o mapa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={alternarTelaCheia}
+                    title={telaCheia ? 'Sair da tela cheia' : 'Tela cheia (só o mapa)'}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+                  >
+                    {telaCheia ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">Tela cheia</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setMundosAberto(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Salvar / Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustoDesloc((v) => !v)}
+                title={
+                  custoDesloc
+                    ? `Custo de deslocamento LIGADO: quem mora longe do trabalho perde horas do expediente${
+                        estado.deslocamentoStats
+                          ? ` (hoje: ${estado.deslocamentoStats.horasMedias.toFixed(1)} h de ida e volta, ${(estado.deslocamentoStats.perdaMedia * 100).toFixed(0)}% de produtividade perdida em média). Infraestrutura encurta o trajeto.`
+                          : '.'
+                      } Clique para desligar.`
+                    : 'Custo de deslocamento desligado. Ligue para a distância casa-trabalho reduzir a produtividade.'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-slate-800/80 ${custoDesloc ? 'bg-amber-500/15 text-amber-300' : 'text-slate-200'}`}
+              >
+                <Route className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Deslocamento{custoDesloc ? ': on' : ''}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleEditarMapa}
+                title="Editar o mapa: pausa tudo e abre o editor de terreno"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <Mountain className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Editar mapa</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNovoMundo}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800/80"
+              >
+                <Globe2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Novo mundo</span>
+              </button>
+            </div>
+          </div>
+
+          {!preparando && mostrarIndicadores && (
+            <div className="pointer-events-auto flex flex-col gap-2">
+              {painelIndicadores('')}
+              <IndicadoresAvancados estado={estado} />
+            </div>
+          )}
+        </div>
+
+        {/* Paleta estilo WorldBox: escolher profissão e clicar no mapa */}
+        {!preparando && !soMapa && (
+          <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2 flex flex-col gap-1 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 p-1.5 backdrop-blur">
+            <div className="flex items-center justify-center gap-0.5 px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+              <UserPlus className="h-3 w-3" />
+              <InfoTip ajuda="adicionarMob" soIcone />
+            </div>
+            {PROFISSOES_PALETA.map((p) => {
+              const ativo = modoAdicionar === p.valor;
+              return (
+                <button
+                  key={p.valor}
+                  type="button"
+                  onClick={() => setModoAdicionar(ativo ? null : p.valor)}
+                  title={`Adicionar ${NOMES_PROFISSAO[p.valor]}`}
+                  className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                    ativo
+                      ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
+                      : 'text-slate-300 hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${p.cor}`} />
+                  <span className="hidden sm:inline">{NOMES_PROFISSAO[p.valor]}</span>
+                </button>
+              );
+            })}
+            {modoAdicionar && (
+              <button
+                type="button"
+                onClick={() => setModoAdicionar(null)}
+                className="mt-0.5 flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800/80 hover:text-slate-100"
+              >
+                <X className="h-3 w-3" />
+                <span className="hidden sm:inline">Sair</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Controle do tempo, flutuando sobre o mapa */}
+        {!preparando && !soMapa && (
+          <div className="absolute bottom-14 left-1/2 z-10 -translate-x-1/2 sm:bottom-3">
+            <TimeControls
+              periodo={periodo}
+              onChangePeriodo={setPeriodo}
+              onStep={handleStepDay}
+              velocidade={velocidade}
+              onChangeVelocidade={setVelocidade}
+              modoTempo={modoTempo}
+              onChangeModoTempo={(m) => {
+                if (m === 'real') fracDiaRef.current = 0.25;
+                setModoTempo(m);
+              }}
+              horaTxt={horaTxt}
+            />
+          </div>
+        )}
+
+        {!preparando && !soMapa && (
+          <a
+            href="#politica-fiscal"
+            className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 px-3 py-2 text-xs font-medium text-slate-200 backdrop-blur hover:text-sky-300"
+          >
+            <span className="hidden sm:inline">Controles do Estado</span>
+            <ChevronDown className="h-3.5 w-3.5 animate-bounce" />
+          </a>
+        )}
+
+        {bibliotecaAberta && !editandoMapa && (
+          <BibliotecaMapas
+            mapaAtual={estado.mapa}
+            onFechar={() => setBibliotecaAberta(false)}
+            onUsar={(mapa) => {
+              setEstado((prev) => criarEstadoInicial({ populacao: popInicial, mapaSeed: prev.mapaSeed, mapa, modo: modoJogo }));
+              setRelatorioMapa(null);
+              setSelectedId(null);
+              setEmpresaSelId(null);
+              setBibliotecaAberta(false);
+            }}
+          />
+        )}
+
+        {editandoMapa && (
+          <EditorMapa estado={estado} onCancelar={() => setEditandoMapa(false)} onConfirmar={handleConfirmarMapa} />
+        )}
+
+        {preparando && !editandoMapa && (
+          <NovoMundoDialog
+            modo={modoJogo}
+            onChangeModo={handleMudarModo}
+            populacao={popInicial}
+            mapaSeed={estado.mapaSeed}
+            onChangePopulacao={handleChangePopInicial}
+            onSortearMapa={handleSortearMapa}
+            params={paramsMapa}
+            onChangeParams={(parcial) => setParamsMapa((a) => ({ ...a, ...parcial }))}
+            relatorio={relatorioMapa}
+            onComecar={handleComecar}
+            onAbrirMundos={() => setMundosAberto(true)}
+            onAbrirBiblioteca={() => setBibliotecaAberta(true)}
+          />
+        )}
+      </section>
+
+      {/* ================= Abaixo da dobra: controles ================= */}
+      {!preparando && (
+        <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
+          {painelIndicadores('')}
+          <IndicadoresAvancados estado={estado} />
+          <div id="ficha-cidadao" />
+          <CitizenPanel
+            cidadaos={estado.cidadaos}
+            empresas={estado.empresas}
+            aliquotaImposto={estado.aliquotaImposto}
+            selectedId={selectedId}
+            onSelectCidadao={setSelectedId}
+            casas={estado.casas ?? []}
+            onSelectCasa={setCasaSelId}
+            faseDia={faseDia}
+            detalheSatisfacao={detalheSatisfacao}
+            diaHoje={estado.dia}
+          />
+
+          <GovernmentPanel
+            precoMedioComida={estado.precoMedioComida}
+            aliquotaImposto={estado.aliquotaImposto}
+            onChangeImposto={handleChangeImposto}
+            caixaGoverno={estado.caixaGoverno}
+            arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
+            totalGastoObrasPublicas={estado.totalGastoObrasPublicas}
+            dividaPublica={estado.dividaPublica}
+            dinheiroCirculacao={resumo.dinheiroCirculacao}
+            congelamentoAtivo={estado.congelamentoAtivo}
+            precoTeto={estado.precoTeto}
+            onToggleCongelamento={handleToggleCongelamento}
+            onImprimirDinheiro={handleImprimirDinheiro}
+            onProgramaSocial={handleProgramaSocial}
+            populacaoViva={resumo.populacaoViva}
+            escassezPct={resumo.escassezPct}
+            salarioMedioPrivado={estado.salarioMedioPrivado}
+            tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
+            salarioPoliticoRelativoPct={estado.salarioPoliticoRelativoPct}
+            onChangeClassePolitica={handleChangeClassePolitica}
+            metaFuncionalismoPct={estado.metaFuncionalismoPct}
+            premioSalarialPublicoPct={estado.premioSalarialPublicoPct}
+            onChangeFuncionalismo={handleChangeFuncionalismo}
+            modoProgramaSocial={estado.modoProgramaSocial}
+            valorBeneficioSocialPct={estado.valorBeneficioSocialPct}
+            onChangeProgramaSocialConfig={handleChangeProgramaSocialConfig}
+            previdenciaPct={estado.previdenciaPct}
+            investimentoSaudePct={estado.investimentoSaudePct}
+            investimentoEducacaoPct={estado.investimentoEducacaoPct}
+            investimentoInfraPct={estado.investimentoInfraPct}
+            onChangeServicosPublicos={handleChangeServicosPublicos}
+            politicosVivos={resumo.politicosVivos}
+            servidoresVivos={resumo.servidoresVivos}
+            precoMercadoNegro={estado.congelamentoAtivo ? estado.precoMercadoNegro : 0}
+            impressaoPendente={estado.impressaoPendente ?? 0}
+            diasImpressaoRestantes={estado.diasImpressaoRestantes ?? 0}
+            impressaoPorCanal={estado.impressaoPorCanal}
+            modoFiscalAvancado={!!estado.fiscal?.avancado}
+            painelImpostos={
+              <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
+            }
+          >
+            <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
+            <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
+            <DividaPanel estado={estado} onCalote={handleCalote} />
+            <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+            <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+            <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
+            <CrimePanel estado={estado} onChange={handleChangeCrime} />
+            <SaudePanel estado={estado} onChange={handleChangeSaude} />
+            <CasaisPanel estado={estado} onChange={handleChangeCasais} />
+          </GovernmentPanel>
+
+          <PublicFinancePanel
+            orcamento={estado.ultimoOrcamento}
+            dividaPublica={estado.dividaPublica}
+            caixaGoverno={estado.caixaGoverno}
+            arrecadacaoUltimoMes={estado.arrecadacaoUltimoMes}
+            dinheiroCirculacao={resumo.dinheiroCirculacao}
+            aliquotaImposto={estado.aliquotaImposto}
+            politicosVivos={resumo.politicosVivos}
+            servidoresVivos={resumo.servidoresVivos}
+            beneficiariosAtivos={resumo.beneficiariosAtivos}
+            aposentadosVivos={resumo.aposentadosVivos}
+            modoProgramaSocial={estado.modoProgramaSocial}
+          />
+
+          <EconomicCharts
+            historico={estado.historico}
+            congelamentoAtivo={estado.congelamentoAtivo}
+            precoTeto={estado.precoTeto}
+          />
+
+          <EventLog logs={estado.logs} />
+        </main>
+      )}
+
+      {mundosAberto && (
+        <MundosDialog
+          estado={estado}
+          podeSalvar={!preparando}
+          onCarregar={handleCarregarMundo}
+          onFechar={() => setMundosAberto(false)}
         />
-
-        {/* Real-time Chart.js Visualizations */}
-        <EconomicCharts
-          historico={estado.historico}
-          congelamentoAtivo={estado.congelamentoAtivo}
-          precoTeto={estado.precoTeto}
-        />
-
-        {/* Emergent Economic Events Log */}
-        <EventLog logs={estado.logs} />
-      </main>
+      )}
     </div>
   );
 }

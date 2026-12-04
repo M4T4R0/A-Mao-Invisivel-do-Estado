@@ -1,19 +1,54 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { acharCaminho, arcoLivre, linhaLivre, velocidadeEm } from '../engine/caminhos';
 import {
+  anualizarMes,
   calcularPrecoComImposto,
+  Casa,
+  impaciencia,
+  taxaDescontoMes,
+  TipoCapitalId,
+  nomeDaCasa,
   Cidadao,
   Empresa,
+  EstabelecimentoLazer,
   EXPECTATIVA_MEDIA_VIDA,
+  TRAFEGO_H,
+  TRAFEGO_W,
+  PeriodoDia,
   NivelCasa,
   NOMES_NIVEL_CASA,
+  NOMES_PROFISSAO,
   NOMES_SETOR_EMPRESA,
   Profissao,
   RotaComercial,
   TierSocial,
 } from '../engine/simulation';
+import {
+  alturaMundoPx,
+  criarMapaTerraFirme,
+  DECO,
+  ehAguaEm,
+  ehAguaTerreno,
+  fbmNoise,
+  GradeMundo,
+  hash2d,
+  larguraMundoPx,
+  lerGrade,
+  locaisCivicos,
+  LocaisCivicos,
+  MapaSerial,
+  MapaTerra,
+  margemMaisProxima,
+  paraTerra,
+  pontoNoMar,
+  PROPS,
+  T,
+} from '../engine/terreno';
 
 interface SocietyCanvasProps {
   mapaSeed: number;
+  /** Terreno do mundo (grade de células); define também o tamanho do mundo. */
+  mapa: MapaSerial;
   cidadaos: Cidadao[];
   empresas: Empresa[];
   rotasComerciais: RotaComercial[];
@@ -28,6 +63,46 @@ interface SocietyCanvasProps {
   metaFuncionalismoPct: number;
   selectedId: number | null;
   onSelectCidadao: (id: number | null) => void;
+  /** Profissão sendo colocada no mapa (modo "adicionar mob") ou null */
+  modoAdicionar: Profissao | null;
+  onAdicionarMob: (x: number, y: number) => void;
+  /** Duração do pulso da simulação em ms — define a velocidade da caminhada */
+  pulsoMs: number;
+  /** Multiplicador de velocidade (0,5x a 5x): acelera também o passeio à toa */
+  velocidade?: number;
+  /** Esconde os botões de zoom (modo só o mapa) */
+  ocultarControles?: boolean;
+  selectedEmpresaId?: number | null;
+  onSelectEmpresa?: (id: number | null) => void;
+  casas?: Casa[];
+  selectedCasaId?: number | null;
+  onSelectCasa?: (id: number | null) => void;
+  /** Esqueletos de obras abandonadas (malinvestimento) */
+  ruinas?: { x: number; y: number; dia: number; nome: string }[];
+  /** Tavernas e teatros */
+  lazerLocais?: EstabelecimentoLazer[];
+  /** Dia da simulação: o relógio manhã/tarde/noite recomeça a cada dia novo */
+  onFaseDia?: (fase: PeriodoDia) => void;
+  /** Modo tempo real: o relógio (fração do dia, 0 = meia-noite) vem de fora e os mobs andam por horário */
+  tempoReal?: { ativo: boolean; fracRef: React.MutableRefObject<number> };
+  /** Trânsito de pedestres: vira estrada de terra no mapa */
+  trafego?: number[];
+}
+
+interface CitizenPanelProps {
+  cidadaos: Cidadao[];
+  empresas: Empresa[];
+  aliquotaImposto: number;
+  selectedId: number | null;
+  onSelectCidadao: (id: number | null) => void;
+  casas?: Casa[];
+  onSelectCasa?: (id: number | null) => void;
+  /** Período do dia que o mapa está mostrando agora */
+  faseDia?: PeriodoDia;
+  /** Dinâmica social ligada: devolve o detalhe da satisfação do cidadão (ou null). */
+  /** Dia atual (para saber quem está preso). */
+  diaHoje?: number;
+  detalheSatisfacao?: (c: Cidadao) => { base: number; itens: { nome: string; valor: number }[]; alvo: number } | null;
 }
 
 const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
@@ -38,186 +113,506 @@ const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
   'Magnatas': { text: 'text-amber-300', bar: 'bg-amber-400' },
 };
 
-function hash2d(ix: number, iy: number, seed: number): number {
-  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
-  n = (n ^ (n >>> 13)) >>> 0;
-  n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+/** Mantém a câmera por perto do mundo (mw x mh pixels). O mar em volta é navegável: a borda pode chegar até o centro da tela. */
+function prenderVisaoEm(v: { z: number; x: number; y: number }, w: number, h: number, mw: number, mh: number): void {
+  v.x = Math.min(w * 0.5, Math.max(w * 0.5 - mw * v.z, v.x));
+  v.y = Math.min(h * 0.5, Math.max(h * 0.5 - mh * v.z, v.y));
 }
 
-function smoothNoise(x: number, y: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-
-  const a = hash2d(ix, iy, seed);
-  const b = hash2d(ix + 1, iy, seed);
-  const c = hash2d(ix, iy + 1, seed);
-  const d = hash2d(ix + 1, iy + 1, seed);
-
-  return a * (1 - ux) * (1 - uy) + b * ux * (1 - uy) + c * (1 - ux) * uy + d * ux * uy;
+/** Cache do terreno desenhado, com os dados derivados dele (pontos de pesca). */
+interface CacheTerreno {
+  /** Grade de onde o terreno foi desenhado (se mudar, redesenha). */
+  grade: GradeMundo;
+  seed: number;
+  w: number;
+  h: number;
+  /** Mundo pequeno: o terreno inteiro num canvas só. Mundo grande: nulo (usa miniatura + blocos). */
+  canvas: HTMLCanvasElement | null;
+  /** Mundo grande: 1 pixel por célula, para quando o zoom está longe. */
+  mini: HTMLCanvasElement | null;
+  /** Mundo grande: blocos detalhados, desenhados só quando aparecem na tela (os mais antigos saem do cache). */
+  blocos: Map<number, HTMLCanvasElement>;
+  mapaTerra: MapaTerra | null;
+  pescas?: Map<number, PontoPesca>;
 }
 
-function fbmNoise(x: number, y: number, seed: number): number {
-  return (
-    smoothNoise(x, y, seed) * 0.65 +
-    smoothNoise(x * 2.1, y * 2.1, seed + 17) * 0.25 +
-    smoothNoise(x * 4.3, y * 4.3, seed + 53) * 0.10
-  );
+/** Acima disso (pixels do mundo inteiro) o terreno é desenhado em blocos: canvas gigante estoura a memória, principalmente no celular. */
+const AREA_MAX_CANVAS_UNICO = 8_000_000;
+/** Lado de um bloco, em células. */
+const BLOCO_CEL = 32;
+const BLOCOS_MAX = 220;
+/** Abaixo disso (pixels de tela por célula) a miniatura basta. */
+const PX_CEL_DETALHE = 3.5;
+
+interface PontoPesca {
+  portoId: number;
+  shore: { x: number; y: number };
+  sea: { x: number; y: number };
 }
 
-function buildWorldMapCanvas(seed: number, width: number, height: number): HTMLCanvasElement {
+/** Onde fica a sede da empresa no mapa: o porto fica na beira da água; as demais, em terra firme. */
+function sedeEmpresa(cache: CacheTerreno, emp: Empresa): { x: number; y: number } {
+  if (emp.porto) {
+    const m = margemMaisProxima(cache.grade, emp.x, emp.y);
+    return { x: m.cx, y: m.cy };
+  }
+  return paraTerra(cache.mapaTerra, emp.x, emp.y);
+}
+
+/** Cais e mar de cada pescador: o porto da empresa dele ou o mais próximo; sem porto, a costa da própria casa. */
+function pontoDePesca(
+  cache: CacheTerreno,
+  c: Cidadao,
+  portos: Empresa[]
+): PontoPesca {
+  if (!cache.pescas) cache.pescas = new Map();
+  let porto: Empresa | null = null;
+  if (c.empresaId !== null) porto = portos.find((e) => e.id === c.empresaId) ?? null;
+  if (!porto && portos.length > 0) {
+    let melhor = Infinity;
+    for (const e of portos) {
+      const d = Math.hypot(e.x - c.homeX, e.y - c.homeY);
+      if (d < melhor) {
+        melhor = d;
+        porto = e;
+      }
+    }
+  }
+  const portoId = porto ? porto.id : -1;
+  const guardado = cache.pescas.get(c.id);
+  if (guardado && guardado.portoId === portoId) return guardado;
+  const m = margemMaisProxima(cache.grade, porto ? porto.x : c.homeX, porto ? porto.y : c.homeY);
+  const novo: PontoPesca = { portoId, shore: { x: m.cx, y: m.cy }, sea: pontoNoMar(cache.grade, m, c.id) };
+  cache.pescas.set(c.id, novo);
+  return novo;
+}
+
+/**
+ * Desenha uma região do terreno (células x0..x1, y0..y1 exclusivo) em ctx, com a origem da região em (ox, oy).
+ * As árvores passam do limite da própria célula, então as células de uma margem em volta também entram.
+ */
+function desenharRegiao(
+  ctx: CanvasRenderingContext2D,
+  g: GradeMundo,
+  seed: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+) {
+  const tile = g.tile;
+  const cols = g.cols;
+  const rows = g.rows;
+  const ox = -x0 * tile;
+  const oy = -y0 * tile;
+
+  for (let ty = y0; ty < y1; ty++) {
+    for (let tx = x0; tx < x1; tx++) {
+      const i = ty * cols + tx;
+      const t = g.terreno[i];
+      const rand = hash2d(tx, ty, seed + 99);
+
+      let color: string;
+      if (t === T.MAR_PROFUNDO) {
+        color = rand > 0.85 ? '#1B496E' : '#163D5C';
+      } else if (t === T.AGUA_RASA) {
+        color = rand > 0.8 ? '#2E729E' : '#245F87';
+      } else if (t === T.AREIA) {
+        color = rand > 0.65 ? '#E2C37D' : '#D4B06A';
+      } else if (t === T.MONTANHA) {
+        color = rand > 0.6 ? '#8B8D94' : '#7A7C83';
+      } else if (t === T.PICO) {
+        color = rand > 0.6 ? '#F1F5F9' : '#CBD5E1';
+      } else if (g.deco[i] === DECO.LAVOURA) {
+        color = '#5A462C';
+      } else {
+        const n = fbmNoise(tx * 0.085, ty * 0.085, seed);
+        const bosque = fbmNoise(tx * 0.055 + 40, ty * 0.055 + 40, seed + 7);
+        color = n > 0.62 ? '#3F7E31' : bosque > 0.6 ? '#3B7A30' : rand > 0.55 ? '#549E41' : '#498E38';
+      }
+
+      ctx.fillStyle = color;
+      ctx.fillRect(tx * tile + ox, ty * tile + oy, tile, tile);
+
+      if ((t === T.GRAMA || t === T.FLORESTA) && rand < 0.08) {
+        ctx.fillStyle = rand < 0.025 ? '#FDE047' : rand < 0.05 ? '#F472B6' : '#65B552';
+        ctx.fillRect(tx * tile + 2 + ox, ty * tile + 3 + oy, 2, 2);
+      }
+    }
+  }
+
+  const mx0 = Math.max(0, x0 - 1);
+  const my0 = Math.max(0, y0 - 1);
+  const mx1 = Math.min(cols, x1 + 1);
+  const my1 = Math.min(rows, y1 + 1);
+
+  for (let ty = my0; ty < my1; ty++) {
+    for (let tx = mx0; tx < mx1; tx++) {
+      if (g.deco[ty * cols + tx] !== DECO.LAVOURA) continue;
+      const px = tx * tile + ox;
+      const py = ty * tile + oy;
+      ctx.fillStyle = '#D97706';
+      ctx.fillRect(px + 1, py + 2, 2, 4);
+      ctx.fillRect(px + 5, py + 1, 2, 5);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(px + 1, py + 1, 2, 2);
+      ctx.fillRect(px + 5, py, 2, 2);
+    }
+  }
+
+  for (let ty = my0; ty < my1; ty++) {
+    for (let tx = mx0; tx < mx1; tx++) {
+      const d = g.deco[ty * cols + tx];
+      if (d !== DECO.ARVORE && d !== DECO.PINHEIRO && d !== DECO.ARBUSTO) continue;
+      const x = tx * tile + ox;
+      const y = ty * tile + oy;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(x - 2, y + 6, 12, 4);
+      if (d === DECO.ARBUSTO) {
+        ctx.fillStyle = '#2F6B2A';
+        ctx.fillRect(x, y + 1, 8, 5);
+        ctx.fillStyle = '#4C9A3F';
+        ctx.fillRect(x + 1, y, 5, 3);
+        ctx.fillStyle = '#E879A8';
+        ctx.fillRect(x + 5, y + 1, 1, 1);
+        continue;
+      }
+      ctx.fillStyle = '#5C3A21';
+      ctx.fillRect(x + 2, y + 2, 4, 6);
+      if (d === DECO.ARVORE) {
+        ctx.fillStyle = '#1E4D2B';
+        ctx.fillRect(x - 2, y - 5, 12, 9);
+        ctx.fillStyle = '#2E7D32';
+        ctx.fillRect(x - 1, y - 7, 10, 8);
+        ctx.fillStyle = '#4CAF50';
+        ctx.fillRect(x, y - 6, 6, 4);
+      } else {
+        ctx.fillStyle = '#14532D';
+        ctx.fillRect(x - 2, y - 1, 12, 5);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(x, y - 5, 8, 5);
+        ctx.fillStyle = '#22C55E';
+        ctx.fillRect(x + 2, y - 8, 4, 4);
+      }
+    }
+  }
+}
+
+/** Miniatura do mundo grande: um pixel por célula, com a cor média de cada terreno. */
+function desenharMiniatura(g: GradeMundo): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = g.cols;
+  off.height = g.rows;
+  const ctx = off.getContext('2d')!;
+  const img = ctx.createImageData(g.cols, g.rows);
+  const cor: Record<number, [number, number, number]> = {
+    [T.MAR_PROFUNDO]: [0x16, 0x3d, 0x5c],
+    [T.AGUA_RASA]: [0x24, 0x5f, 0x87],
+    [T.AREIA]: [0xd4, 0xb0, 0x6a],
+    [T.GRAMA]: [0x49, 0x8e, 0x38],
+    [T.FLORESTA]: [0x3b, 0x7a, 0x30],
+    [T.MONTANHA]: [0x7a, 0x7c, 0x83],
+    [T.PICO]: [0xcb, 0xd5, 0xe1],
+  };
+  for (let i = 0; i < g.terreno.length; i++) {
+    const d = g.deco[i];
+    let c = cor[g.terreno[i]] ?? [0, 0, 0];
+    if (d === DECO.LAVOURA) c = [0x8a, 0x6a, 0x2a];
+    else if (d === DECO.ARVORE || d === DECO.PINHEIRO) c = [0x2a, 0x6e, 0x30];
+    const o = i * 4;
+    img.data[o] = c[0];
+    img.data[o + 1] = c[1];
+    img.data[o + 2] = c[2];
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return off;
+}
+
+/** Um bloco detalhado (BLOCO_CEL x BLOCO_CEL células) do mundo grande. */
+function desenharBloco(g: GradeMundo, seed: number, bx: number, by: number): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  const x0 = bx * BLOCO_CEL;
+  const y0 = by * BLOCO_CEL;
+  const x1 = Math.min(g.cols, x0 + BLOCO_CEL);
+  const y1 = Math.min(g.rows, y0 + BLOCO_CEL);
+  off.width = (x1 - x0) * g.tile;
+  off.height = (y1 - y0) * g.tile;
+  const ctx = off.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    desenharRegiao(ctx, g, seed, x0, y0, x1, y1);
+  }
+  return off;
+}
+
+/** Prepara o terreno: um canvas único em mundos pequenos; miniatura + blocos sob demanda nos grandes. */
+function desenharTerreno(
+  g: GradeMundo,
+  seed: number
+): { canvas: HTMLCanvasElement | null; mini: HTMLCanvasElement | null; mapaTerra: MapaTerra | null } {
+  const width = g.cols * g.tile;
+  const height = g.rows * g.tile;
+  if (width * height > AREA_MAX_CANVAS_UNICO) {
+    return { canvas: null, mini: desenharMiniatura(g), mapaTerra: criarMapaTerraFirme(g) };
+  }
   const off = document.createElement('canvas');
   off.width = width;
   off.height = height;
   const ctx = off.getContext('2d');
-  if (!ctx) return off;
-
+  if (!ctx) return { canvas: off, mini: null, mapaTerra: null };
   ctx.imageSmoothingEnabled = false;
-  const tile = 8;
-  const cols = Math.ceil(width / tile);
-  const rows = Math.ceil(height / tile);
+  desenharRegiao(ctx, g, seed, 0, 0, g.cols, g.rows);
+  return { canvas: off, mini: null, mapaTerra: criarMapaTerraFirme(g) };
+}
 
-  const cx = cols * 0.5;
-  const cy = rows * 0.5;
-  const plazaR = Math.min(cols, rows) * 0.14;
-
-  const trees: { tx: number; ty: number; kind: number }[] = [];
-  const crops: { tx: number; ty: number }[] = [];
-
-  for (let ty = 0; ty < rows; ty++) {
-    for (let tx = 0; tx < cols; tx++) {
-      const dx = (tx - cx) / (cols * 0.48);
-      const dy = (ty - cy) / (rows * 0.46);
-      const radialDist = Math.hypot(dx, dy);
-
-      const n = fbmNoise(tx * 0.085, ty * 0.085, seed);
-      const elev = 1.0 - radialDist * 0.92 + (n - 0.5) * 0.48;
-
-      const distPlaza = Math.hypot(tx - cx, ty - cy);
-      const rand = hash2d(tx, ty, seed + 99);
-
-      let color = '#4C913A';
-
-      if (distPlaza <= plazaR) {
-        const cobble = (tx + ty) % 2 === 0;
-        color = rand > 0.72 ? '#78716C' : cobble ? '#6B6661' : '#5E5955';
-      } else if (elev < 0.20) {
-        color = rand > 0.85 ? '#1B496E' : '#163D5C';
-      } else if (elev < 0.28) {
-        color = rand > 0.80 ? '#2E729E' : '#245F87';
-      } else if (elev < 0.34) {
-        color = rand > 0.65 ? '#E2C37D' : '#D4B06A';
-      } else {
-        const angle = Math.atan2(ty - cy, tx - cx);
-        const onRoad =
-          distPlaza < plazaR * 2.5 &&
-          (Math.abs(Math.sin(angle * 2)) < 0.12 || Math.abs(Math.cos(angle * 2)) < 0.12);
-
-        if (onRoad) {
-          color = rand > 0.5 ? '#8C7A5B' : '#7C6B4E';
-        } else {
-          const normDist = distPlaza / Math.min(cols, rows);
-          if (normDist > 0.28 && normDist < 0.42 && n > 0.56 && rand > 0.35) {
-            color = '#5A462C';
-            crops.push({ tx, ty });
-          } else {
-            color = n > 0.62 ? '#3F7E31' : rand > 0.55 ? '#549E41' : '#498E38';
-            if (normDist > 0.23 && elev > 0.42 && rand > 0.945) {
-              trees.push({ tx, ty, kind: rand > 0.972 ? 1 : 0 });
-            }
-          }
+/** Desenha o terreno (já com a câmera aplicada em ctx). Mundo grande: miniatura e, de perto, os blocos visíveis. */
+function desenharTerrenoNaTela(
+  ctx: CanvasRenderingContext2D,
+  c: CacheTerreno,
+  g: GradeMundo,
+  visao: { z: number; x: number; y: number },
+  vw: number,
+  vh: number
+) {
+  if (c.canvas) {
+    ctx.drawImage(c.canvas, 0, 0);
+    return;
+  }
+  const tile = g.tile;
+  const pxCel = tile * visao.z;
+  ctx.imageSmoothingEnabled = pxCel < 2.5;
+  ctx.drawImage(c.mini!, 0, 0, g.cols * tile, g.rows * tile);
+  ctx.imageSmoothingEnabled = false;
+  if (pxCel < PX_CEL_DETALHE) return;
+  const lado = BLOCO_CEL * tile;
+  const bx0 = Math.max(0, Math.floor(-visao.x / visao.z / lado));
+  const by0 = Math.max(0, Math.floor(-visao.y / visao.z / lado));
+  const bx1 = Math.min(Math.ceil(g.cols / BLOCO_CEL) - 1, Math.floor((vw - visao.x) / visao.z / lado));
+  const by1 = Math.min(Math.ceil(g.rows / BLOCO_CEL) - 1, Math.floor((vh - visao.y) / visao.z / lado));
+  const colsB = Math.ceil(g.cols / BLOCO_CEL);
+  let orcamento = 8; // blocos novos por quadro: o resto aparece no quadro seguinte
+  for (let by = by0; by <= by1; by++) {
+    for (let bx = bx0; bx <= bx1; bx++) {
+      const k = by * colsB + bx;
+      let bloco = c.blocos.get(k);
+      if (bloco) {
+        // usado agora: vai para o fim da fila de saída
+        c.blocos.delete(k);
+        c.blocos.set(k, bloco);
+      } else if (orcamento > 0) {
+        orcamento--;
+        bloco = desenharBloco(g, c.seed, bx, by);
+        c.blocos.set(k, bloco);
+        while (c.blocos.size > BLOCOS_MAX) {
+          const antigo = c.blocos.keys().next().value as number;
+          c.blocos.delete(antigo);
         }
       }
+      if (bloco) ctx.drawImage(bloco, bx * lado, by * lado);
+    }
+  }
+}
 
-      ctx.fillStyle = color;
-      ctx.fillRect(tx * tile, ty * tile, tile, tile);
 
-      if (elev >= 0.34 && distPlaza > plazaR && rand < 0.08) {
-        ctx.fillStyle = rand < 0.025 ? '#FDE047' : rand < 0.05 ? '#F472B6' : '#65B552';
-        ctx.fillRect(tx * tile + 2, ty * tile + 3, 2, 2);
+/** Estradas de terra: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita. */
+function construirEstradas(
+  largura: number,
+  altura: number,
+  trafego: number[],
+  grade: GradeMundo
+): HTMLCanvasElement {
+  // Mundos grandes: as estradas ficam num canvas menor, esticado na hora de desenhar
+  const rs = Math.min(1, 3000 / largura);
+  const off = document.createElement('canvas');
+  off.width = Math.max(1, Math.round(largura * rs));
+  off.height = Math.max(1, Math.round(altura * rs));
+  const ctx = off.getContext('2d');
+  if (!ctx) return off;
+  ctx.scale(rs, rs);
+  const cw = largura / TRAFEGO_W;
+  const ch = altura / TRAFEGO_H;
+  const escala = Math.max(0.6, Math.min(1.6, largura / 1400));
+  const bruto = trafego.filter((v) => v >= 8).sort((a, b) => a - b);
+  // Largura relativa ao trecho mais movimentado: trilha fina onde passa pouca gente, estrada larga onde passa muita
+  const ref = Math.max(80, bruto.length > 0 ? bruto[Math.floor(bruto.length * 0.98)] : 0);
+  // Só vira caminho o que passa de ~10% do trecho mais usado: o resto continua grama
+  const limite = Math.max(8, ref * 0.1);
+  const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
+  const agua = (px: number, py: number) => ehAguaEm(grade, px / largura, py / altura);
+  const ativo = (gx: number, gy: number) =>
+    gx >= 0 && gy >= 0 && gx < TRAFEGO_W && gy < TRAFEGO_H && trafego[gy * TRAFEGO_W + gx] >= limite;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const viz = [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [1, -1],
+  ];
+  // Duas passadas: primeiro a borda escura (só nas largas), depois o piso de terra batida
+  for (let passada = 0; passada < 2; passada++) {
+    for (let gy = 0; gy < TRAFEGO_H; gy++) {
+      for (let gx = 0; gx < TRAFEGO_W; gx++) {
+        const t = trafego[gy * TRAFEGO_W + gx];
+        if (t < limite) continue;
+        const px = (gx + 0.5) * cw;
+        const py = (gy + 0.5) * ch;
+        if (agua(px, py)) continue;
+        const w = larg(t);
+        const fino = w < 1.7 * escala;
+        const cor = fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
+        if (passada === 0 && w < 4.5 * escala) continue;
+        ctx.strokeStyle = passada === 0 ? '#5E4528' : cor;
+        ctx.fillStyle = ctx.strokeStyle;
+        const lw = passada === 0 ? w + 2 : w;
+        ctx.lineWidth = lw;
+        let ligou = false;
+        for (const [dx, dy] of viz) {
+          const nx = gx + dx;
+          const ny = gy + dy;
+          if (!ativo(nx, ny)) continue;
+          const qx = (nx + 0.5) * cw;
+          const qy = (ny + 0.5) * ch;
+          if (agua(qx, qy)) continue;
+          const w2 = larg(trafego[ny * TRAFEGO_W + nx]);
+          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : (w + w2) / 2;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(qx, qy);
+          ctx.stroke();
+          ligou = true;
+        }
+        if (!ligou) {
+          ctx.beginPath();
+          ctx.arc(px, py, lw / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
-
-  for (const c of crops) {
-    const px = c.tx * tile;
-    const py = c.ty * tile;
-    ctx.fillStyle = '#D97706';
-    ctx.fillRect(px + 1, py + 2, 2, 4);
-    ctx.fillRect(px + 5, py + 1, 2, 5);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(px + 1, py + 1, 2, 2);
-    ctx.fillRect(px + 5, py, 2, 2);
-  }
-
-  const pxCenter = Math.floor(cx * tile);
-  const pyCenter = Math.floor(cy * tile);
-
-  ctx.strokeStyle = '#44403C';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(pxCenter, pyCenter, plazaR * tile, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#57534E';
-  ctx.fillRect(pxCenter - 10, pyCenter - 10, 20, 20);
-  ctx.fillStyle = '#A8A29E';
-  ctx.fillRect(pxCenter - 8, pyCenter - 8, 16, 16);
-  ctx.fillStyle = '#38BDF8';
-  ctx.fillRect(pxCenter - 5, pyCenter - 5, 10, 10);
-  ctx.fillStyle = '#BAE6FD';
-  ctx.fillRect(pxCenter - 3, pyCenter - 3, 4, 4);
-
-  const stallOffsets = [
-    { ox: -34, oy: -28, c1: '#DC2626', c2: '#F8FAFC' },
-    { ox: 18, oy: -28, c1: '#D97706', c2: '#FEF3C7' },
-    { ox: -34, oy: 16, c1: '#059669', c2: '#ECFDF5' },
-    { ox: 18, oy: 16, c1: '#0284C7', c2: '#E0F2FE' },
-  ];
-  for (const s of stallOffsets) {
-    const sx = pxCenter + s.ox;
-    const sy = pyCenter + s.oy;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(sx + 1, sy + 11, 16, 4);
-    ctx.fillStyle = '#78350F';
-    ctx.fillRect(sx, sy + 7, 16, 5);
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = i % 2 === 0 ? s.c1 : s.c2;
-      ctx.fillRect(sx + i * 4, sy, 4, 7);
-    }
-    ctx.fillStyle = '#451A03';
-    ctx.fillRect(sx, sy + 6, 16, 1);
-  }
-
-  for (const t of trees) {
-    const x = t.tx * tile;
-    const y = t.ty * tile;
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(x - 2, y + 6, 12, 4);
-    ctx.fillStyle = '#5C3A21';
-    ctx.fillRect(x + 2, y + 2, 4, 6);
-    if (t.kind === 0) {
-      ctx.fillStyle = '#1E4D2B';
-      ctx.fillRect(x - 2, y - 5, 12, 9);
-      ctx.fillStyle = '#2E7D32';
-      ctx.fillRect(x - 1, y - 7, 10, 8);
-      ctx.fillStyle = '#4CAF50';
-      ctx.fillRect(x, y - 6, 6, 4);
-    } else {
-      ctx.fillStyle = '#14532D';
-      ctx.fillRect(x - 2, y - 1, 12, 5);
-      ctx.fillStyle = '#166534';
-      ctx.fillRect(x, y - 5, 8, 5);
-      ctx.fillStyle = '#22C55E';
-      ctx.fillRect(x + 2, y - 8, 4, 4);
-    }
-  }
-
   return off;
+}
+
+/** Lavoura em fileiras: verde quando nova, dourada quando madura (maturidade 0..1 = quanto há de colheita em estoque). */
+function drawLavoura(
+  ctx: CanvasRenderingContext2D,
+  lx: number,
+  ly: number,
+  w: number,
+  h: number,
+  maturidade: number
+) {
+  const m = Math.max(0, Math.min(1, maturidade));
+  const x = Math.floor(lx);
+  const y = Math.floor(ly);
+  ctx.fillStyle = '#5B3A1E';
+  ctx.fillRect(x, y, w, h);
+  const verde = [74, 222, 128];
+  const ouro = [234, 179, 8];
+  const cor = verde.map((v, i) => Math.round(v + (ouro[i] - v) * m));
+  const altura = 2 + Math.round(m * 3);
+  for (let fx = x + 2; fx < x + w - 1; fx += 3) {
+    for (let fy = y + 3; fy < y + h - 1; fy += 4) {
+      ctx.fillStyle = `rgb(${cor[0]},${cor[1]},${cor[2]})`;
+      ctx.fillRect(fx, fy - altura + 2, 2, altura);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(fx, fy + 2, 2, 1);
+    }
+  }
+  // cerca
+  ctx.fillStyle = '#92400E';
+  ctx.fillRect(x - 1, y - 1, w + 2, 1);
+  ctx.fillRect(x - 1, y + h, w + 2, 1);
+  ctx.fillRect(x - 1, y - 1, 1, h + 2);
+  ctx.fillRect(x + w, y - 1, 1, h + 2);
+}
+
+/** Barquinho de pesca com vela, balançando na água. O pescador é desenhado por cima, em pé nele. */
+function drawPixelBarco(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  time: number,
+  viradoDireita: boolean,
+  semente: number
+) {
+  const x = Math.floor(bx);
+  const bob = Math.round(Math.sin(time / 520 + semente) * 1);
+  const y = Math.floor(by) + bob;
+  // marola
+  ctx.fillStyle = Math.floor(time / 400 + semente) % 2 === 0 ? 'rgba(224,242,254,0.5)' : 'rgba(224,242,254,0.28)';
+  ctx.fillRect(x - 12, y + 5, 24, 1);
+  ctx.fillRect(x - 8, y + 7, 16, 1);
+  // casco
+  ctx.fillStyle = '#431407';
+  ctx.fillRect(x - 8, y + 3, 16, 2);
+  ctx.fillStyle = '#7C2D12';
+  ctx.fillRect(x - 10, y - 1, 20, 4);
+  ctx.fillStyle = '#B45309';
+  ctx.fillRect(x - 10, y - 1, 20, 1);
+  // mastro e vela
+  const sinal = viradoDireita ? 1 : -1;
+  ctx.fillStyle = '#451A03';
+  ctx.fillRect(x + sinal * 2 - 1, y - 16, 1, 16);
+  ctx.fillStyle = '#F8FAFC';
+  for (let i = 0; i < 9; i++) {
+    const larg = 8 - i;
+    ctx.fillRect(viradoDireita ? x + sinal * 2 : x + sinal * 2 - larg, y - 16 + i, larg, 1);
+  }
+}
+
+/** Porto: cais de madeira entrando no mar, armazém, caixas de peixe e um barco atracado. */
+function drawPixelPorto(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  rumoX: number,
+  rumoY: number,
+  time: number
+) {
+  ctx.save();
+  ctx.translate(Math.floor(px), Math.floor(py));
+  // o cais sai para o mar: gira o desenho em múltiplos de 90 graus
+  const ang = Math.abs(rumoX) >= Math.abs(rumoY) ? (rumoX >= 0 ? 0 : Math.PI) : rumoY >= 0 ? Math.PI / 2 : -Math.PI / 2;
+  ctx.rotate(ang);
+  // sombra na água
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(-2, 5, 34, 4);
+  // tábuas do cais
+  ctx.fillStyle = '#78350F';
+  ctx.fillRect(-4, -4, 34, 8);
+  ctx.fillStyle = '#A16207';
+  for (let i = -3; i < 30; i += 4) ctx.fillRect(i, -3, 3, 6);
+  // estacas
+  ctx.fillStyle = '#451A03';
+  for (let i = 0; i <= 28; i += 9) {
+    ctx.fillRect(i, -5, 2, 2);
+    ctx.fillRect(i, 4, 2, 2);
+  }
+  // armazém, no lado da terra
+  ctx.fillStyle = '#64748B';
+  ctx.fillRect(-20, -9, 17, 14);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(-19, -8, 15, 12);
+  ctx.fillStyle = '#1D4ED8';
+  ctx.fillRect(-21, -12, 19, 5);
+  ctx.fillStyle = '#3B82F6';
+  ctx.fillRect(-19, -14, 15, 3);
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(-14, -2, 5, 6);
+  // caixas de peixe no cais
+  ctx.fillStyle = '#0891B2';
+  ctx.fillRect(6, -3, 5, 4);
+  ctx.fillRect(12, -2, 4, 3);
+  ctx.fillStyle = '#A5F3FC';
+  ctx.fillRect(7, -2, 3, 1);
+  // bandeira
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(25, -12, 1, 9);
+  ctx.fillStyle = Math.floor(time / 450) % 2 === 0 ? '#EF4444' : '#DC2626';
+  ctx.fillRect(26, -12, 5, 3);
+  ctx.restore();
 }
 
 function drawPixelCompany(
@@ -234,6 +629,19 @@ function drawPixelCompany(
   ctx.fillRect(x - 15, y + 7, 30, 5);
 
   if (emp.setor === 'fazenda_avancada') {
+    // Fazenda grande (agronegócio): lavouras largas dos dois lados, trator e silo duplo.
+    // A colheita amadurece conforme o estoque de grão da fazenda.
+    const colheita = emp.estoqueProduto / 54;
+    drawLavoura(ctx, x + 20, y - 8, 34, 20, colheita);
+    drawLavoura(ctx, x - 52, y - 8, 34, 20, colheita);
+    const tx = Math.floor((time / 90) % 30);
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(x + 22 + tx, y - 12, 7, 4);
+    ctx.fillStyle = '#14532D';
+    ctx.fillRect(x + 22 + tx, y - 8, 2, 2);
+    ctx.fillRect(x + 27 + tx, y - 8, 2, 2);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x + 15, y - 10, 5, 17);
     // Barn + Grain Silo (Elo 1)
     ctx.fillStyle = '#991B1B';
     ctx.fillRect(x - 12, y - 6, 18, 13);
@@ -267,7 +675,7 @@ function drawPixelCompany(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(x - 3, y - 10, 6, 2);
   } else if (emp.setor === 'mercado') {
-    // Retail Store / Mercado na Praça Central (Elo 3)
+    // Retail Store / Mercado (Elo 3)
     ctx.fillStyle = '#1E293B';
     ctx.fillRect(x - 13, y - 8, 26, 15);
     ctx.fillStyle = '#0F766E';
@@ -434,45 +842,266 @@ function drawPixelHouse(
   ctx.fillRect(x + 6, y + 1, 3, 3);
 }
 
+/** Ícone pequeno de um bem de capital pronto, ao lado da empresa. */
+function drawBemCapital(ctx: CanvasRenderingContext2D, hx: number, hy: number, tipo: TipoCapitalId, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 4, y + 3, 9, 2);
+  if (tipo === 'moinho') {
+    ctx.fillStyle = '#E7E5E4';
+    ctx.fillRect(x - 2, y - 7, 5, 10);
+    ctx.fillStyle = '#78350F';
+    const a = (time / 600) % (Math.PI * 2);
+    for (let k = 0; k < 4; k++) {
+      const ang = a + (k * Math.PI) / 2;
+      ctx.fillRect(Math.round(x + Math.cos(ang) * 4), Math.round(y - 7 + Math.sin(ang) * 4), 2, 2);
+    }
+  } else if (tipo === 'estaleiro') {
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(x - 1, y - 9, 2, 12);
+    ctx.fillRect(x - 1, y - 9, 7, 2);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x + 5, y - 7, 1, 4);
+  } else if (tipo === 'irrigacao') {
+    ctx.fillStyle = '#A8A29E';
+    ctx.fillRect(x - 3, y - 8, 6, 11);
+    ctx.fillStyle = '#57534E';
+    ctx.fillRect(x - 3, y - 9, 6, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x - 5, y + 2, 11, 1);
+  } else if (tipo === 'maquinas') {
+    ctx.fillStyle = '#44403C';
+    ctx.fillRect(x - 3, y - 3, 7, 6);
+    ctx.fillRect(x + 1, y - 9, 2, 6);
+    const puff = Math.floor((time / 300) % 3);
+    ctx.fillStyle = 'rgba(226,232,240,0.5)';
+    ctx.fillRect(x + 1 + puff, y - 12 - puff, 2, 2);
+  } else if (tipo === 'barcos') {
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 4, y, 9, 2);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x, y - 5, 1, 5);
+    ctx.fillRect(x + 1, y - 4, 2, 3);
+  } else if (tipo === 'arado') {
+    ctx.fillStyle = '#78716C';
+    ctx.fillRect(x - 4, y, 8, 2);
+    ctx.fillRect(x + 2, y - 3, 2, 3);
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(x - 5, y - 2, 4, 1);
+  } else if (tipo === 'forno') {
+    ctx.fillStyle = '#9A3412';
+    ctx.fillRect(x - 3, y - 4, 7, 7);
+    ctx.fillStyle = (Math.floor(time / 250) % 2 === 0) ? '#FB923C' : '#FDBA74';
+    ctx.fillRect(x - 1, y - 1, 3, 2);
+  } else {
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(x - 3, y - 3, 7, 6);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(x - 1, y - 1, 3, 2);
+  }
+}
+
+/** Obra de capital: andaime de madeira, guindaste e barra de progresso (vermelha quando parada). */
+function drawObraCapital(
+  ctx: CanvasRenderingContext2D,
+  hx: number,
+  hy: number,
+  progresso: number,
+  parada: boolean,
+  time: number
+) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  const altura = Math.max(3, Math.round(14 * progresso));
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 8, y + 2, 17, 3);
+  ctx.fillStyle = '#A8A29E';
+  ctx.fillRect(x - 6, y + 2 - altura, 12, altura);
+  ctx.fillStyle = '#B45309';
+  for (let k = -7; k <= 7; k += 7) ctx.fillRect(x + k, y - 14, 1, 16);
+  ctx.fillRect(x - 7, y - 14, 15, 1);
+  ctx.fillRect(x - 7, y - 7, 15, 1);
+  // guindaste balançando
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(x + 7, y - 20, 1, 7);
+  ctx.fillRect(x - 2, y - 20, 10, 1);
+  if (!parada) {
+    const balanco = Math.round(Math.sin(time / 500) * 2);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(x - 2 + balanco, y - 19, 1, 4);
+  }
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(x - 8, y + 6, 17, 2);
+  ctx.fillStyle = parada ? '#F43F5E' : '#FBBF24';
+  ctx.fillRect(x - 8, y + 6, Math.max(1, Math.round(17 * progresso)), 2);
+}
+
+/** Esqueleto de obra abandonada: pilares cinzentos sem telhado. */
+function drawRuina(ctx: CanvasRenderingContext2D, hx: number, hy: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 8, y + 2, 17, 3);
+  ctx.fillStyle = '#57534E';
+  ctx.fillRect(x - 7, y - 8, 2, 10);
+  ctx.fillRect(x + 5, y - 5, 2, 7);
+  ctx.fillRect(x - 1, y - 11, 2, 13);
+  ctx.fillStyle = '#78716C';
+  ctx.fillRect(x - 7, y - 8, 9, 1);
+  ctx.fillRect(x - 3, y + 1, 4, 1);
+}
+
+
+/** Taverna (barril, caneca, lanternas) ou teatro (fachada com cortina e frontão). Fechado fica apagado; com gente, toca música. */
+function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l: EstabelecimentoLazer, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  const vivo = l.ativa;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(x - 14, y + 6, 29, 4);
+  if (l.tipo === 'taverna') {
+    ctx.fillStyle = vivo ? '#7C4A21' : '#57534E';
+    ctx.fillRect(x - 12, y - 12, 24, 19);
+    ctx.fillStyle = vivo ? '#9A5B2B' : '#78716C';
+    ctx.fillRect(x - 12, y - 12, 24, 3);
+    ctx.fillStyle = vivo ? '#991B1B' : '#44403C';
+    ctx.fillRect(x - 14, y - 17, 28, 6);
+    ctx.fillStyle = vivo ? '#B91C1C' : '#57534E';
+    ctx.fillRect(x - 14, y - 17, 28, 2);
+    ctx.fillStyle = vivo ? '#FDE68A' : '#292524';
+    ctx.fillRect(x - 8, y - 5, 5, 5);
+    ctx.fillRect(x + 4, y - 5, 5, 5);
+    ctx.fillStyle = '#1C1917';
+    ctx.fillRect(x - 2, y - 4, 4, 11);
+    // placa com caneca
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x + 12, y - 9, 6, 5);
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x + 13, y - 8, 3, 3);
+    // barris
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 19, y - 1, 5, 7);
+    ctx.fillRect(x - 19, y + 1, 5, 1);
+  } else {
+    ctx.fillStyle = vivo ? '#E7E5E4' : '#78716C';
+    ctx.fillRect(x - 15, y - 14, 30, 21);
+    ctx.fillStyle = vivo ? '#B45309' : '#57534E';
+    ctx.fillRect(x - 17, y - 19, 34, 5);
+    ctx.fillRect(x - 11, y - 23, 22, 4);
+    ctx.fillStyle = vivo ? '#7F1D1D' : '#44403C';
+    ctx.fillRect(x - 7, y - 8, 14, 15);
+    ctx.fillStyle = vivo ? '#B91C1C' : '#57534E';
+    ctx.fillRect(x - 7, y - 8, 4, 15);
+    ctx.fillRect(x + 3, y - 8, 4, 15);
+    ctx.fillStyle = vivo ? '#FACC15' : '#44403C';
+    for (let k = -1; k <= 1; k += 2) ctx.fillRect(x + k * 11 - 1, y - 10, 3, 3);
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x - 2, y - 22, 5, 2);
+  }
+  if (vivo) {
+    // lanternas piscando
+    const piscar = Math.floor(time / 400) % 2 === 0;
+    ctx.fillStyle = piscar ? '#FEF08A' : '#FDE047';
+    ctx.fillRect(x - 15, y - 9, 2, 2);
+    ctx.fillRect(x + 14, y - 9, 2, 2);
+    // música quando há público: notas subindo
+    if (l.visitasHoje > 0) {
+      ctx.fillStyle = '#F9A8D4';
+      for (let k = 0; k < 3; k++) {
+        const t = ((time / 900 + k / 3) % 1);
+        const nx = x - 8 + k * 9 + Math.sin(time / 300 + k) * 2;
+        const ny = y - 26 - t * 14;
+        ctx.globalAlpha = 1 - t;
+        ctx.fillRect(Math.floor(nx), Math.floor(ny), 2, 4);
+        ctx.fillRect(Math.floor(nx) + 2, Math.floor(ny), 2, 1);
+        ctx.fillRect(Math.floor(nx) - 1, Math.floor(ny) + 3, 3, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+/** Prédio de apartamentos: 3 andares, janelas acesas conforme a ocupação. */
+function drawPixelPredio(ctx: CanvasRenderingContext2D, hx: number, hy: number, ocupacao: number, time: number) {
+  const x = Math.floor(hx);
+  const y = Math.floor(hy);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fillRect(x - 13, y + 6, 26, 4);
+  ctx.fillStyle = '#7C6F64';
+  ctx.fillRect(x - 12, y - 22, 24, 29);
+  ctx.fillStyle = '#A8A29E';
+  ctx.fillRect(x - 11, y - 21, 22, 27);
+  ctx.fillStyle = '#57534E';
+  ctx.fillRect(x - 13, y - 25, 26, 4);
+  ctx.fillStyle = '#B45309';
+  ctx.fillRect(x - 11, y - 27, 22, 2);
+  let k = 0;
+  for (let andar = 0; andar < 3; andar++) {
+    for (let col = 0; col < 3; col++) {
+      const acesa = (k + 1) / 9 <= ocupacao + 0.01 && (Math.floor(time / 900) + k) % 11 !== 0;
+      ctx.fillStyle = acesa ? '#FDE047' : '#334155';
+      ctx.fillRect(x - 9 + col * 7, y - 19 + andar * 8, 4, 5);
+      k++;
+    }
+  }
+  ctx.fillStyle = '#292524';
+  ctx.fillRect(x - 2, y + 1, 4, 6);
+}
+
 function drawInfrastructureOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   infraPct: number,
-  time: number
+  time: number,
+  g: GradeMundo
 ) {
   if (infraPct < 15) return;
   const cx = Math.floor(width * 0.5);
   const cy = Math.floor(height * 0.5);
   const plazaR = Math.floor(Math.min(width, height) * 0.14);
+  // As avenidas só existem em terra: água, picos e mar profundo interrompem o traçado
+  const ehTerra = (x: number, y: number): boolean => {
+    const tx = Math.min(g.cols - 1, Math.max(0, Math.floor(x / g.tile)));
+    const ty = Math.min(g.rows - 1, Math.max(0, Math.floor(y / g.tile)));
+    const t = g.terreno[ty * g.cols + tx];
+    return PROPS[t].andavel && !ehAguaTerreno(t);
+  };
+  const passo = g.tile;
+  const y0 = Math.floor(height * 0.14);
+  const y1 = Math.floor(height * 0.86);
+  const x0 = Math.floor(width * 0.14);
+  const x1 = Math.floor(width * 0.86);
 
-  // Paved main avenues radiating from plaza
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 14, Math.floor(height * 0.72));
-  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 12);
-
-  // Curb highlights
-  ctx.fillStyle = '#94A3B8';
-  ctx.fillRect(cx - 7, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
-  ctx.fillRect(cx + 6, Math.floor(height * 0.14), 1, Math.floor(height * 0.72));
-  ctx.fillRect(Math.floor(width * 0.14), cy - 6, Math.floor(width * 0.72), 1);
-  ctx.fillRect(Math.floor(width * 0.14), cy + 5, Math.floor(width * 0.72), 1);
-
-  // Paved ring road around plaza
-  ctx.strokeStyle = '#64748B';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, plazaR + 8, 0, Math.PI * 2);
-  ctx.stroke();
+  // Paved main avenues crossing the island
+  for (let y = y0; y < y1; y += passo) {
+    if (!ehTerra(cx, y)) continue;
+    const h = Math.min(passo, y1 - y);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(cx - 7, y, 14, h);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(cx - 7, y, 1, h);
+    ctx.fillRect(cx + 6, y, 1, h);
+  }
+  for (let x = x0; x < x1; x += passo) {
+    if (!ehTerra(x, cy)) continue;
+    const w = Math.min(passo, x1 - x);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x, cy - 6, w, 12);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x, cy - 6, w, 1);
+    ctx.fillRect(x, cy + 5, w, 1);
+  }
 
   if (infraPct >= 45) {
     // Dashed center lines
     ctx.fillStyle = '#E2E8F0';
     for (let y = Math.floor(height * 0.16); y < height * 0.84; y += 12) {
-      if (Math.abs(y - cy) > plazaR + 4) ctx.fillRect(cx, y, 1, 6);
+      if (Math.abs(y - cy) > plazaR + 4 && ehTerra(cx, y)) ctx.fillRect(cx, y, 1, 6);
     }
     for (let x = Math.floor(width * 0.16); x < width * 0.84; x += 12) {
-      if (Math.abs(x - cx) > plazaR + 4) ctx.fillRect(x, cy, 6, 1);
+      if (Math.abs(x - cx) > plazaR + 4 && ehTerra(x, cy)) ctx.fillRect(x, cy, 6, 1);
     }
 
     // Streetlamps with warm glow
@@ -486,6 +1115,7 @@ function drawInfrastructureOverlay(
       { x: cx + plazaR + 38, y: cy - 9 },
     ];
     for (const lp of lamps) {
+      if (!ehTerra(lp.x, lp.y)) continue;
       ctx.fillStyle = `rgba(253, 224, 71, ${glowAlpha})`;
       ctx.beginPath();
       ctx.arc(lp.x, lp.y - 7, 7, 0, Math.PI * 2);
@@ -505,12 +1135,13 @@ function drawCivicBuildings(
   showPalace: boolean,
   saudePct: number,
   eduPct: number,
-  time: number
+  time: number,
+  locais: LocaisCivicos
 ) {
   // 1. Palácio / Prefeitura (North of plaza)
   if (showPalace) {
-    const px = Math.floor(width * 0.5);
-    const py = Math.floor(height * 0.36);
+    const px = Math.floor(width * locais.palacio.x);
+    const py = Math.floor(height * locais.palacio.y);
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.fillRect(px - 18, py + 7, 36, 5);
     // Marble base & facade
@@ -537,8 +1168,8 @@ function drawCivicBuildings(
 
   // 2. Posto de Saúde / Hospital (West of plaza)
   if (saudePct >= 15) {
-    const hx = Math.floor(width * 0.38);
-    const hy = Math.floor(height * 0.44);
+    const hx = Math.floor(width * locais.saude.x);
+    const hy = Math.floor(height * locais.saude.y);
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(hx - 13, hy + 6, 26, 4);
     ctx.fillStyle = '#F8FAFC';
@@ -555,8 +1186,8 @@ function drawCivicBuildings(
 
   // 3. Escola Pública (East of plaza)
   if (eduPct >= 15) {
-    const ex = Math.floor(width * 0.62);
-    const ey = Math.floor(height * 0.44);
+    const ex = Math.floor(width * locais.escola.x);
+    const ey = Math.floor(height * locais.escola.y);
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.fillRect(ex - 13, ey + 6, 26, 4);
     ctx.fillStyle = '#F59E0B';
@@ -789,6 +1420,7 @@ const PixelPortrait: React.FC<{ cidadao: Cidadao; size?: number }> = ({
 
 export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   mapaSeed,
+  mapa,
   cidadaos,
   empresas,
   rotasComerciais,
@@ -803,15 +1435,198 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   metaFuncionalismoPct,
   selectedId,
   onSelectCidadao,
+  modoAdicionar,
+  onAdicionarMob,
+  pulsoMs,
+  velocidade = 1,
+  ocultarControles = false,
+  selectedEmpresaId = null,
+  onSelectEmpresa,
+  casas,
+  ruinas = [],
+  lazerLocais,
+  onFaseDia,
+  tempoReal,
+  trafego,
+  selectedCasaId = null,
+  onSelectCasa,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const terrainCacheRef = useRef<{ seed: number; w: number; h: number; canvas: HTMLCanvasElement } | null>(null);
+  const terrainCacheRef = useRef<CacheTerreno | null>(null);
 
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
-  const posMapRef = useRef<Map<number, { x: number; y: number; phase: number; facingRight: boolean }>>(new Map());
+  const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const pulsoMsRef = useRef<number>(pulsoMs);
+  pulsoMsRef.current = pulsoMs;
+  const velocidadeRef = useRef<number>(velocidade);
+  velocidadeRef.current = velocidade;
+
+  // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
+  // O mundo tem proporção FIXA (a grade do mundo) em qualquer aparelho: a tela é só uma janela para ele.
+  // Zoom 100% = o mundo cobre a tela inteira sem esticar (no celular em pé aparece um recorte; arraste ou afaste o zoom).
+  // view.z é a escala total (pixels da tela por pixel do mundo); ZOOM_* são relativos ao 100%.
+  const ZOOM_MAX = 6;
+  const ZOOM_MIN = 0.45;
+  const viewRef = useRef({ z: 1, x: 0, y: 0 });
+  /** w/h = janela (pixels da tela); escala100 = escala do zoom 100% */
+  const tamanhoRef = useRef({ w: 800, h: 460, escala100: 1 });
+  // Terreno e tamanho do mundo (em pixels) vêm da grade do mundo atual
+  const grade = lerGrade(mapa);
+  const gradeRef = useRef<GradeMundo>(grade);
+  gradeRef.current = grade;
+  const mundoRef = useRef({ w: larguraMundoPx(grade), h: alturaMundoPx(grade) });
+  mundoRef.current = { w: larguraMundoPx(grade), h: alturaMundoPx(grade) };
+  const [zoomUi, setZoomUi] = useState(1);
+  const zoomMostradoRef = useRef(1);
+  const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
+  const empresaSelRef = useRef<number | null>(selectedEmpresaId);
+  empresaSelRef.current = selectedEmpresaId;
+  const empresaHoverRef = useRef<number | null>(null);
+  empresaHoverRef.current = hoveredEmpresaId;
+  const ruinasRef = useRef(ruinas);
+  ruinasRef.current = ruinas;
+  const trafegoRef = useRef<number[] | undefined>(trafego);
+  trafegoRef.current = trafego;
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number }>({
+    canvas: null,
+    ref: undefined,
+    grade: null,
+    w: 0,
+    h: 0,
+    t: 0,
+  });
+  const diaRef = useRef(dia);
+  diaRef.current = dia;
+  /** Milissegundos gastos buscando caminhos neste quadro: passou do orçamento, o resto espera o quadro seguinte. */
+  const gastoCaminhoRef = useRef(0);
+  const tempoRealRef = useRef(tempoReal);
+  tempoRealRef.current = tempoReal;
+  const onFaseDiaRef = useRef(onFaseDia);
+  onFaseDiaRef.current = onFaseDia;
+  const relogioRef = useRef({ dia: -1, t: 0, fase: 'tarde' as PeriodoDia });
+  const escondidosRef = useRef(new Set<number>());
+  const lazerRef = useRef<EstabelecimentoLazer[] | undefined>(lazerLocais);
+  lazerRef.current = lazerLocais;
+  const casasRef = useRef<Casa[] | undefined>(casas);
+  casasRef.current = casas;
+  const casaSelRef = useRef<number | null>(selectedCasaId);
+  casaSelRef.current = selectedCasaId;
+  const [hoveredCasaId, setHoveredCasaId] = useState<number | null>(null);
+  const casaHoverRef = useRef<number | null>(null);
+  casaHoverRef.current = hoveredCasaId;
+  // Rótulos de nome: sempre no cidadão selecionado e no que está sob o cursor; "Nomes" mostra todos
+  const [mostrarNomes, setMostrarNomes] = useState(false);
+  const mostrarNomesRef = useRef(false);
+  mostrarNomesRef.current = mostrarNomes;
+  // Câmera que acompanha o cidadão selecionado durante a vida dele
+  const [seguir, setSeguir] = useState(false);
+  const seguirRef = useRef(false);
+  seguirRef.current = seguir;
+  const ponteirosRef = useRef(new Map<number, { x: number; y: number }>());
+  const arrasteRef = useRef({ moveu: false, iniX: 0, iniY: 0, distPinca: 0 });
+
+  const prenderVisao = (v: { z: number; x: number; y: number }) => {
+    const { w, h } = tamanhoRef.current;
+    prenderVisaoEm(v, w, h, mundoRef.current.w, mundoRef.current.h);
+  };
+  const limitarVisao = () => {
+    const v = viewRef.current;
+    const { escala100 } = tamanhoRef.current;
+    v.z = Math.min(ZOOM_MAX * escala100, Math.max(ZOOM_MIN * escala100, v.z));
+    prenderVisao(v);
+    setZoomUi(v.z / escala100);
+  };
+  /** Muda o zoom mantendo o ponto (cx, cy) da tela parado embaixo do cursor */
+  const zoomEm = (fator: number, cx: number, cy: number) => {
+    const v = viewRef.current;
+    const esc = tamanhoRef.current.escala100;
+    const nz = Math.min(ZOOM_MAX * esc, Math.max(ZOOM_MIN * esc, v.z * fator));
+    const wx = (cx - v.x) / v.z;
+    const wy = (cy - v.y) / v.z;
+    v.z = nz;
+    v.x = cx - wx * nz;
+    v.y = cy - wy * nz;
+    limitarVisao();
+  };
+  const zoomCentro = (fator: number) => {
+    const { w, h } = tamanhoRef.current;
+    zoomEm(fator, w / 2, h / 2);
+  };
+  const resetarVisao = () => {
+    const { w, h, escala100 } = tamanhoRef.current;
+    viewRef.current = {
+      z: escala100,
+      x: w / 2 - (mundoRef.current.w / 2) * escala100,
+      y: h / 2 - (mundoRef.current.h / 2) * escala100,
+    };
+    setZoomUi(1);
+  };
+
+  // Roda do mouse dá zoom (listener nativo para poder impedir a rolagem da página)
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const aoRolar = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      zoomEm(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    };
+    cv.addEventListener('wheel', aoRolar, { passive: false });
+    return () => cv.removeEventListener('wheel', aoRolar);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const posMapRef = useRef<
+    Map<
+      number,
+      {
+        x: number;
+        y: number;
+        x0: number;
+        y0: number;
+        tx: number;
+        ty: number;
+        /** Destino real na tela, já puxado para a terra firme */
+        dx: number;
+        dy: number;
+        t0: number;
+        phase: number;
+        facingRight: boolean;
+        /** Posição na rota (sem o passeio à toa) */
+        rx: number;
+        ry: number;
+        /** Cada mob sai num momento diferente e anda no próprio ritmo, por um caminho levemente curvo */
+        atraso: number;
+        ritmo: number;
+        /** Janela de tempo (ms) em que a viagem atual deve caber */
+        jan: number;
+        curva: number;
+        /** Caminho com desvios (só quando a linha reta é bloqueada): pontos a seguir e comprimentos acumulados */
+        rota: Array<{ x: number; y: number }> | null;
+        rotaAc: number[];
+        /** Modo tempo real: posição atual, caminho até o ponto da hora e ponto de destino atual */
+        rtX: number;
+        rtY: number;
+        rtPts: Array<{ x: number; y: number }>;
+        rtI: number;
+        rtChave: string;
+        /** Passeio à toa quando está parado: deslocamento atual, alvo e quando muda de ideia */
+        wx: number;
+        wy: number;
+        wtx: number;
+        wty: number;
+        proximaIdeia: number;
+        /** Instante do último quadro (o passeio anda por tempo real, não por quadro) */
+        tUlt: number;
+        /** Velocidade de passo própria (pernas não balançam todas juntas) */
+        cadencia: number;
+      }
+    >
+  >(new Map());
   const cidadaosRef = useRef<Cidadao[]>(cidadaos);
   cidadaosRef.current = cidadaos;
 
@@ -854,18 +1669,37 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     if (!canvas || !container) return;
 
     let animFrame = 0;
-    let width = 800;
-    let height = 460;
+    // width/height = tamanho do MUNDO (vem da grade; muda quando o mundo muda). vw/vh = janela (tela) do aparelho.
+    let width = mundoRef.current.w;
+    let height = mundoRef.current.h;
+    let vw = 800;
+    let vh = 460;
+    let primeiraVez = true;
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
-      width = Math.max(320, Math.floor(rect.width));
-      height = Math.max(360, Math.floor(rect.height));
-      canvas.width = width;
-      canvas.height = height;
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      terrainCacheRef.current = null;
+      vw = Math.max(200, Math.floor(rect.width));
+      vh = Math.max(200, Math.floor(rect.height));
+      canvas.width = vw;
+      canvas.height = vh;
+      canvas.style.width = `${vw}px`;
+      canvas.style.height = `${vh}px`;
+      // 100% = o mundo cobre a tela sem esticar
+      const nova = Math.max(vw / width, vh / height);
+      const v = viewRef.current;
+      const antiga = tamanhoRef.current.escala100;
+      const rel = primeiraVez ? 1 : v.z / antiga;
+      // Mantém o ponto do mundo que estava no centro da tela
+      const cx = primeiraVez ? width / 2 : (tamanhoRef.current.w / 2 - v.x) / v.z;
+      const cy = primeiraVez ? height / 2 : (tamanhoRef.current.h / 2 - v.y) / v.z;
+      tamanhoRef.current = { w: vw, h: vh, escala100: nova };
+      v.z = rel * nova;
+      v.x = vw / 2 - cx * v.z;
+      v.y = vh / 2 - cy * v.z;
+      prenderVisaoEm(v, vw, vh, width, height);
+      primeiraVez = false;
+      zoomMostradoRef.current = v.z / nova;
+      setZoomUi(v.z / nova);
     };
 
     resize();
@@ -877,16 +1711,99 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       if (!ctx) return;
       ctx.imageSmoothingEnabled = false;
 
+      // Mundo novo com outro tamanho: a câmera recomeça no centro
+      if (mundoRef.current.w !== width || mundoRef.current.h !== height) {
+        width = mundoRef.current.w;
+        height = mundoRef.current.h;
+        primeiraVez = true;
+        resize();
+      }
       const cache = terrainCacheRef.current;
-      if (!cache || cache.seed !== seedRef.current || cache.w !== width || cache.h !== height) {
+      if (!cache || cache.grade !== gradeRef.current || cache.seed !== seedRef.current) {
+        const mundo = desenharTerreno(gradeRef.current, seedRef.current);
         terrainCacheRef.current = {
+          grade: gradeRef.current,
           seed: seedRef.current,
           w: width,
           h: height,
-          canvas: buildWorldMapCanvas(seedRef.current, width, height),
+          canvas: mundo.canvas,
+          mini: mundo.mini,
+          blocos: new Map(),
+          mapaTerra: mundo.mapaTerra,
         };
       }
-      ctx.drawImage(terrainCacheRef.current!.canvas, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#163D5C';
+      ctx.fillRect(0, 0, vw, vh);
+      const visao = viewRef.current;
+      if (seguirRef.current && selectedIdRef.current !== null) {
+        const alvo = posMapRef.current.get(selectedIdRef.current);
+        if (alvo) {
+          // Segue o cidadão com suavidade, aproximando um pouco se o zoom estiver no mapa inteiro
+          const esc = tamanhoRef.current.escala100;
+          if (visao.z < 2.5 * esc) visao.z += (2.5 * esc - visao.z) * 0.1;
+          const ax = vw / 2 - alvo.x * width * visao.z;
+          const ay = vh / 2 - alvo.y * height * visao.z;
+          visao.x += (ax - visao.x) * 0.12;
+          visao.y += (ay - visao.y) * 0.12;
+          prenderVisaoEm(visao, vw, vh, width, height);
+          if (Math.abs(visao.z / esc - zoomMostradoRef.current) > 0.02) {
+            zoomMostradoRef.current = visao.z / esc;
+            setZoomUi(visao.z / esc);
+          }
+        }
+      }
+      // Mar aberto em volta do mapa: ondas esparsas que acompanham a vista
+      {
+        ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
+        // Muito afastado (mundo gigante) a vista cobre milhões de pixels do mundo: espaça as ondas para não varrer tudo
+        const nOndas = (vw / visao.z / 34) * (vh / visao.z / 34);
+        const passo = 34 * Math.max(1, Math.ceil(Math.sqrt(nOndas / 12000)));
+        const x0 = Math.floor(-visao.x / visao.z / passo) - 1;
+        const x1 = Math.ceil((vw - visao.x) / visao.z / passo) + 1;
+        const y0 = Math.floor(-visao.y / visao.z / passo) - 1;
+        const y1 = Math.ceil((vh - visao.y) / visao.z / passo) + 1;
+        for (let gx = x0; gx <= x1; gx++) {
+          for (let gy = y0; gy <= y1; gy++) {
+            const wx = gx * passo;
+            const wy = gy * passo;
+            if (wx > -6 && wx < width + 6 && wy > -6 && wy < height + 6) continue; // dentro do mapa: só o terreno
+            const h = Math.abs(Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453) % 1;
+            if (h < 0.55) continue;
+            const fase = Math.floor(time / 700 + h * 10) % 2;
+            ctx.fillStyle = fase === 0 ? 'rgba(125,190,230,0.22)' : 'rgba(125,190,230,0.12)';
+            const ox = Math.floor(h * 20);
+            ctx.fillRect(wx + ox, wy + Math.floor(h * 14), 8, 1);
+            ctx.fillRect(wx + ox + 2, wy + Math.floor(h * 14) + 2, 5, 1);
+          }
+        }
+      }
+      ctx.setTransform(visao.z, 0, 0, visao.z, visao.x, visao.y);
+      ctx.imageSmoothingEnabled = false;
+      desenharTerrenoNaTela(ctx, terrainCacheRef.current!, gradeRef.current, visao, vw, vh);
+      // Estradas de terra (trânsito real dos mobs), refeitas no máximo a cada meio segundo
+      {
+        const er = estradasRef.current;
+        const tr = trafegoRef.current;
+        const terr = gradeRef.current;
+        if (!tr) {
+          er.canvas = null;
+          er.ref = undefined;
+        } else if ((er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
+          er.canvas = construirEstradas(width, height, tr, terr);
+          er.ref = tr;
+          er.grade = terr;
+          er.w = width;
+          er.h = height;
+          er.t = time;
+        }
+        if (er.canvas) ctx.drawImage(er.canvas, 0, 0, width, height);
+      }
+      // Ninguém mora, trabalha ou anda na água: tudo é puxado para a terra firme mais próxima
+      const mapaTerra = terrainCacheRef.current!.mapaTerra;
+      const cacheTerreno = terrainCacheRef.current!;
+      const portosAtivos = empresasRef.current.filter((e) => e.ativa && e.porto);
+      const casaEmTerra = (c: Cidadao) => paraTerra(mapaTerra, c.homeX, c.homeY);
 
       const shimmerTick = Math.floor(time / 550) % 2;
       if (shimmerTick === 0) {
@@ -907,7 +1824,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const list = cidadaosRef.current;
       const vivos = list.filter((c) => c.vivo);
 
-      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time);
+      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time, gradeRef.current);
 
       const temOficiais =
         politicaMetaRef.current.pol > 0 ||
@@ -920,18 +1837,100 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         temOficiais,
         saudeRef.current,
         eduRef.current,
-        time
+        time,
+        locaisCivicos(gradeRef.current)
       );
 
-      // 1. Draw Houses & Active Companies sorted by Y
-      const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
-      for (const c of sortedHomes) {
-        drawPixelHouse(ctx, c.homeX * width, c.homeY * height, c.nivelCasa, c.tier, c.profissao, time);
+      // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
+      const casasLista = casasRef.current;
+      if (casasLista) {
+        const porIdC = new Map(list.map((c) => [c.id, c]));
+        const ordenadas = [...casasLista].sort((a, b) => a.y - b.y);
+        for (const h of ordenadas) {
+          const pos = paraTerra(mapaTerra, h.x, h.y);
+          const hx = pos.x * width;
+          const hy = pos.y * height;
+          const dono = h.donoId !== null ? porIdC.get(h.donoId) : undefined;
+          const ref = dono ?? porIdC.get(h.moradoresIds[0]);
+          if (!h.predio && dono && dono.profissao === 'fazendeiro' && dono.empresaId === null && dono.idadeDias >= 16 * 365) {
+            drawLavoura(ctx, hx + 11, hy - 7, 20, 12, dono.graos / 30);
+          }
+          if (h.predio) drawPixelPredio(ctx, hx, hy, h.moradoresIds.length / Math.max(1, h.capacidade), time);
+          else drawPixelHouse(ctx, hx, hy, h.nivel, ref?.tier ?? 'Classe Trabalhadora', ref?.profissao ?? 'artesao', time);
+          const alugaSe = !h.predio && h.paraAlugar && h.moradoresIds.length === 0;
+          if (h.aVenda || alugaSe) {
+            // Placa de "vende-se" (amarela) ou "aluga-se" (verde)
+            ctx.fillStyle = '#78350F';
+            ctx.fillRect(Math.floor(hx) + 9, Math.floor(hy) - 6, 1, 9);
+            ctx.fillStyle = alugaSe ? '#4ADE80' : '#FDE047';
+            ctx.fillRect(Math.floor(hx) + 6, Math.floor(hy) - 9, 7, 4);
+            ctx.fillStyle = '#7C2D12';
+            ctx.fillRect(Math.floor(hx) + 8, Math.floor(hy) - 8, 3, 1);
+          }
+          if (casaSelRef.current === h.id || casaHoverRef.current === h.id) {
+            ctx.save();
+            ctx.strokeStyle = casaSelRef.current === h.id ? 'rgba(125,211,252,0.95)' : 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 2]);
+            const m = h.predio ? 15 : 12;
+            ctx.strokeRect(Math.floor(hx) - m, Math.floor(hy) - m - 4, m * 2, m * 2 + 6);
+            ctx.restore();
+          }
+        }
+      } else {
+        const sortedHomes = [...vivos].sort((a, b) => a.homeY - b.homeY);
+        for (const c of sortedHomes) {
+          const casa = casaEmTerra(c);
+          if (c.profissao === 'fazendeiro' && c.empresaId === null && c.idadeDias >= 16 * 365) {
+            drawLavoura(ctx, casa.x * width + 11, casa.y * height - 7, 20, 12, c.graos / 30);
+          }
+          drawPixelHouse(ctx, casa.x * width, casa.y * height, c.nivelCasa, c.tier, c.profissao, time);
+        }
       }
 
       const activeCompanies = empresasRef.current.filter((e) => e.ativa);
       for (const emp of activeCompanies) {
-        drawPixelCompany(ctx, emp.x * width, emp.y * height, emp, time);
+        const sede = sedeEmpresa(cacheTerreno, emp);
+        if (emp.porto) {
+          const rumo = margemMaisProxima(cacheTerreno.grade, emp.x, emp.y);
+          drawPixelPorto(ctx, sede.x * width, sede.y * height, rumo.dx, rumo.dy, time);
+        } else {
+          drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
+        }
+        // Bens de capital prontos ao lado do prédio e obra em andamento (andaime + barra de progresso)
+        (emp.capital ?? []).forEach((b, k) => {
+          drawBemCapital(ctx, sede.x * width - 24 - k * 11, sede.y * height + 4, b.tipo, time);
+        });
+        if (emp.obra) {
+          drawObraCapital(
+            ctx,
+            sede.x * width + 24,
+            sede.y * height + 6,
+            emp.obra.diasFeitos / Math.max(1, emp.obra.diasPrazo),
+            emp.obra.diasParada > 0,
+            time
+          );
+        }
+        if (empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id) {
+          const sel = empresaSelRef.current === emp.id;
+          ctx.strokeStyle = sel ? 'rgba(250, 204, 21, 0.95)' : 'rgba(226, 232, 240, 0.7)';
+          ctx.lineWidth = (sel ? 2 : 1.5) / visao.z;
+          ctx.setLineDash([4 / visao.z, 3 / visao.z]);
+          ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
+          ctx.setLineDash([]);
+        }
+      }
+
+      // Tavernas e teatros
+      for (const l of [...(lazerRef.current ?? [])].sort((a, b) => a.y - b.y)) {
+        const p = paraTerra(mapaTerra, l.x, l.y);
+        drawPixelLazer(ctx, p.x * width, p.y * height, l, time);
+      }
+
+      // Esqueletos de obras abandonadas: o malinvestimento fica visível no mapa por alguns meses
+      for (const r of ruinasRef.current) {
+        const p = paraTerra(mapaTerra, r.x, r.y);
+        drawRuina(ctx, p.x * width + 24, p.y * height + 6);
       }
 
       // 1.5 Draw Live Supply-Chain Trade Flows (Elo 1 -> Elo 2 -> Elo 3 Stores -> Citizens)
@@ -940,10 +1939,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const pulse = (time * 0.0014) % 1;
         for (let idx = 0; idx < rotas.length; idx++) {
           const r = rotas[idx];
-          const x1 = r.fromX * width;
-          const y1 = r.fromY * height;
-          const x2 = r.toX * width;
-          const y2 = r.toY * height;
+          const de = paraTerra(mapaTerra, r.fromX, r.fromY);
+          const para = paraTerra(mapaTerra, r.toX, r.toY);
+          const x1 = de.x * width;
+          const y1 = de.y * height;
+          const x2 = para.x * width;
+          const y2 = para.y * height;
 
           ctx.save();
           ctx.beginPath();
@@ -973,8 +1974,33 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
       }
 
+      // Relógio do dia: manhã, tarde e noite dentro de cada pulso (em avanço rápido fica sempre na tarde)
+      {
+        const rel = relogioRef.current;
+        if (rel.dia !== diaRef.current) {
+          rel.dia = diaRef.current;
+          rel.t = time;
+        }
+        const pulsoRel = pulsoMsRef.current;
+        const longo = Math.max(1500, pulsoRel);
+        const fracao = Math.min(0.999, (time - rel.t) / (longo * 0.95));
+        const trc = tempoRealRef.current;
+        const horaRT = trc?.ativo ? trc.fracRef.current * 24 : -1;
+        const nova: PeriodoDia = horaRT >= 0
+          ? horaRT >= 6 && horaRT < 12 ? 'manha' : horaRT >= 12 && horaRT < 18 ? 'tarde' : 'noite'
+          : pulsoRel < 700 ? 'tarde' : fracao < 1 / 3 ? 'manha' : fracao < 2 / 3 ? 'tarde' : 'noite';
+        if (nova !== rel.fase) {
+          rel.fase = nova;
+          onFaseDiaRef.current?.(nova);
+        }
+      }
+      const faseAtual = relogioRef.current.fase;
+      const escondidos = escondidosRef.current;
+      escondidos.clear();
+      gastoCaminhoRef.current = 0;
+
       // 2. Update Movement & Draw Citizens
-      const posMap = posMapRef.current;
+      const posMap = posMapRef.current; 
       const activeIds = new Set<number>();
 
       interface RenderAgent {
@@ -983,6 +2009,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         py: number;
         isMoving: boolean;
         facingRight: boolean;
+        cadencia: number;
+        phase: number;
+        /** Pescador no mar: desenhado dentro de um barco (0 = no cais) */
+        barco: boolean;
       }
       const renderList: RenderAgent[] = [];
 
@@ -990,34 +2020,265 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         activeIds.add(c.id);
         let p = posMap.get(c.id);
         if (!p) {
+          const inicio = paraTerra(mapaTerra, c.x, c.y);
           p = {
-            x: c.x,
-            y: c.y,
-            phase: (c.id * 1.37) % (Math.PI * 2),
+            x: inicio.x,
+            y: inicio.y,
+            x0: inicio.x,
+            y0: inicio.y,
+            tx: Number.NaN,
+            ty: Number.NaN,
+            dx: inicio.x,
+            dy: inicio.y,
+            t0: time,
+            phase: Math.random() * Math.PI * 2,
             facingRight: Math.random() > 0.5,
+            rx: inicio.x,
+            ry: inicio.y,
+            atraso: 0,
+            ritmo: 1,
+            jan: 0,
+            curva: 0,
+            rota: null,
+            rotaAc: [],
+            rtX: inicio.x,
+            rtY: inicio.y,
+            rtPts: [],
+            rtI: 0,
+            rtChave: '',
+            wx: 0,
+            wy: 0,
+            wtx: 0,
+            wty: 0,
+            proximaIdeia: time + Math.random() * 4000,
+            tUlt: time,
+            cadencia: 120 + Math.random() * 90,
           };
           posMap.set(c.id, p);
         }
 
-        const jitterX = Math.sin(time * 0.0018 + p.phase) * 0.003;
-        const jitterY = Math.cos(time * 0.0015 + p.phase * 1.3) * 0.003;
-        const dx = c.targetX + jitterX - p.x;
-        const dy = c.targetY + jitterY - p.y;
-
-        if (Math.abs(dx) > 0.0015) {
-          p.facingRight = dx > 0;
+        // Novo destino vindo da simulação. Cada mob decide sozinho quando sair (atraso), em que ritmo
+        // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
+        // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
+        const pulso = pulsoMsRef.current;
+        let pontoRota = c.rota ? c.rota.principal : undefined;
+        const alvoX = c.targetX;
+        const alvoY = c.targetY;
+        let novoAlvo = p.tx !== alvoX || p.ty !== alvoY;
+        if (novoAlvo && gastoCaminhoRef.current > 8 && gradeRef.current) {
+          // Muita busca de caminho neste quadro (mundo grande): quem precisa de desvio espera o próximo
+          const d0 = paraTerra(mapaTerra, alvoX, alvoY);
+          if (!linhaLivre(gradeRef.current, p.rx, p.ry, d0.x, d0.y)) novoAlvo = false;
         }
-        const isMoving = Math.hypot(dx, dy) > 0.005;
+        if (novoAlvo) {
+          p.x0 = p.rx;
+          p.y0 = p.ry;
+          p.tx = alvoX;
+          p.ty = alvoY;
+          // Destino sempre em terra firme
+          const destino = paraTerra(mapaTerra, alvoX, alvoY);
+          p.dx = destino.x;
+          p.dy = destino.y;
+          p.t0 = time;
+          // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
+          // Cada um sai numa hora um pouco diferente, mas todos chegam antes do próximo pulso
+          p.jan = 0;
+          p.atraso = Math.random() * 0.12;
+          p.ritmo = 0.45 + Math.random() * 0.4;
+          p.curva = (Math.random() - 0.5) * 0.5;
+          if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
+          // Se a linha reta passa por pico, mar fundo ou terreno lento, segue o caminho que contorna
+          p.rota = null;
+          p.rotaAc = [];
+          const g = gradeRef.current;
+          // O arco de cada um também não pode passar por cima de um obstáculo: se passar, vai reto
+          if (g && linhaLivre(g, p.x0, p.y0, p.dx, p.dy) && !arcoLivre(g, p.x0, p.y0, p.dx, p.dy, p.curva)) p.curva = 0;
+          if (g && !linhaLivre(g, p.x0, p.y0, p.dx, p.dy)) {
+            const tc = performance.now();
+            const rota = acharCaminho(g, p.x0, p.y0, p.dx, p.dy);
+            gastoCaminhoRef.current += performance.now() - tc;
+            if (rota && rota.length > 0) {
+              p.rota = rota;
+              let ac = 0;
+              let ax = p.x0;
+              let ay = p.y0;
+              for (const q of rota) {
+                ac += Math.hypot(q.x - ax, q.y - ay);
+                p.rotaAc.push(ac);
+                ax = q.x;
+                ay = q.y;
+              }
+              p.curva = 0;
+            }
+          }
+        }
+        const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.95);
+        const inicio = p.t0 + janela * p.atraso;
+        // A caminhada dura 45–85% do pulso: no 1x (pulso de 7 s) é passo de quem anda; nos multiplicadores
+        // o pulso encurta e o passo acelera junto
+        const duracao = Math.max(200, janela * p.ritmo);
+        const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
+        const suave = k * k * (3 - 2 * k);
+        const dx = p.dx - p.x0;
+        const dy = p.dy - p.y0;
+        const dist = Math.hypot(dx, dy);
+        // Desvio perpendicular: o caminho faz um arco em vez de uma linha reta
+        const arco = Math.sin(Math.PI * suave) * p.curva * dist;
+        const nx = dist > 0 ? -dy / dist : 0;
+        const ny = dist > 0 ? dx / dist : 0;
+        p.rx = p.x0 + dx * suave + nx * arco;
+        p.ry = p.y0 + dy * suave + ny * arco;
+        let rotaDesvio = false;
+        if (p.rota && p.rotaAc.length > 0) {
+          const total = p.rotaAc[p.rotaAc.length - 1];
+          const alvoD = total * suave;
+          let i = 0;
+          while (i < p.rotaAc.length - 1 && p.rotaAc[i] < alvoD) i++;
+          const ini = i === 0 ? 0 : p.rotaAc[i - 1];
+          const ax = i === 0 ? p.x0 : p.rota[i - 1].x;
+          const ay = i === 0 ? p.y0 : p.rota[i - 1].y;
+          const seg = p.rotaAc[i] - ini;
+          const u = seg > 0 ? Math.min(1, Math.max(0, (alvoD - ini) / seg)) : 1;
+          p.rx = ax + (p.rota[i].x - ax) * u;
+          p.ry = ay + (p.rota[i].y - ay) * u;
+          if (k < 1 && Math.abs(p.rota[i].x - ax) > 0.0015) p.facingRight = p.rota[i].x > ax;
+          rotaDesvio = k < 1;
+        }
+        let naRota = k < 1 && (dist > 0.004 || rotaDesvio);
+        let rtChegou: boolean | null = null;
 
-        p.x += dx * 0.065;
-        p.y += dy * 0.065;
+        // Modo tempo real: o mob segue o ponto da rotina da hora (noite/manhã/tarde/noite), por caminho,
+        // a velocidade constante de terreno (~50 células por hora de jogo no 1x)
+        const trm = tempoRealRef.current;
+        if (trm?.ativo && gradeRef.current) {
+          const g = gradeRef.current;
+          const hora = trm.fracRef.current * 24;
+          const fRT: PeriodoDia = hora >= 6 && hora < 12 ? 'manha' : hora >= 12 && hora < 18 ? 'tarde' : 'noite';
+          const alvo = c.rota ? c.rota[fRT] : undefined;
+          const ax = alvo ? alvo.x : c.targetX;
+          const ay = alvo ? alvo.y : c.targetY;
+          if (alvo) pontoRota = alvo;
+          const chave = `${ax.toFixed(4)},${ay.toFixed(4)}`;
+          const dest = paraTerra(mapaTerra, ax, ay);
+          const adiar =
+            p.rtChave !== '' && p.rtChave !== chave && gastoCaminhoRef.current > 8 && !linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y);
+          if (p.rtChave !== chave && !adiar) {
+            if (p.rtChave === '') {
+              p.rtX = dest.x;
+              p.rtY = dest.y;
+              p.rtPts = [];
+              p.rtI = 0;
+            } else {
+              const tc = performance.now();
+              const rota = linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y) ? null : acharCaminho(g, p.rtX, p.rtY, dest.x, dest.y);
+              gastoCaminhoRef.current += performance.now() - tc;
+              p.rtPts = rota && rota.length > 0 ? rota : [dest];
+              p.rtI = 0;
+            }
+            p.rtChave = chave;
+          }
+          const dtRT = Math.min(100, Math.max(0, time - p.tUlt)) / 1000;
+          let passo = 10 * velocidadeRef.current * Math.max(0.05, velocidadeEm(g, p.rtX, p.rtY)) * dtRT; // em células
+          while (p.rtI < p.rtPts.length && passo > 0) {
+            const q = p.rtPts[p.rtI];
+            const dxc = (q.x - p.rtX) * g.cols;
+            const dyc = (q.y - p.rtY) * g.rows;
+            const d = Math.hypot(dxc, dyc);
+            if (Math.abs(dxc) > 0.05) p.facingRight = dxc > 0;
+            if (d <= passo) {
+              p.rtX = q.x;
+              p.rtY = q.y;
+              passo -= d;
+              p.rtI++;
+            } else {
+              p.rtX += (dxc / d / g.cols) * passo;
+              p.rtY += (dyc / d / g.rows) * passo;
+              passo = 0;
+            }
+          }
+          p.rx = p.rtX;
+          p.ry = p.rtY;
+          rtChegou = p.rtI >= p.rtPts.length;
+          naRota = !rtChegou;
+          rotaDesvio = !rtChegou;
+        }
+
+        // Autonomia: independente da simulação (inclusive pausada), cada um decide sozinho quando dar uma volta
+        // e quando ficar parado, com raio, velocidade e pausas próprios. Nunca todos parados ao mesmo tempo.
+        const dtMs = Math.min(100, Math.max(0, time - p.tUlt));
+        p.tUlt = time;
+        if (time >= p.proximaIdeia) {
+          const ficaQuieto = Math.random() < 0.25;
+          const raio = 0.008 + Math.random() * 0.024;
+          const ang = Math.random() * Math.PI * 2;
+          p.wtx = ficaQuieto ? p.wx : Math.cos(ang) * raio;
+          p.wty = ficaQuieto ? p.wy : Math.sin(ang) * raio * 0.8;
+          p.proximaIdeia = time + 700 + Math.random() * 3800;
+        }
+        const velocidade = 0.0045 * 0.5 * velocidadeRef.current * (0.7 + p.cadencia / 300); // unidades do mapa por segundo
+        const faltaX = p.wtx - p.wx;
+        const faltaY = p.wty - p.wy;
+        const faltaD = Math.hypot(faltaX, faltaY);
+        const andandoAtoa = faltaD > 0.0004;
+        if (andandoAtoa) {
+          const mover = Math.min(faltaD, (velocidade * dtMs) / 1000);
+          p.wx += (faltaX / faltaD) * mover;
+          p.wy += (faltaY / faltaD) * mover;
+          if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
+        }
+        // O passeio à toa e a curva do caminho também não entram na água
+        const pe = rotaDesvio
+          ? gradeRef.current && velocidadeEm(gradeRef.current, p.rx + p.wx, p.ry + p.wy) > 0
+            ? { x: p.rx + p.wx, y: p.ry + p.wy }
+            : { x: p.rx, y: p.ry }
+          : paraTerra(mapaTerra, p.rx + p.wx, p.ry + p.wy);
+        p.x = pe.x;
+        p.y = pe.y;
+        let isMoving = naRota || andandoAtoa;
+
+        // Pescadores adultos saem de barco: ficam um tempo no cais, vão para o mar, pescam e voltam
+        let noBarco = false;
+        if (c.profissao === 'pescador' && c.idadeDias >= 16 * 365) {
+          const ponto = pontoDePesca(cacheTerreno, c, portosAtivos);
+          const periodo = 24000 + (c.id % 7) * 3500;
+          const fase = ((time + c.id * 977) % periodo) / periodo;
+          let u: number;
+          if (fase < 0.08) u = fase / 0.08;
+          else if (fase < 0.62) u = 1;
+          else if (fase < 0.7) u = 1 - (fase - 0.62) / 0.08;
+          else u = 0;
+          const us = u * u * (3 - 2 * u);
+          if (u > 0.02) {
+            const derivaX = Math.sin(time / 2300 + c.id) * 0.004 * us;
+            const derivaY = Math.cos(time / 2900 + c.id * 1.7) * 0.003 * us;
+            p.x = ponto.shore.x + (ponto.sea.x - ponto.shore.x) * us + derivaX;
+            p.y = ponto.shore.y + (ponto.sea.y - ponto.shore.y) * us + derivaY;
+            noBarco = true;
+            isMoving = false;
+            const indo = fase < 0.62;
+            p.facingRight = indo ? ponto.sea.x >= ponto.shore.x : ponto.shore.x >= ponto.sea.x;
+          } else {
+            // No cais, anda só um pouco pelas tábuas
+            p.x = ponto.shore.x + p.wx * 0.3;
+            p.y = ponto.shore.y + p.wy * 0.3;
+          }
+        }
+
+        // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
+        if (pontoRota?.dentro && !noBarco && (rtChegou ?? (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012))) escondidos.add(c.id);
+
+        // Respiração leve, com frequência própria de cada um (só no desenho)
+        const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
 
         renderList.push({
           c,
           px: p.x * width,
-          py: p.y * height,
+          py: (p.y + respira) * height,
           isMoving,
           facingRight: p.facingRight,
+          cadencia: p.cadencia,
+          phase: p.phase,
+          barco: noBarco,
         });
       }
 
@@ -1026,12 +2287,21 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       for (const item of renderList) {
         const isHighlighted =
           selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id;
+        if (escondidos.has(item.c.id)) {
+          // Dentro do prédio: só o selecionado ganha um pontinho pulsante na porta
+          if (selectedIdRef.current === item.c.id) {
+            ctx.fillStyle = Math.floor(time / 400) % 2 === 0 ? 'rgba(125,211,252,0.95)' : 'rgba(125,211,252,0.45)';
+            ctx.fillRect(Math.floor(item.px) - 2, Math.floor(item.py) - 2, 5, 5);
+          }
+          continue;
+        }
 
         if (isHighlighted) {
           ctx.save();
           ctx.beginPath();
           ctx.setLineDash([3, 3]);
-          ctx.moveTo(item.c.homeX * width, item.c.homeY * height);
+          const casa = casaEmTerra(item.c);
+          ctx.moveTo(casa.x * width, casa.y * height);
           ctx.lineTo(item.px, item.py);
           ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
           ctx.lineWidth = 1;
@@ -1039,7 +2309,20 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.restore();
         }
 
-        const walkStep = Math.floor(time / 160 + item.c.id) % 2;
+        if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);
+        const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
+        if (item.barco) {
+          // No mar só o barco aparece; o selecionado ganha um anel na água
+          if (isHighlighted) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 2]);
+            ctx.strokeRect(Math.floor(item.px) - 13, Math.floor(item.py) - 19, 26, 30);
+            ctx.restore();
+          }
+          continue;
+        }
         drawPixelCitizen(
           ctx,
           item.px,
@@ -1052,6 +2335,71 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           isHighlighted,
           time
         );
+        // Dinâmica social: faixa laranja em quem protesta, vermelha em quem está em greve
+        const diaAgora = diaRef.current;
+        const emGreve = (item.c.greveAteDia ?? -1) > diaAgora;
+        const emProtesto = (item.c.protestoAteDia ?? -1) > diaAgora;
+        const emPrisao = (item.c.presoAteDia ?? -1) > diaAgora;
+        const emDoenca = !!item.c.doenca && item.c.doenca.ate >= diaAgora;
+        if (emGreve || emProtesto || emPrisao || emDoenca) {
+          ctx.fillStyle = emPrisao ? '#94a3b8' : emGreve ? '#f43f5e' : emProtesto ? '#fb923c' : '#a3e635';
+          ctx.fillRect(item.px - 4, item.py - 22, 8, 3);
+          ctx.fillRect(item.px - 1, item.py - 19, 2, 4);
+        }
+      }
+
+      // Nomes: no selecionado e no que está sob o cursor (sempre), em todos com o botão "Nomes" ou com zoom alto.
+      // O texto tem tamanho fixo na tela, qualquer que seja o zoom.
+      {
+        const zRel = visao.z / tamanhoRef.current.escala100;
+        const todos = mostrarNomesRef.current || zRel >= 3;
+        const z = visao.z;
+        ctx.font = `600 ${11 / z}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const desenhar = (item: RenderAgent, destaque: boolean) => {
+          const nome = item.c.nome;
+          const texto = destaque ? `${nome} · ${item.c.cargo}` : nome;
+          const larg = ctx.measureText(texto).width + 8 / z;
+          const alt = 15 / z;
+          const x = item.px;
+          const y = item.py - 34;
+          ctx.fillStyle = destaque ? 'rgba(15, 23, 42, 0.95)' : 'rgba(11, 15, 23, 0.72)';
+          ctx.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+          if (destaque) {
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+            ctx.lineWidth = 1 / z;
+            ctx.strokeRect(x - larg / 2, y - alt / 2, larg, alt);
+          }
+          ctx.fillStyle = destaque ? '#FDE68A' : '#E2E8F0';
+          ctx.fillText(texto, x, y + 0.5 / z);
+        };
+        for (const item of renderList) {
+          const destaque = selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id;
+          if (todos && !destaque) desenhar(item, false);
+        }
+        for (const item of renderList) {
+          if (selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id) desenhar(item, true);
+        }
+        for (const emp of empresasRef.current) {
+          if (!emp.ativa) continue;
+          const destaque = empresaSelRef.current === emp.id || empresaHoverRef.current === emp.id;
+          if (!destaque && !(mostrarNomesRef.current && zRel >= 1.6)) continue;
+          const sede = sedeEmpresa(cacheTerreno, emp);
+          const texto = emp.nome;
+          const larg = ctx.measureText(texto).width + 8 / z;
+          const alt = 15 / z;
+          const x = sede.x * width;
+          const y = sede.y * height - 30;
+          ctx.fillStyle = destaque ? 'rgba(15, 23, 42, 0.95)' : 'rgba(11, 15, 23, 0.72)';
+          ctx.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.lineWidth = 1 / z;
+          ctx.strokeRect(x - larg / 2, y - alt / 2, larg, alt);
+          ctx.fillStyle = '#BAE6FD';
+          ctx.fillText(texto, x, y + 0.5 / z);
+        }
+        ctx.textBaseline = 'alphabetic';
       }
 
       for (const id of posMap.keys()) {
@@ -1059,17 +2407,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           posMap.delete(id);
         }
       }
-
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.68)';
-      ctx.fillRect(width * 0.5 - 92, height * 0.5 - Math.min(width, height) * 0.14 - 24, 184, 18);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        'PRAÇA CENTRAL DE COMÉRCIO',
-        width * 0.5,
-        height * 0.5 - Math.min(width, height) * 0.14 - 11
-      );
 
       animFrame = requestAnimationFrame(draw);
     };
@@ -1093,9 +2430,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
     for (const c of cidadaos) {
       if (!c.vivo) continue;
+      if (escondidosRef.current.has(c.id) && c.id !== selectedIdRef.current) continue;
       const p = posMapRef.current.get(c.id);
-      const px = (p ? p.x : c.x) * rect.width;
-      const py = (p ? p.y : c.y) * rect.height;
+      const v = viewRef.current;
+      const px = (p ? p.x : c.x) * mundoRef.current.w * v.z + v.x;
+      const py = (p ? p.y : c.y) * mundoRef.current.h * v.z + v.y;
       const dist = Math.hypot(mx - px, my - py);
       if (dist < closestDist) {
         closestDist = dist;
@@ -1106,9 +2445,126 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     return { id: closestId, relX: mx, relY: my };
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  /** Empresa cujo prédio está sob o ponto da tela (coordenadas do mundo = tela desfeita do zoom) */
+  const findEmpresaAt = (clientX: number, clientY: number): number | null => {
+    const canvas = canvasRef.current;
+    const cacheT = terrainCacheRef.current;
+    if (!canvas || !cacheT) return null;
+    const rect = canvas.getBoundingClientRect();
+    const v = viewRef.current;
+    const wx = (clientX - rect.left - v.x) / v.z;
+    const wy = (clientY - rect.top - v.y) / v.z;
+    let melhor: number | null = null;
+    let melhorD = Infinity;
+    for (const emp of empresas) {
+      if (!emp.ativa) continue;
+      const sede = sedeEmpresa(cacheT, emp);
+      const dx = wx - sede.x * mundoRef.current.w;
+      const dy = wy - sede.y * mundoRef.current.h;
+      const meia = emp.porto ? 26 : 18;
+      if (dx >= -meia && dx <= meia && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
+        const d = Math.hypot(dx, dy + 4);
+        if (d < melhorD) {
+          melhorD = d;
+          melhor = emp.id;
+        }
+      }
+    }
+    return melhor;
+  };
+
+  /** Casa ou prédio sob o ponto da tela */
+  const findCasaAt = (clientX: number, clientY: number): number | null => {
+    const canvas = canvasRef.current;
+    const cacheT = terrainCacheRef.current;
+    if (!canvas || !cacheT) return null;
+    const rect = canvas.getBoundingClientRect();
+    const v = viewRef.current;
+    const wx = (clientX - rect.left - v.x) / v.z;
+    const wy = (clientY - rect.top - v.y) / v.z;
+    let melhor: number | null = null;
+    let melhorD = Infinity;
+    for (const h of casas ?? []) {
+      const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
+      const dx = wx - pos.x * mundoRef.current.w;
+      const dy = wy - pos.y * mundoRef.current.h;
+      const mx = h.predio ? 13 : 11;
+      if (dx >= -mx && dx <= mx && dy >= (h.predio ? -27 : -15) && dy <= 8) {
+        const d = Math.hypot(dx, dy + 6);
+        if (d < melhorD) {
+          melhorD = d;
+          melhor = h.id;
+        }
+      }
+    }
+    return melhor;
+  };
+
+  const ehAgua = (x: number, y: number): boolean => {
+    const g = gradeRef.current;
+    return ehAguaEm(g, x / (g.cols * g.tile), y / (g.rows * g.tile));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const ps = ponteirosRef.current;
+    ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const a = arrasteRef.current;
+    if (ps.size === 1) {
+      a.moveu = false;
+      a.iniX = e.clientX;
+      a.iniY = e.clientY;
+    } else if (ps.size === 2) {
+      const [p1, p2] = [...ps.values()];
+      a.distPinca = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    ponteirosRef.current.delete(e.pointerId);
+    if (ponteirosRef.current.size < 2) arrasteRef.current.distPinca = 0;
+  };
+
+  const handleMouseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const ps = ponteirosRef.current;
+    const anterior = ps.get(e.pointerId);
+    if (anterior) {
+      const a = arrasteRef.current;
+      const rect = e.currentTarget.getBoundingClientRect();
+      ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ps.size === 2 && a.distPinca > 0) {
+        // Pinça com dois dedos: zoom
+        const [p1, p2] = [...ps.values()];
+        const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        zoomEm(dist / a.distPinca, (p1.x + p2.x) / 2 - rect.left, (p1.y + p2.y) / 2 - rect.top);
+        a.distPinca = dist;
+        a.moveu = true;
+        return;
+      }
+      if (ps.size === 1 && (a.moveu || Math.hypot(e.clientX - a.iniX, e.clientY - a.iniY) > 5)) {
+        // Arrastar: navega pelo mapa
+        a.moveu = true;
+        if (seguirRef.current) setSeguir(false);
+        const v = viewRef.current;
+        v.x += e.clientX - anterior.x;
+        v.y += e.clientY - anterior.y;
+        limitarVisao();
+        setHoveredId(null);
+        setTooltipPos(null);
+        return;
+      }
+    }
+    if (modoAdicionar) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      return;
+    }
     const hit = findAgentAt(e.clientX, e.clientY);
     setHoveredId(hit.id);
+    const empHover = hit.id === null ? findEmpresaAt(e.clientX, e.clientY) : null;
+    if (empHover !== hoveredEmpresaId) setHoveredEmpresaId(empHover);
+    const casaHover = hit.id === null && empHover === null ? findCasaAt(e.clientX, e.clientY) : null;
+    if (casaHover !== hoveredCasaId) setHoveredCasaId(casaHover);
     if (hit.id !== null) {
       setTooltipPos({ x: hit.relX, y: hit.relY });
     } else {
@@ -1117,14 +2573,181 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   };
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // Fim de um arrasto não conta como clique
+    if (arrasteRef.current.moveu) {
+      arrasteRef.current.moveu = false;
+      return;
+    }
+    if (modoAdicionar) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const v = viewRef.current;
+      const mx = (e.clientX - rect.left - v.x) / v.z;
+      const my = (e.clientY - rect.top - v.y) / v.z;
+      if (ehAgua(mx, my)) {
+        setAviso('Só dá para colocar mobs em terra firme.');
+        window.setTimeout(() => setAviso(null), 1800);
+        return;
+      }
+      onAdicionarMob(mx / mundoRef.current.w, my / mundoRef.current.h);
+      return;
+    }
     const hit = findAgentAt(e.clientX, e.clientY);
-    onSelectCidadao(hit.id);
+    if (hit.id !== null) {
+      // Selecionar alguém não fecha as fichas de casa e empresa abertas
+      onSelectCidadao(hit.id);
+      return;
+    }
+    // Sem cidadão no ponto: abre o prédio clicado; clicar no vazio não fecha nada (fecha-se no X da ficha)
+    const emp = findEmpresaAt(e.clientX, e.clientY);
+    const casaClicada = emp === null ? findCasaAt(e.clientX, e.clientY) : null;
+    if (emp !== null) onSelectEmpresa?.(emp);
+    else if (casaClicada !== null) onSelectCasa?.(casaClicada);
   };
 
   const vivos = cidadaos.filter((c) => c.vivo);
-  const empresasAtivas = empresas.filter((e) => e.ativa);
-
   const hoveredAgent = hoveredId !== null ? vivos.find((c) => c.id === hoveredId) : null;
+  const larguraMapa = containerRef.current?.clientWidth ?? 800;
+  const alturaMapa = containerRef.current?.clientHeight ?? 500;
+
+  return (
+    <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-[#163D5C]">
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handleMouseMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onPointerLeave={() => {
+          setHoveredId(null);
+          setHoveredEmpresaId(null);
+          setHoveredCasaId(null);
+          setTooltipPos(null);
+          setCursorPos(null);
+        }}
+        onClick={handleClick}
+        className={`absolute inset-0 block ${modoAdicionar ? 'cursor-crosshair' : (hoveredEmpresaId !== null || hoveredCasaId !== null) ? 'cursor-pointer' : 'cursor-grab'}`}
+        style={{ imageRendering: 'pixelated', touchAction: 'none' }}
+      />
+
+      {!ocultarControles && (
+        <div className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1 rounded-xl border border-slate-800/80 bg-[#0B0F17]/85 p-1 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => zoomCentro(1.4)}
+            title="Aproximar (roda do mouse)"
+            className="h-8 w-8 rounded-lg text-lg leading-none text-slate-200 hover:bg-slate-800/80"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={resetarVisao}
+            title="Voltar ao mapa inteiro"
+            className="w-8 rounded-lg py-1 text-[10px] font-mono-tabular text-slate-400 hover:bg-slate-800/80 hover:text-slate-100"
+          >
+            {Math.round(zoomUi * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomCentro(1 / 1.4)}
+            title="Afastar (roda do mouse)"
+            className="h-8 w-8 rounded-lg text-lg leading-none text-slate-200 hover:bg-slate-800/80"
+          >
+            −
+          </button>
+          <div className="my-0.5 h-px w-6 bg-slate-800" />
+          <button
+            type="button"
+            onClick={() => setMostrarNomes((v) => !v)}
+            title="Mostrar o nome de todos os cidadãos"
+            className={`h-8 w-8 rounded-lg text-[11px] font-semibold hover:bg-slate-800/80 ${
+              mostrarNomes ? 'bg-sky-400/20 text-sky-300' : 'text-slate-300'
+            }`}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
+            disabled={selectedId === null}
+            onClick={() => setSeguir((v) => !v)}
+            title={selectedId === null ? 'Clique em um cidadão para acompanhá-lo' : 'Seguir o cidadão selecionado'}
+            className={`h-8 w-8 rounded-lg text-base leading-none hover:bg-slate-800/80 disabled:opacity-30 ${
+              seguir ? 'bg-amber-400/20 text-amber-300' : 'text-slate-300'
+            }`}
+          >
+            ◎
+          </button>
+        </div>
+      )}
+
+      <div className={`pointer-events-none absolute bottom-3 left-3 flex-col items-start gap-1.5 ${ocultarControles ? 'hidden' : 'flex'}`}>
+        {congelamentoAtivo && (
+          <div className="px-3 py-1.5 rounded-md bg-[#0B0F17]/90 border border-sky-500/50 text-xs text-sky-200 font-medium">
+            Congelamento ativo · Teto da comida:{' '}
+            <span className="font-mono-tabular">${precoTeto.toFixed(2)}</span>
+          </div>
+        )}
+        <div className="px-3 py-1.5 rounded-md bg-[#0B0F17]/90 border border-slate-800 text-xs text-slate-200 font-mono-tabular">
+          Dia {dia} ({Math.floor(dia / 365)}a {dia % 365}d) · {vivos.length} vivos · Terreno #{mapaSeed}
+        </div>
+      </div>
+
+      {hoveredAgent && tooltipPos && !modoAdicionar && (
+        <div
+          className="pointer-events-none absolute z-10 w-64 rounded-lg bg-[#0B0F17]/95 border border-slate-700/90 p-2.5 shadow-xl text-xs"
+          style={{
+            left: Math.max(12, Math.min(tooltipPos.x + 14, larguraMapa - 270)),
+            top: Math.max(12, Math.min(tooltipPos.y - 20, alturaMapa - 130)),
+          }}
+        >
+          <div className="font-semibold text-slate-100">{hoveredAgent.nome}</div>
+          <div className={`${TIER_STYLES[hoveredAgent.tier].text} font-medium`}>
+            {hoveredAgent.tier} · {hoveredAgent.cargo}
+          </div>
+          <div className="mt-1 flex items-center justify-between font-mono-tabular">
+            <span className="text-amber-300">${hoveredAgent.patrimonioTotal.toFixed(0)} patr.</span>
+            <span className="text-slate-400">{Math.floor(hoveredAgent.idadeDias / 365)}a</span>
+          </div>
+          {hoveredAgent.rota && (
+            <div className="mt-1 text-[11px] leading-snug text-sky-200">
+              Agora: {hoveredAgent.rota[relogioRef.current.fase].txt}
+            </div>
+          )}
+        </div>
+      )}
+
+      {modoAdicionar && cursorPos && (
+        <div
+          className="pointer-events-none absolute z-10 rounded-md border border-emerald-400/60 bg-[#0B0F17]/90 px-2 py-1 text-[11px] font-medium text-emerald-300"
+          style={{ left: cursorPos.x + 14, top: cursorPos.y + 14 }}
+        >
+          + {NOMES_PROFISSAO[modoAdicionar]}
+        </div>
+      )}
+
+      {aviso && (
+        <div className="pointer-events-none absolute left-1/2 top-1/3 z-10 -translate-x-1/2 rounded-md bg-rose-500/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg">
+          {aviso}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const CitizenPanel: React.FC<CitizenPanelProps> = ({
+  cidadaos,
+  empresas,
+  aliquotaImposto,
+  selectedId,
+  onSelectCidadao,
+  casas = [],
+  onSelectCasa,
+  faseDia = 'tarde',
+  detalheSatisfacao,
+  diaHoje = 0,
+}) => {
+  const vivos = cidadaos.filter((c) => c.vivo);
+
   const selectedAgent = selectedId !== null ? cidadaos.find((c) => c.id === selectedId) : null;
   const empresaDoSelecionado =
     selectedAgent?.empresaId !== null && selectedAgent?.empresaId !== undefined
@@ -1199,7 +2822,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           empresaDoSelecionado.setor === 'fazenda_avancada'
             ? 'Elo 1 · Produção Primária'
             : empresaDoSelecionado.setor === 'mercado'
-              ? 'Elo 3 · Varejo na Praça'
+              ? 'Elo 3 · Varejo'
               : 'Elo 2 · Transformação',
         custo: empresaDoSelecionado.custoUnitario,
         margemPct: Math.round(empresaDoSelecionado.margemLucro * 100),
@@ -1214,14 +2837,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         aliquotaImposto
       ).precoVenda;
       return {
-        elo: 'Elo 3 · Varejo na Praça',
+        elo: 'Elo 3 · Varejo',
         custo: selectedAgent.custoLojaComida,
         margemPct: Math.round(selectedAgent.margemLucro * 100),
         preco,
         estoque: Math.floor(selectedAgent.estoqueLojaComida),
       };
     }
-    if (selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'garimpeiro') {
+    if (
+      selectedAgent.profissao === 'fazendeiro' ||
+      selectedAgent.profissao === 'garimpeiro' ||
+      selectedAgent.profissao === 'pescador'
+    ) {
       const preco = calcularPrecoComImposto(
         selectedAgent.custoUnitario,
         selectedAgent.margemLucro,
@@ -1235,80 +2862,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         estoque:
           selectedAgent.profissao === 'fazendeiro'
             ? Math.floor(selectedAgent.graos)
-            : Math.floor(selectedAgent.minerio),
+            : selectedAgent.profissao === 'pescador'
+              ? Math.floor(selectedAgent.peixe ?? 0)
+              : Math.floor(selectedAgent.minerio),
       };
     }
     return null;
   })();
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col bg-[#121824] border border-slate-800/80 rounded-xl overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 border-b border-slate-800/80">
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">
-              Mapa da Cadeia Produtiva (3 Elos) e Praça Central
-            </h2>
-            <p className="text-xs text-slate-400">
-              Amarelo: Elo 1 → Elo 2 (Grãos/Minério) · Azul: Elo 2 → Elo 3 (Atacado → Lojas da Praça) · Verde: Varejo B2C
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300 font-mono-tabular">
-            <span>Lojas/Empresas: {empresasAtivas.length}</span>
-            <span className="text-amber-300">
-              Magnatas: {vivos.filter((c) => c.tier === 'Magnatas').length}
-            </span>
-            <span className="text-sky-400">
-              Elite: {vivos.filter((c) => c.tier === 'Elite').length}
-            </span>
-          </div>
-        </div>
-
-        <div ref={containerRef} className="relative w-full h-[420px] lg:h-[460px] select-none bg-[#163D5C]">
-          <canvas
-            ref={canvasRef}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={() => {
-              setHoveredId(null);
-              setTooltipPos(null);
-            }}
-            onClick={handleClick}
-            className="block w-full h-full cursor-pointer"
-            style={{ imageRendering: 'pixelated' }}
-          />
-
-          {congelamentoAtivo && (
-            <div className="pointer-events-none absolute top-3 left-3 px-3 py-1.5 rounded-md bg-[#0B0F17]/90 border border-sky-500/50 text-xs text-sky-200 font-medium">
-              Congelamento ativo · Teto da comida: <span className="font-mono-tabular">${precoTeto.toFixed(2)}</span>
-            </div>
-          )}
-
-          <div className="pointer-events-none absolute bottom-3 left-3 px-3 py-1.5 rounded-md bg-[#0B0F17]/90 border border-slate-800 text-xs text-slate-200 font-mono-tabular">
-            Dia {dia} ({Math.floor(dia / 365)}a {dia % 365}d) · {vivos.length} vivos · Terreno #{mapaSeed}
-          </div>
-
-          {hoveredAgent && tooltipPos && (
-            <div
-              className="pointer-events-none absolute z-10 w-64 rounded-lg bg-[#0B0F17]/95 border border-slate-700/90 p-2.5 shadow-xl text-xs"
-              style={{
-                left: Math.min(Math.max(12, tooltipPos.x + 14), 460),
-                top: Math.min(Math.max(12, tooltipPos.y - 20), 335),
-              }}
-            >
-              <div className="font-semibold text-slate-100">{hoveredAgent.nome}</div>
-              <div className={`${TIER_STYLES[hoveredAgent.tier].text} font-medium`}>
-                {hoveredAgent.tier} · {hoveredAgent.cargo}
-              </div>
-              <div className="mt-1 flex items-center justify-between font-mono-tabular">
-                <span className="text-amber-300">${hoveredAgent.patrimonioTotal.toFixed(0)} patr.</span>
-                <span className="text-slate-400">{Math.floor(hoveredAgent.idadeDias / 365)}a</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Dedicated Citizen Statistics Panel */}
       <div className="bg-[#121824] border border-slate-800/80 rounded-xl p-5">
         {selectedAgent ? (
           <div className="flex flex-col gap-4">
@@ -1335,14 +2897,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                       )}
                     {!selectedAgent.vivo && (
                       <span className="text-xs font-medium text-rose-400">
-                        · Falecido ({selectedAgent.causaMorte === 'velhice' ? 'Velhice' : 'Fome'})
+                        · Falecido ({selectedAgent.causaMorte === 'velhice' ? 'Velhice' : selectedAgent.causaMorte === 'doenca' ? 'Doença' : 'Fome'})
                       </span>
                     )}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     {selectedAgent.cargo === 'Político' ? (
                       <span className="text-rose-300 font-medium">
-                        Político Eleito · Palácio da Praça
+                        Político Eleito · Palácio
                       </span>
                     ) : selectedAgent.cargo === 'Servidor Público' ? (
                       <span className="text-sky-300 font-medium">
@@ -1367,7 +2929,27 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                         {profLabel(selectedAgent.profissao)}
                       </span>
                     )}{' '}
-                    · {NOMES_NIVEL_CASA[selectedAgent.nivelCasa]}
+                    ·{' '}
+                    {(() => {
+                      const casaDele = casas.find((h) => h.id === selectedAgent.casaId);
+                      if (!casaDele) return NOMES_NIVEL_CASA[selectedAgent.nivelCasa];
+                      const rel =
+                        casaDele.donoId === selectedAgent.id
+                          ? 'própria'
+                          : casaDele.predio
+                            ? 'alugada'
+                            : 'dos pais/família';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onSelectCasa?.(casaDele.id)}
+                          title="Ver a casa no mapa"
+                          className="underline decoration-dotted underline-offset-2 hover:text-sky-300"
+                        >
+                          {nomeDaCasa(casaDele)} ({rel})
+                        </button>
+                      );
+                    })()}
                     {(selectedAgent.tier === 'Elite' || selectedAgent.tier === 'Magnatas') && (
                       <span className="text-amber-300 font-medium">
                         {' '}· Perfil Familiar: {selectedAgent.perfilFamiliar} (
@@ -1376,6 +2958,27 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     )}
                   </div>
                   <div className="text-xs text-slate-300 mt-1">{selectedAgent.ultimaAcao}</div>
+                  {selectedAgent.rota && (
+                    <div className="mt-2 flex flex-col gap-1 text-[11px] leading-snug">
+                      {selectedAgent.rotinaOntem && (
+                        <div className="text-slate-500">
+                          <div><span className="text-slate-400">Ontem à tarde:</span> {selectedAgent.rotinaOntem.tarde}</div>
+                          <div><span className="text-slate-400">Ontem à noite:</span> {selectedAgent.rotinaOntem.noite}</div>
+                        </div>
+                      )}
+                      {(['manha', 'tarde', 'noite'] as PeriodoDia[]).map((per, i) => {
+                        const idxAtual = ['manha', 'tarde', 'noite'].indexOf(faseDia);
+                        if (i > idxAtual) return null;
+                        const agora = i === idxAtual;
+                        return (
+                          <div key={per} className={agora ? 'text-sky-200' : 'text-slate-300'}>
+                            <span className="font-medium">{per === 'manha' ? 'Hoje de manhã' : per === 'tarde' ? 'Hoje à tarde' : 'Hoje à noite'}{agora ? ' (agora)' : ''}:</span>{' '}
+                            {selectedAgent.rota![per].txt}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1469,6 +3072,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                         Custo: ${selectedChainInfo.custo.toFixed(2)} · Margem {selectedChainInfo.margemPct}% · Preço: ${selectedChainInfo.preco.toFixed(2)} (Est: {selectedChainInfo.estoque})
                       </div>
                     )}
+                    {(selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'pescador') && (
+                      <div className="text-[11px] text-lime-300/90 font-mono-tabular">
+                        {selectedAgent.profissao === 'fazendeiro' ? 'Lavoura familiar' : 'Pesca'}: +{(selectedAgent.producaoDia ?? 0).toFixed(0)}/dia · total {(selectedAgent.producaoTotal ?? 0).toFixed(0)} · vendas {selectedAgent.vendasRealizadas}
+                      </div>
+                    )}
                     {(selectedAgent.beneficioSocialMes > 0 || selectedAgent.beneficioPrevidenciaMes > 0) && (
                       <div className="text-[11px] text-amber-300 font-mono-tabular">
                         Benefícios mês: +${(selectedAgent.beneficioSocialMes + selectedAgent.beneficioPrevidenciaMes).toFixed(0)}
@@ -1527,6 +3135,67 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                     </div>
                     <span className="text-slate-200 w-10 text-right">{selectedAgent.ambicao}/{selectedAgent.sorte}</span>
                   </div>
+                  <div
+                    className="flex items-center justify-between gap-2"
+                    title={`Impaciência ${impaciencia(selectedAgent)}/100: exige ${anualizarMes(taxaDescontoMes(selectedAgent)).toFixed(0)}% ao ano para adiar consumo. Quem é paciente poupa mais e topa juro menor.`}
+                  >
+                    <span className="text-slate-300">Impaciência</span>
+                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-violet-400" style={{ width: `${impaciencia(selectedAgent)}%` }} />
+                    </div>
+                    <span className="text-slate-200 w-10 text-right">{impaciencia(selectedAgent)}</span>
+                  </div>
+                  <div
+                    className="flex items-center justify-between gap-2"
+                    title={`Ânimo ${Math.round(selectedAgent.lazer ?? 0)}/100. Cai todo dia; taverna e teatro devolvem ânimo, mas cada visita rende menos quanto mais animado. Gasto total com lazer: $${(selectedAgent.gastoLazerTotal ?? 0).toFixed(0)}.`}
+                  >
+                    <span className="text-slate-300">Ânimo (lazer)</span>
+                    <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${(selectedAgent.lazer ?? 0) < 25 ? 'bg-rose-400' : 'bg-pink-400'}`}
+                        style={{ width: `${Math.round(selectedAgent.lazer ?? 0)}%` }}
+                      />
+                    </div>
+                    <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.lazer ?? 0)}</span>
+                  </div>
+                  {selectedAgent.saude !== undefined && (
+                    <div
+                      className="flex items-center justify-between gap-2"
+                      title={`Saúde ${Math.round(selectedAgent.saude)}/100. Cai com fome, falta de moradia e idade; doenças pioram o quadro.${selectedAgent.doenca && selectedAgent.doenca.ate >= diaHoje ? ` Doente: ${selectedAgent.doenca.nome} (${['', 'leve', 'moderada', 'grave'][selectedAgent.doenca.gravidade]}), ${selectedAgent.doenca.tratado ? 'em tratamento' : 'sem tratamento'}.` : ''}`}
+                    >
+                      <span className="text-slate-300">Saúde{selectedAgent.doenca && selectedAgent.doenca.ate >= diaHoje ? ` · ${selectedAgent.doenca.nome}` : ''}</span>
+                      <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div className={`h-full ${selectedAgent.saude < 35 ? 'bg-rose-400' : selectedAgent.saude < 65 ? 'bg-amber-400' : 'bg-lime-400'}`} style={{ width: `${Math.round(selectedAgent.saude)}%` }} />
+                      </div>
+                      <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.saude)}</span>
+                    </div>
+                  )}
+                  {((selectedAgent.crimesTotal ?? 0) > 0 || (selectedAgent.presoAteDia ?? 0) > 0) && (
+                    <div className="flex items-center justify-between gap-2 text-slate-300" title="Ficha criminal: roubos cometidos e dias de prisão em curso.">
+                      <span>Ficha criminal</span>
+                      <span className="text-slate-200">
+                        {selectedAgent.crimesTotal ?? 0} {(selectedAgent.crimesTotal ?? 0) === 1 ? 'roubo' : 'roubos'}
+                        {(selectedAgent.presoAteDia ?? 0) > diaHoje ? ` · preso até o dia ${selectedAgent.presoAteDia}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {selectedAgent.satisfacao !== undefined && (() => {
+                    const det = detalheSatisfacao?.(selectedAgent) ?? null;
+                    const sat = Math.round(selectedAgent.satisfacao ?? 0);
+                    const dica = det
+                      ? `Satisfação ${sat}/100 (alvo ${Math.round(det.alvo)}). Base ${det.base}; ` +
+                        det.itens.filter((i) => Math.abs(i.valor) >= 0.5).map((i) => `${i.nome} ${i.valor > 0 ? '+' : ''}${i.valor.toFixed(1)}`).join('; ')
+                      : `Satisfação ${sat}/100.`;
+                    return (
+                      <div className="flex items-center justify-between gap-2" title={dica}>
+                        <span className="text-slate-300">Satisfação</span>
+                        <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div className={`h-full ${sat < 32 ? 'bg-rose-400' : sat < 55 ? 'bg-amber-400' : 'bg-emerald-400'}`} style={{ width: `${sat}%` }} />
+                        </div>
+                        <span className="text-slate-200 w-10 text-right">{sat}</span>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -1538,6 +3207,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
                   Árvore Familiar & Herdeiros ({filhosSelecionado.length} {filhosSelecionado.length === 1 ? 'filho' : 'filhos'})
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                  {selectedAgent.conjugeId != null && (() => {
+                    const conj = cidadaos.find((x) => x.id === selectedAgent.conjugeId);
+                    return conj ? (
+                      <>
+                        <span>Cônjuge:</span>
+                        <button
+                          type="button"
+                          onClick={() => onSelectCidadao(conj.id)}
+                          className="text-fuchsia-300 hover:text-fuchsia-200 underline-offset-2 hover:underline"
+                        >
+                          {conj.nome}
+                        </button>
+                        <span>·</span>
+                      </>
+                    ) : null;
+                  })()}
                   <span>Pais:</span>
                   {paiSelecionado || maeSelecionada ? (
                     <>
@@ -1631,6 +3316,5 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           </div>
         )}
       </div>
-    </div>
   );
 };
