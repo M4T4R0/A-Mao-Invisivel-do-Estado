@@ -10,6 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { acharCaminho, medirCaminho } from './caminhos';
+import { atualizarSaude, Doenca, fatorTrabalhoSaude, SaudeStats } from './saude';
 import { atualizarCrime, CrimeStats, fatorTrabalhoCrime, RigorPenal } from './crime';
 import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRevolta } from './dinamicaSocial';
 
@@ -313,6 +314,11 @@ export interface Cidadao {
   satisfacao?: number;
   diasMuitoInsatisfeito?: number;
   /** Crime: preso até esse dia, último dia em que foi vítima e total de crimes cometidos. */
+  /** Saúde individual: saúde 0 a 100, doença atual, imune até esse dia e morte marcada pela doença (acontece no próximo dia, com herança). */
+  saude?: number;
+  doenca?: Doenca;
+  imuneAteDia?: number;
+  morteDoencaPendente?: boolean;
   presoAteDia?: number;
   vitimaDia?: number;
   crimesTotal?: number;
@@ -388,7 +394,7 @@ export interface Cidadao {
   vendasRealizadas: number;
   ultimoDiaFilho: number;
   filhosGerados: number;
-  causaMorte?: 'fome' | 'velhice' | 'emigrou';
+  causaMorte?: 'fome' | 'velhice' | 'emigrou' | 'doenca';
   vivo: boolean;
   x: number;
   y: number;
@@ -517,6 +523,12 @@ export interface EstadoSimulacao {
   totalRevoltas?: number;
   /** Protestos e greves proibidos até esse dia (depois de uma repressão). */
   supressaoAteDia?: number;
+  /** Saúde individual ligada: doenças, surtos e tratamento (padrão: desligada). */
+  saudeIndividual?: boolean;
+  saudeStats?: SaudeStats;
+  totalCasosDoenca?: number;
+  mortesPorDoenca?: number;
+  diaUltimoSurto?: number;
   /** Crime e segurança ligados (padrão: desligado). */
   crimeSeguranca?: boolean;
   /** 0 a 100: orçamento da polícia (100% = 2% do PIB). */
@@ -4863,7 +4875,7 @@ function executarUmDiaMutavel(
   const custoDesloc = estado.custoDeslocamento === true;
   const deslocAcc = { horas: 0, perda: 0, n: 0 };
   const fDesloc = (m: Cidadao, emp: Empresa): number => {
-    const social = fatorTrabalhoSocial(estado, m) * fatorTrabalhoCrime(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
+    const social = fatorTrabalhoSocial(estado, m) * fatorTrabalhoCrime(estado, m) * fatorTrabalhoSaude(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
     if (!custoDesloc) return social;
     const r = fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
     deslocAcc.horas += r.horas;
@@ -7856,6 +7868,13 @@ function executarUmDiaMutavel(
       else mortesFazendeiros += 1;
       c.ultimaAcao = `Faleceu por inanição (${limiteInanicao} dias sem comer)`;
       falecidosHoje.push(c);
+    } else if (c.morteDoencaPendente) {
+      c.vivo = false;
+      c.causaMorte = 'doenca';
+      c.morteDoencaPendente = false;
+      estado.mortesPorDoenca = (estado.mortesPorDoenca ?? 0) + 1;
+      c.ultimaAcao = `Faleceu de doença (${c.doenca?.nome ?? 'doença'})`;
+      falecidosHoje.push(c);
     } else if (idadeAnos >= c.expectativaVidaAnos) {
       c.vivo = false;
       c.causaMorte = 'velhice';
@@ -8451,6 +8470,9 @@ function executarUmDiaMutavel(
   // Dinâmica social (opcional): satisfação, protestos, greves e revoltas
   if (estado.dinamicaSocial) {
     atualizarDinamicaSocial(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
+  }
+  if (estado.saudeIndividual) {
+    atualizarSaude(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog);
   }
   if (estado.crimeSeguranca) {
     atualizarCrime(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);

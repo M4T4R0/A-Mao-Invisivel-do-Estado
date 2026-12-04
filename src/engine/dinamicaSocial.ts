@@ -6,6 +6,7 @@
  * cidadãos e, em uma revolta, no caixa do governo (dinheiro sempre com origem rastreável).
  */
 import { penalidadeInseguranca } from './crime';
+import { penalidadeDoenca } from './saude';
 import type { Cidadao, Empresa, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RespostaRevolta = 'ceder' | 'reprimir' | 'deixar_cair';
@@ -90,6 +91,7 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   add('Desigualdade', -(1 - p) * ctx.gini * 26 * (0.75 + c.ambicao / 200) + p * 3);
   add('Saúde e educação', Math.min(5, estado.investimentoSaudePct * 0.06) + Math.min(4, estado.investimentoEducacaoPct * 0.05));
   const ins = penalidadeInseguranca(estado, c);
+  add('Doença', -penalidadeDoenca(estado, c));
   add('Vítima de crime', -ins.vitima);
   add('Insegurança', -ins.geral);
   add('Repressão', -(estado.repressaoPct ?? 0) * 0.1);

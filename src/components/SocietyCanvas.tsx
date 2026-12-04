@@ -2340,8 +2340,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const emGreve = (item.c.greveAteDia ?? -1) > diaAgora;
         const emProtesto = (item.c.protestoAteDia ?? -1) > diaAgora;
         const emPrisao = (item.c.presoAteDia ?? -1) > diaAgora;
-        if (emGreve || emProtesto || emPrisao) {
-          ctx.fillStyle = emPrisao ? '#94a3b8' : emGreve ? '#f43f5e' : '#fb923c';
+        const emDoenca = !!item.c.doenca && item.c.doenca.ate >= diaAgora;
+        if (emGreve || emProtesto || emPrisao || emDoenca) {
+          ctx.fillStyle = emPrisao ? '#94a3b8' : emGreve ? '#f43f5e' : emProtesto ? '#fb923c' : '#a3e635';
           ctx.fillRect(item.px - 4, item.py - 22, 8, 3);
           ctx.fillRect(item.px - 1, item.py - 19, 2, 4);
         }
@@ -2896,7 +2897,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                       )}
                     {!selectedAgent.vivo && (
                       <span className="text-xs font-medium text-rose-400">
-                        · Falecido ({selectedAgent.causaMorte === 'velhice' ? 'Velhice' : 'Fome'})
+                        · Falecido ({selectedAgent.causaMorte === 'velhice' ? 'Velhice' : selectedAgent.causaMorte === 'doenca' ? 'Doença' : 'Fome'})
                       </span>
                     )}
                   </div>
@@ -3157,6 +3158,18 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                     </div>
                     <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.lazer ?? 0)}</span>
                   </div>
+                  {selectedAgent.saude !== undefined && (
+                    <div
+                      className="flex items-center justify-between gap-2"
+                      title={`Saúde ${Math.round(selectedAgent.saude)}/100. Cai com fome, falta de moradia e idade; doenças pioram o quadro.${selectedAgent.doenca && selectedAgent.doenca.ate >= diaHoje ? ` Doente: ${selectedAgent.doenca.nome} (${['', 'leve', 'moderada', 'grave'][selectedAgent.doenca.gravidade]}), ${selectedAgent.doenca.tratado ? 'em tratamento' : 'sem tratamento'}.` : ''}`}
+                    >
+                      <span className="text-slate-300">Saúde{selectedAgent.doenca && selectedAgent.doenca.ate >= diaHoje ? ` · ${selectedAgent.doenca.nome}` : ''}</span>
+                      <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div className={`h-full ${selectedAgent.saude < 35 ? 'bg-rose-400' : selectedAgent.saude < 65 ? 'bg-amber-400' : 'bg-lime-400'}`} style={{ width: `${Math.round(selectedAgent.saude)}%` }} />
+                      </div>
+                      <span className="text-slate-200 w-10 text-right">{Math.round(selectedAgent.saude)}</span>
+                    </div>
+                  )}
                   {((selectedAgent.crimesTotal ?? 0) > 0 || (selectedAgent.presoAteDia ?? 0) > 0) && (
                     <div className="flex items-center justify-between gap-2 text-slate-300" title="Ficha criminal: roubos cometidos e dias de prisão em curso.">
                       <span>Ficha criminal</span>
