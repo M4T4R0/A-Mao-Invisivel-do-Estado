@@ -423,6 +423,18 @@ export interface EventoLog {
   mensagem: string;
 }
 
+/** Categorias do orçamento das famílias (o que os adultos gastam no mês). */
+export type CategoriaGasto = 'comida' | 'moradia' | 'bens' | 'servicos' | 'lazer' | 'saude';
+export const CATEGORIAS_GASTO: CategoriaGasto[] = ['comida', 'moradia', 'bens', 'servicos', 'lazer', 'saude'];
+export const NOMES_CATEGORIA_GASTO: Record<CategoriaGasto, string> = {
+  comida: 'Comida',
+  moradia: 'Moradia',
+  bens: 'Bens',
+  servicos: 'Serviços',
+  lazer: 'Lazer',
+  saude: 'Saúde',
+};
+
 export interface PontoHistorico {
   dia: number;
   precoMedio: number;
@@ -433,6 +445,10 @@ export interface PontoHistorico {
   dinheiroCirculacao: number;
   /** Dinheiro total da economia privada: em mãos + poupança + caixa das empresas (ver dinheiroTotalEconomia). */
   dinheiroTotal?: number;
+  /** Custo de vida mensal de um adulto (cesta ampla: comida, moradia, bens, lazer e serviços). */
+  custoVida?: number;
+  /** Cesta básica (30 dias de comida), como a do DIEESE. */
+  cestaBasica?: number;
   /** Total impresso pelo Banco Central desde o início do jogo, até este dia. */
   impressoAcumulado?: number;
   dividaPublica: number;
@@ -598,6 +614,10 @@ export interface EstadoSimulacao {
   alavancagemBancos: number;
   /** Juro de mercado dos empréstimos, ao mês (0.02 = 2% a.m.). Também remunera a dívida pública. */
   jurosEmprestimoMes: number;
+  /** Gasto das famílias por categoria no mês corrente (ainda acumulando). */
+  gastoFamiliasCiclo?: Partial<Record<CategoriaGasto, number>>;
+  /** Gasto das famílias por categoria no último mês fechado. */
+  gastoFamiliasMes?: Partial<Record<CategoriaGasto, number>>;
   /** Juro que o banco recebeu em dinheiro das empresas no mês corrente (ainda acumulando). */
   jurosRecebidosBancoCiclo?: number;
   /** Juro que o banco recebeu em dinheiro no último mês fechado: é o que ele pode repassar à poupança. */
@@ -813,6 +833,69 @@ export function dinheiroTotalEconomia(estado: EstadoSimulacao): number {
   for (const c of estado.cidadaos) if (c.vivo) total += c.dinheiro + (c.poupanca || 0);
   for (const e of estado.empresas) if (e.ativa) total += Math.max(0, e.caixa);
   return total;
+}
+
+/** Soma um gasto de família na categoria do orçamento do mês. */
+export function registrarGasto(estado: EstadoSimulacao, cat: CategoriaGasto, valor: number): void {
+  if (!(valor > 0)) return;
+  if (!estado.gastoFamiliasCiclo) estado.gastoFamiliasCiclo = {};
+  estado.gastoFamiliasCiclo[cat] = (estado.gastoFamiliasCiclo[cat] ?? 0) + valor;
+}
+
+/** Quantidades da cesta de custo de vida de um adulto por mês (pesos fixos, como num IPCA). */
+export const CESTA_CUSTO_VIDA = { comida: 30, moradia: 1, bens: 2, lazer: 2, servicos: 1 } as const;
+
+export interface CustoDeVida {
+  /** Cesta básica: 30 dias de comida. */
+  cestaBasica: number;
+  /** Custo de vida mensal de um adulto (cesta ampla). */
+  total: number;
+  /** Quanto cada item da cesta custa hoje. */
+  itens: { comida: number; moradia: number; bens: number; lazer: number; servicos: number };
+}
+
+/**
+ * Custo de vida com os preços de hoje: comida na prateleira, aluguel médio, preço dos bens nas lojas,
+ * ingresso de lazer e serviço de artesão. Quando um item não existe no mundo (sem loja de bens, por
+ * exemplo), usa um preço de referência proporcional à comida, para o índice não pular.
+ */
+export function calcularCustoDeVida(estado: EstadoSimulacao): CustoDeVida {
+  const pComida = Math.max(0.01, estado.precoMedioComida || 4.4);
+  const media = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+  const taxa = Math.max(0, estado.aliquotaImposto || 0) / 100;
+  const alugueis = (estado.casas ?? []).filter((h) => h.aluguel > 0).map((h) => h.aluguel);
+  let aluguel = media(alugueis);
+  if (!Number.isFinite(aluguel)) aluguel = ALUGUEL_BASE_PREDIO * escalaPrecoMoradia(estado);
+  const precosBens = estado.empresas
+    .filter((e) => e.ativa && e.setor === 'mercado' && e.estoqueBens >= 1)
+    .map((e) => e.custoUnitarioBens * (1 + e.margemLucro) * (1 + taxa));
+  let bens = media(precosBens);
+  if (!Number.isFinite(bens)) {
+    const fabs = estado.empresas
+      .filter((e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo'))
+      .map((e) => e.custoUnitario * (1 + e.margemLucro) * (1 + taxa));
+    bens = media(fabs);
+  }
+  if (!Number.isFinite(bens)) bens = pComida * 6;
+  let lazer = media(lazerAtivos(estado).map((l) => l.preco));
+  if (!Number.isFinite(lazer)) lazer = pComida * 2;
+  let servicos = media(
+    estado.cidadaos.filter((c) => c.vivo && c.profissao === 'artesao' && c.idadeDias >= 16 * 365).map((c) => c.preco_servico)
+  );
+  if (!Number.isFinite(servicos)) servicos = pComida * 2;
+  const q = CESTA_CUSTO_VIDA;
+  const itens = {
+    comida: pComida * q.comida,
+    moradia: aluguel * q.moradia,
+    bens: bens * q.bens,
+    lazer: lazer * q.lazer,
+    servicos: servicos * q.servicos,
+  };
+  return {
+    cestaBasica: itens.comida,
+    total: itens.comida + itens.moradia + itens.bens + itens.lazer + itens.servicos,
+    itens,
+  };
 }
 
 /** Total impresso pelo Banco Central desde o início do jogo (somando todos os canais). */
@@ -2869,6 +2952,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         const pago = Math.max(0, Math.min(casa.aluguel, m.dinheiro));
         m.dinheiro -= pago;
         m.totalGasto += pago;
+        registrarGasto(estado, 'moradia', pago);
         if (dono) {
           dono.dinheiro += pago;
           dono.totalGanho += pago;
@@ -3264,6 +3348,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const pago = alvo.preco + impostoLazer - subsidio;
       c.dinheiro -= pago;
       c.totalGasto += pago;
+      registrarGasto(estado, 'lazer', pago);
       c.gastoLazerTotal = (c.gastoLazerTotal ?? 0) + pago;
       const impVenda = alvo.preco - alvo.preco / (1 + taxaImposto);
       alvo.caixa += alvo.preco - impVenda;
@@ -6049,6 +6134,8 @@ function executarUmDiaMutavel(
         c.graos -= 1;
         c.comida += 1;
         c.ultimaAcao = 'Consumiu grãos da própria colheita';
+        // Autoconsumo entra no orçamento pelo preço do grão (como a despesa não monetária da POF/IBGE)
+        registrarGasto(estado, 'comida', estado.precoMedioGraos > 0 ? estado.precoMedioGraos : estado.precoMedioComida);
         continue;
       }
       const querBuffer = estado.congelamentoAtivo && c.dinheiro > estado.precoTeto * 2.5 ? 2 : 1;
@@ -6119,6 +6206,7 @@ function executarUmDiaMutavel(
         }
         c.dinheiro -= preco - subsidio;
         c.totalGasto += preco - subsidio;
+        registrarGasto(estado, 'comida', preco - subsidio);
         c.comprasRealizadas += 1;
         c.comida += 1;
         c.comprouHoje = true;
@@ -6168,6 +6256,7 @@ function executarUmDiaMutavel(
       if (c.dinheiro < precoNegro || precoNegro > aceita) continue;
       c.dinheiro -= precoNegro;
       c.totalGasto += precoNegro;
+      registrarGasto(estado, 'comida', precoNegro);
       c.comida += 1;
       c.comprouHoje = true;
       c.ultimaAcao = `Comprou comida no mercado negro ($${precoNegro.toFixed(2)})`;
@@ -6364,6 +6453,7 @@ function executarUmDiaMutavel(
     if (vb) {
       c.dinheiro -= vb.precoVenda;
       c.totalGasto += vb.precoVenda;
+      registrarGasto(estado, 'bens', vb.precoVenda);
       if (vb.empresa) {
         vb.empresa.caixa += vb.baseSemImposto;
         vb.empresa.receitaCiclo += vb.baseSemImposto;
@@ -6411,6 +6501,7 @@ function executarUmDiaMutavel(
       if (cli.dinheiro - totalSrv >= reservaCli && baseSrv >= 2.0) {
         cli.dinheiro -= totalSrv;
         cli.totalGasto += totalSrv;
+        registrarGasto(estado, 'servicos', totalSrv);
         art.dinheiro += baseSrv;
         art.totalGanho += baseSrv;
         art.rendaAutonomaCiclo += baseSrv;
@@ -6833,6 +6924,9 @@ function executarUmDiaMutavel(
 
   // 9. Monthly Cycle (Every 30 Days): Monthly Payroll, Layoffs from Overstock & Labor Market
   if (estado.dia % 30 === 0) {
+    // Orçamento das famílias: fecha o mês que passou
+    estado.gastoFamiliasMes = estado.gastoFamiliasCiclo ?? {};
+    estado.gastoFamiliasCiclo = {};
 
     const fisc = fiscalAvancado(estado);
     const pisoLegalSM = fisc && fisc.salarioMinimoPct > 0 ? Math.round((115 * pressaoMonetaria * fisc.salarioMinimoPct) / 100) : 0;
@@ -7698,6 +7792,8 @@ function executarUmDiaMutavel(
         receberImposto(estado, 'consumo', pago - base);
         // metade em serviços de artesãos autônomos, metade em bens de fábricas e ateliês
         const parteServico = artesaosServico.length > 0 ? (fabricasEluxo.length > 0 ? 0.5 : 1) : 0;
+        registrarGasto(estado, 'servicos', pago * parteServico);
+        registrarGasto(estado, 'bens', pago * (1 - parteServico));
         if (parteServico > 0) {
           const art = artesaosServico[Math.floor(Math.random() * artesaosServico.length)];
           art.dinheiro += base * parteServico;
@@ -7767,6 +7863,7 @@ function executarUmDiaMutavel(
     if (prox !== null) {
       c.dinheiro -= custo;
       c.totalGasto += custo;
+      registrarGasto(estado, 'moradia', custo);
       c.nivelCasa = prox;
       minhaCasa.nivel = prox;
       minhaCasa.valor = Math.round(
@@ -7848,6 +7945,7 @@ function executarUmDiaMutavel(
         // Adulto com fome e dinheiro compra pão de emergência numa loja com estoque (o dinheiro vai para o vendedor)
         c.dinheiro -= loja.precoVenda;
         c.totalGasto += loja.precoVenda;
+        registrarGasto(estado, 'comida', loja.precoVenda);
         registrarVendaVarejo(loja);
         c.diasSemComer = 0;
         c.ultimaAcao = 'Comprou pão de emergência depois de um dia sem comer';
@@ -7884,6 +7982,7 @@ function executarUmDiaMutavel(
       } else if (provedorDin && lojaComEstoque) {
         provedorDin.dinheiro -= lojaComEstoque.precoVenda;
         provedorDin.totalGasto += lojaComEstoque.precoVenda;
+        registrarGasto(estado, 'comida', lojaComEstoque.precoVenda);
         registrarVendaVarejo(lojaComEstoque);
         c.comida += 1 - consumo; // a criança come meia porção e guarda o resto
         c.diasSemComer = 0;
@@ -8441,6 +8540,10 @@ function executarUmDiaMutavel(
       dinheiroCirculacao: Number(dinheiroCirculacao.toFixed(2)),
       dinheiroTotal: Number(dinheiroTotalEconomia(estado).toFixed(2)),
       impressoAcumulado: Number(impressoAcumulado(estado).toFixed(2)),
+      ...(() => {
+        const cv = calcularCustoDeVida(estado);
+        return { custoVida: Number(cv.total.toFixed(2)), cestaBasica: Number(cv.cestaBasica.toFixed(2)) };
+      })(),
       dividaPublica: Number(estado.dividaPublica.toFixed(2)),
       caixaGoverno: Number(estado.caixaGoverno.toFixed(2)),
       escassezPct,

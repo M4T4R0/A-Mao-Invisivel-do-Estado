@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { creditoPublicoBloqueado, dinheiroTotalEconomia, dividaPctPib, impressoAcumulado, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
+import { calcularCustoDeVida, CATEGORIAS_GASTO, NOMES_CATEGORIA_GASTO, creditoPublicoBloqueado, dinheiroTotalEconomia, dividaPctPib, impressoAcumulado, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
 import { moedaCurta, pctCurto } from '../utils/formato';
 
 const pct = (v: number, casas = 1) => pctCurto(v, casas);
@@ -34,13 +34,25 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       pm.length >= 2 ? (pm[pm.length - 1] / Math.max(0.01, pm[pm.length - 2]) - 1) * 100 : null;
     const infl = inflacaoDoCopom(estado);
 
-    // Poder de compra real: cestas de comida que o salário médio compra, comparado ao início do jogo
+    // Custo de vida (cesta ampla) e poder de compra (salário médio / cesta básica de 30 dias de comida)
     const hist = estado.historico;
-    const base = hist.find((h) => h.salarioMedioMensal > 0 && h.precoMedio > 0);
+    const cv = calcularCustoDeVida(estado);
     const salNow = estado.salarioMedioMensal;
-    const cestasHoje = salNow > 0 ? salNow / Math.max(0.01, estado.precoMedioComida) : 0;
-    const cestasBase = base ? base.salarioMedioMensal / base.precoMedio : 0;
+    const cestasHoje = salNow > 0 ? salNow / Math.max(0.01, cv.cestaBasica) : 0;
+    const custosVidaHoje = salNow > 0 ? salNow / Math.max(0.01, cv.total) : 0;
+    const pesoComidaCesta = (cv.itens.comida / Math.max(0.01, cv.total)) * 100;
+    // Base do índice: o primeiro ponto do histórico depois que a economia se acomodou (2 meses)
+    const baseCv = hist.find((h) => h.dia >= 60 && (h.custoVida ?? 0) > 0);
+    const custoVidaIdx = baseCv ? (cv.total / baseCv.custoVida!) * 100 : null;
+    const baseCompra = hist.find((h) => h.dia >= 60 && h.salarioMedioMensal > 0 && (h.cestaBasica ?? 0) > 0);
+    const cestasBase = baseCompra ? baseCompra.salarioMedioMensal / baseCompra.cestaBasica! : 0;
     const poderCompraIdx = cestasBase > 0 && cestasHoje > 0 ? (cestasHoje / cestasBase) * 100 : null;
+    const ref12 = [...hist].reverse().find((h) => h.dia <= estado.dia - 365 && (h.custoVida ?? 0) > 0);
+    const inflCustoVida12m = ref12 ? (cv.total / ref12.custoVida! - 1) * 100 : null;
+    // Orçamento das famílias no último mês: fatia de cada categoria no gasto total
+    const gm = estado.gastoFamiliasMes ?? {};
+    const gastoTotalMes = CATEGORIAS_GASTO.reduce((a, k) => a + (gm[k] ?? 0), 0);
+    const orcamento = CATEGORIAS_GASTO.map((k) => ({ k, pct: gastoTotalMes > 0 ? ((gm[k] ?? 0) / gastoTotalMes) * 100 : 0 }));
 
     // Poupança e capital produtivo
     const liquido = vivos.reduce((s, c) => s + c.dinheiro, 0);
@@ -128,7 +140,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       animoMedio, lazerAbertos, gastoLazerMes, gastoLazerPct: (gastoLazerMes / Math.max(1, pibMes)) * 100,
       pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
       pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
-      inflMensal, infl, outrasFontes, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
+      inflMensal, infl, outrasFontes, cestasHoje, poderCompraIdx, cv, custosVidaHoje, pesoComidaCesta, custoVidaIdx, inflCustoVida12m, orcamento, gastoTotalMes, liquido, poupado, riqueza, capitalProd, bensSuperiores,
       massaEstatal, transferencias, pesoEstado, estatais: estatais.length, razaoProdutivos,
       expansao12m, impresso, impressoPct, donos, autonomos, selfMade, empreend, empreendTotal,
       txPoupanca: (poupado / riqueza) * 100,
@@ -183,11 +195,30 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
         ajuda="Inflação que o Banco Central usa para decidir a Selic."
       />
       <Card
-        titulo="Poder de compra real"
-        valor={ind.poderCompraIdx === null ? '—' : `${ind.poderCompraIdx.toFixed(0)}`}
-        cor={ind.poderCompraIdx === null ? 'text-slate-400' : ind.poderCompraIdx >= 100 ? 'text-emerald-400' : 'text-rose-400'}
-        linhas={[`Salário médio = ${ind.cestasHoje.toFixed(0)} unid. de comida`, 'Índice: início do jogo = 100']}
-        ajuda="Quantas unidades de comida o salário médio compra, comparado ao começo da simulação. Cai quando preços sobem mais que salários."
+        titulo="Custo de vida"
+        valor={`${dinheiro(ind.cv.total)}/mês`}
+        cor={ind.inflCustoVida12m === null ? 'text-slate-100' : corInfl(ind.inflCustoVida12m)}
+        linhas={[
+          `Índice ${ind.custoVidaIdx === null ? '—' : ind.custoVidaIdx.toFixed(0)} · 12m ${ind.inflCustoVida12m === null ? '—' : sinal(ind.inflCustoVida12m)}`,
+          `Comida pesa ${pct(ind.pesoComidaCesta, 0)} da cesta`,
+        ]}
+        ajuda={
+          'Quanto custa um mês de vida de um adulto: 30 dias de comida, 1 aluguel médio, 2 bens de loja, 2 idas ao lazer e 1 serviço de artesão, aos preços de hoje.\n' +
+          'Índice: começo da economia = 100. 12m: quanto a cesta subiu em um ano (a inflação do custo de vida, não só do pão).'
+        }
+      />
+      <Card
+        titulo="Poder de compra"
+        valor={ind.cestasHoje > 0 ? `${ind.cestasHoje.toFixed(1).replace('.', ',')} cestas` : '—'}
+        cor={ind.cestasHoje >= 3 ? 'text-emerald-400' : ind.cestasHoje >= 1.5 ? 'text-amber-300' : 'text-rose-400'}
+        linhas={[
+          `Salário médio = ${ind.custosVidaHoje.toFixed(1).replace('.', ',')} custos de vida`,
+          `Índice ${ind.poderCompraIdx === null ? '—' : ind.poderCompraIdx.toFixed(0)} (início = 100) · cesta ${dinheiro(ind.cv.cestaBasica)}`,
+        ]}
+        ajuda={
+          'Quantas cestas básicas (30 dias de comida) o salário médio compra. Abaixo de 2 cestas a comida passa de metade do salário e a sociedade fica presa na subsistência: sobra pouco para comprar outras coisas.\n' +
+          'Custos de vida: quantas cestas amplas (comida, moradia, bens, lazer e serviços) o salário paga.'
+        }
       />
       <Card
         titulo="Índice de poupança"
@@ -306,6 +337,18 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
           <div key={nome} className="flex items-baseline justify-between text-[11px] font-mono-tabular">
             <span className="text-slate-400">{nome}</span>
             <span className={`font-semibold ${cor}`}>{pct(v, 1)}</span>
+          </div>
+        ))}
+      </div>
+      <div
+        className="px-3 py-2.5"
+        title="Como os adultos dividiram o que gastaram no último mês. A comida inclui o que os agricultores comeram da própria colheita, pelo preço do grão. Comida acima de 50% indica armadilha da subsistência; em países ricos ela fica perto de 10 a 15%, no Brasil uns 18 a 21%."
+      >
+        <div className="text-[11px] text-slate-400">Orçamento das famílias · {dinheiro(ind.gastoTotalMes)}/mês</div>
+        {ind.orcamento.map(({ k, pct: v }) => (
+          <div key={k} className="flex items-baseline justify-between text-[11px] font-mono-tabular">
+            <span className="text-slate-400">{NOMES_CATEGORIA_GASTO[k]}</span>
+            <span className={`font-semibold ${k === 'comida' && v > 50 ? 'text-rose-400' : 'text-slate-200'}`}>{pct(v, 1)}</span>
           </div>
         ))}
       </div>
