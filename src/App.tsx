@@ -55,6 +55,7 @@ import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
 import { NovoMundoDialog } from './components/NovoMundoDialog';
+import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
 
@@ -72,9 +73,16 @@ export default function App() {
   const [fase, setFase] = useState<Fase>('preparando');
   const [popInicial, setPopInicial] = useState(POPULACAO_INICIAL_PADRAO);
   const [modoJogo, setModoJogo] = useState<ModoJogo>('estabelecido');
-  const [estado, setEstado] = useState<EstadoSimulacao>(() =>
-    criarEstadoInicial({ populacao: POPULACAO_INICIAL_PADRAO })
-  );
+  const [paramsMapa, setParamsMapa] = useState<Omit<ParamsMapa, 'seed'>>(PARAMS_PADRAO);
+  const [relatorioMapa, setRelatorioMapa] = useState<RelatorioMapa | null>(null);
+  const [estado, setEstado] = useState<EstadoSimulacao>(() => {
+    const seed = sortearMapaSeed();
+    return criarEstadoInicial({
+      populacao: POPULACAO_INICIAL_PADRAO,
+      mapaSeed: seed,
+      mapa: gerarMapaParametrico({ ...PARAMS_PADRAO, seed }).mapa,
+    });
+  });
   const [periodo, setPeriodo] = useState<PeriodoVelocidade>(0);
   const [velocidade, setVelocidade] = useState(1);
   const [modoTempo, setModoTempo] = useState<ModoTempo>('economico');
@@ -147,10 +155,33 @@ export default function App() {
   );
 
   const handleSortearMapa = useCallback(() => {
-    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed(), modo: modoJogo }));
+    const seed = sortearMapaSeed();
+    const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+    setRelatorioMapa(relatorio);
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: seed, mapa, modo: modoJogo }));
     setSelectedId(null);
     setEmpresaSelId(null);
-  }, [popInicial, modoJogo]);
+  }, [popInicial, modoJogo, paramsMapa]);
+
+  // Mudou preset, tamanho ou algum controle do mapa: gera de novo com a mesma semente (espera o usuário parar de mexer)
+  const geradorRef = useRef({ seed: 0, pop: 0, modo: 'estabelecido' as ModoJogo });
+  geradorRef.current = { seed: estado.mapaSeed, pop: popInicial, modo: modoJogo };
+  const primeiraGeracaoRef = useRef(true);
+  useEffect(() => {
+    if (primeiraGeracaoRef.current) {
+      primeiraGeracaoRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const { seed, pop, modo } = geradorRef.current;
+      const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+      setRelatorioMapa(relatorio);
+      setSelectedId(null);
+      setEmpresaSelId(null);
+      setEstado(criarEstadoInicial({ populacao: pop, mapaSeed: seed, mapa, modo }));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [paramsMapa]);
 
   const handleComecar = useCallback(() => {
     setFase('rodando');
@@ -169,9 +200,12 @@ export default function App() {
     setSelectedId(null);
     setEmpresaSelId(null);
     setModoAdicionar(null);
-    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: sortearMapaSeed(), modo: modoJogo }));
+    const seed = sortearMapaSeed();
+    const { mapa, relatorio } = gerarMapaParametrico({ ...paramsMapa, seed });
+    setRelatorioMapa(relatorio);
+    setEstado(criarEstadoInicial({ populacao: popInicial, mapaSeed: seed, mapa, modo: modoJogo }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [fase, popInicial, modoJogo]);
+  }, [fase, popInicial, modoJogo, paramsMapa]);
 
   const handleCarregarMundo = useCallback((carregado: EstadoSimulacao) => {
     setEstado(carregado);
@@ -713,6 +747,9 @@ export default function App() {
             mapaSeed={estado.mapaSeed}
             onChangePopulacao={handleChangePopInicial}
             onSortearMapa={handleSortearMapa}
+            params={paramsMapa}
+            onChangeParams={(parcial) => setParamsMapa((a) => ({ ...a, ...parcial }))}
+            relatorio={relatorioMapa}
             onComecar={handleComecar}
             onAbrirMundos={() => setMundosAberto(true)}
           />
