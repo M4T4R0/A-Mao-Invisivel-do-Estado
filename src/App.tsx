@@ -13,6 +13,7 @@ import {
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
   PoliticaLazer,
+  PeriodoDia,
   inflacaoDoCopom,
   ModoCopom,
   RitmoMonetario,
@@ -68,6 +69,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
   const [casaSelId, setCasaSelId] = useState<number | null>(null);
+  const [faseDia, setFaseDia] = useState<PeriodoDia>('tarde');
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
 
@@ -424,6 +426,7 @@ export default function App() {
           casas={estado.casas}
           ruinas={estado.ruinas}
           lazerLocais={estado.lazerLocais}
+          onFaseDia={setFaseDia}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);
@@ -620,6 +623,7 @@ export default function App() {
             onSelectCidadao={setSelectedId}
             casas={estado.casas ?? []}
             onSelectCasa={setCasaSelId}
+            faseDia={faseDia}
           />
 
           <GovernmentPanel

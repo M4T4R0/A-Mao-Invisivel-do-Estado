@@ -230,6 +230,16 @@ export interface Casa {
   autoconstruida?: boolean;
 }
 
+export type PeriodoDia = 'manha' | 'tarde' | 'noite';
+/** Onde o cidadão está num período do dia e o que fez ali. `dentro`: está dentro de um prédio (some do mapa). */
+export interface PontoRota {
+  x: number;
+  y: number;
+  dentro: boolean;
+  txt: string;
+}
+export type RotaDia = Record<PeriodoDia, PontoRota>;
+
 export type TipoLazer = 'taverna' | 'teatro';
 export type PoliticaLazer = 'livre' | 'subsidiado' | 'proibido';
 
@@ -259,6 +269,9 @@ export interface EstabelecimentoLazer {
 
 export interface Cidadao {
   id: number;
+  /** Rotina de hoje (manhã, tarde, noite) e textos de ontem. */
+  rota?: RotaDia;
+  rotinaOntem?: Record<PeriodoDia, string>;
   /** Ânimo / lazer de 0 a 100: cai todo dia e sobe com festa, taverna e teatro (cada visita rende menos quanto mais animado). */
   lazer?: number;
   /** Para onde foi se divertir hoje (id do estabelecimento) — só visual. */
@@ -2939,6 +2952,128 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
   }
   // Locais fechados somem do mapa depois de um ano
   if (estado.dia % 30 === 0) estado.lazerLocais = locais.filter((l) => l.ativa || (estado.dia - (l.diaFechamento ?? estado.dia)) < 180);
+}
+
+
+/** Monta a agenda do dia: manhã, tarde e noite. Quem trabalha vai ao trabalho; as compras entram antes ou depois do expediente. */
+function montarRotinaDia(
+  estado: EstadoSimulacao,
+  c: Cidadao,
+  empresasById: Map<number, Empresa>,
+  lazerPorId: Map<number, EstabelecimentoLazer>
+): RotaDia {
+  const jit = () => (Math.random() - 0.5) * 0.008;
+  const ponto = (x: number, y: number, dentro: boolean, txt: string): PontoRota => ({ x: x + jit(), y: y + jit(), dentro, txt });
+  const casa = { x: c.homeX, y: c.homeY };
+  const praca = () => {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 0.03 + Math.random() * 0.08;
+    return { x: 0.5 + Math.cos(ang) * rad * 1.1, y: 0.5 + Math.sin(ang) * rad * 0.92 };
+  };
+  const idade = c.idadeDias / 365;
+  const emp = c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
+  const comprou = c.comprouHoje || c.foiAoMercadoHoje;
+  const ua = c.ultimaAcao ?? '';
+  const compra = /^(Comprou|Abasteceu|Esgotou)/.test(ua)
+    ? ua
+    : c.comprouHoje
+      ? 'Foi à praça comprar comida'
+      : 'Passou pela praça central';
+  const extra = ua && !/^(Comprou|Abasteceu|Esgotou|Foi ao|Coletou|A mata|Chegou)/.test(ua) ? ua : '';
+
+  // Noite: taverna/teatro ou casa
+  const lazerLocal = c.lazerHojeId != null ? lazerPorId.get(c.lazerHojeId) : undefined;
+  const moradores = c.casaId != null ? (estado.casas ?? []).find((h) => h.id === c.casaId)?.moradoresIds.length ?? 1 : 1;
+  const noite = lazerLocal
+    ? ponto(lazerLocal.x, lazerLocal.y + 0.012, true, `Foi ${lazerLocal.tipo === 'teatro' ? 'ao' : 'à'} ${lazerLocal.nome} e se divertiu`)
+    : ponto(
+        casa.x,
+        casa.y,
+        true,
+        idade >= 65 ? 'Descansou em casa' : moradores > 1 ? 'Jantou e passou a noite com a família' : 'Jantou e dormiu cedo'
+      );
+
+  // Crianças: escola ou brincadeira
+  if (idade < 14) {
+    const escola = estado.investimentoEducacaoPct >= 15 && idade >= 5;
+    const manha = escola ? ponto(0.61, 0.44, true, 'Foi à escola') : ponto(casa.x, casa.y, false, 'Brincou perto de casa');
+    const pr = praca();
+    const tarde = (c.id + estado.dia) % 3 === 0 ? ponto(pr.x, pr.y, false, 'Brincou na praça') : ponto(casa.x, casa.y, false, 'Brincou perto de casa');
+    return { manha, tarde, noite };
+  }
+
+  // Trabalho do dia
+  let wx = casa.x;
+  let wy = casa.y;
+  let dentro = true;
+  let tManha = 'Ficou em casa';
+  let tTarde = 'Ficou em casa';
+  if (c.cargo === 'Político') {
+    wx = 0.5;
+    wy = 0.385;
+    tManha = 'Despachou no Palácio';
+    tTarde = 'Participou de reuniões no Palácio';
+  } else if (c.cargo === 'Servidor Público') {
+    const locais: { x: number; y: number; m: string; t: string }[] = [{ x: 0.5, y: 0.385, m: 'Atendeu o público no Palácio', t: 'Despachou processos no Palácio' }];
+    if (estado.investimentoSaudePct >= 15) locais.push({ x: 0.39, y: 0.44, m: 'Atendeu no posto de saúde', t: 'Fez plantão no posto de saúde' });
+    if (estado.investimentoEducacaoPct >= 15) locais.push({ x: 0.61, y: 0.44, m: 'Deu aulas na escola', t: 'Corrigiu provas na escola' });
+    const l = locais[c.id % locais.length];
+    wx = l.x;
+    wy = l.y;
+    tManha = l.m;
+    tTarde = l.t;
+  } else if (c.profissao === 'pescador' && idade >= 16) {
+    dentro = false;
+    tManha = 'Saiu de barco para pescar';
+    tTarde = 'Voltou do mar com o pescado';
+  } else if (emp) {
+    wx = emp.x;
+    wy = emp.y;
+    const dono = c.cargo === 'Dono / CEO';
+    tManha = dono ? `Abriu ${emp.nome} e cuidou dos negócios` : c.profissao === 'comerciante' ? `Atendeu no balcão de ${emp.nome}` : `Foi trabalhar em ${emp.nome}`;
+    tTarde = dono ? `Fechou as contas de ${emp.nome}` : `Seguiu no trabalho em ${emp.nome}`;
+  } else if (idade >= 65) {
+    tManha = 'Descansou em casa';
+    tTarde = 'Passeou perto de casa';
+    dentro = false;
+  } else if (c.cargo === 'Desempregado') {
+    const pr = praca();
+    wx = pr.x;
+    wy = pr.y;
+    dentro = false;
+    tManha = 'Procurou trabalho pela vila';
+    tTarde = 'Continuou à procura de emprego';
+  } else if (c.profissao === 'fazendeiro') {
+    dentro = false;
+    tManha = 'Cuidou da lavoura';
+    tTarde = 'Colheu e armazenou os grãos';
+  } else if (c.profissao === 'garimpeiro') {
+    dentro = false;
+    tManha = 'Foi garimpar minério';
+    tTarde = 'Peneirou o cascalho do dia';
+  } else if (c.profissao === 'comerciante') {
+    const pr = praca();
+    wx = pr.x;
+    wy = pr.y;
+    dentro = false;
+    tManha = 'Montou a banca na praça';
+    tTarde = 'Atendeu fregueses na praça';
+  } else {
+    tManha = 'Trabalhou na oficina de casa';
+    tTarde = 'Terminou as encomendas da oficina';
+  }
+  const trabalho = (txt: string) => ponto(wx, wy, dentro, txt);
+  const compraPt = (txt: string) => {
+    const pr = praca();
+    return ponto(pr.x, pr.y, false, txt);
+  };
+  const sufixo = extra ? ` · ${extra}` : '';
+  if (!comprou) return { manha: trabalho(tManha), tarde: trabalho(tTarde + sufixo), noite };
+  const antes = (c.id + estado.dia) % 2 === 0;
+  const trabalha = c.cargo !== 'Desempregado' && idade < 65;
+  return antes
+    ? { manha: compraPt(`${trabalha ? 'Antes do trabalho' : 'De manhã'}: ${compra}`), tarde: trabalho(tManha + sufixo), noite }
+    : { manha: trabalho(tManha), tarde: compraPt(`${trabalha ? 'Depois do trabalho' : 'À tarde'}: ${compra}${sufixo}`), noite };
 }
 
 export function alterarPoliticaLazer(
@@ -6846,56 +6981,14 @@ function executarUmDiaMutavel(
     estado.empresas = estado.empresas.filter((e) => e.ativa);
   }
 
-  // 12. Visual Targets
+  // 12. Rotina do dia (manhã, tarde, noite) e destinos visuais
   const todosVivos = estado.cidadaos.filter((c) => c.vivo);
   const lazerPorId = new Map<number, EstabelecimentoLazer>((estado.lazerLocais ?? []).map((l) => [l.id, l]));
   for (const c of todosVivos) {
-    const lazerLocal = c.lazerHojeId != null ? lazerPorId.get(c.lazerHojeId) : undefined;
-    if (lazerLocal) {
-      // noite: foi se divertir
-      c.targetX = lazerLocal.x + (Math.random() - 0.5) * 0.03;
-      c.targetY = lazerLocal.y + 0.018 + Math.random() * 0.02;
-    } else if (c.comprouHoje) {
-      if (Math.hypot(c.targetX - 0.5, c.targetY - 0.5) > 0.18) {
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 0.03 + Math.random() * 0.08;
-        c.targetX = 0.5 + Math.cos(ang) * rad * 1.1;
-        c.targetY = 0.5 + Math.sin(ang) * rad * 0.92;
-      }
-    } else if (c.cargo === 'Político') {
-      // Politicians gravitate around the Civic Hall / northern edge of Central Plaza
-      c.targetX = 0.5 + (Math.random() - 0.5) * 0.055;
-      c.targetY = 0.37 + (Math.random() - 0.5) * 0.03;
-    } else if (c.cargo === 'Servidor Público') {
-      // Civil servants move between Civic Hall, Clinic, School & Plaza
-      const locaisPublicos: { x: number; y: number }[] = [{ x: 0.5, y: 0.385 }];
-      if (estado.investimentoSaudePct >= 15) locaisPublicos.push({ x: 0.39, y: 0.44 });
-      if (estado.investimentoEducacaoPct >= 15) locaisPublicos.push({ x: 0.61, y: 0.44 });
-      const dest = locaisPublicos[c.id % locaisPublicos.length];
-      c.targetX = dest.x + (Math.random() - 0.5) * 0.04;
-      c.targetY = dest.y + (Math.random() - 0.5) * 0.03;
-    } else if (c.foiAoMercadoHoje && c.profissao === 'comerciante') {
-      if (c.empresaId !== null && empresasById.has(c.empresaId)) {
-        const loja = empresasById.get(c.empresaId)!;
-        c.targetX = loja.x + (Math.random() - 0.5) * 0.025;
-        c.targetY = loja.y + (Math.random() - 0.5) * 0.025;
-      } else {
-        c.targetX = c.homeX;
-        c.targetY = c.homeY;
-      }
-    } else if (c.foiAoMercadoHoje) {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = 0.02 + Math.random() * 0.09;
-      c.targetX = 0.5 + Math.cos(ang) * rad * 1.1;
-      c.targetY = 0.5 + Math.sin(ang) * rad * 0.92;
-    } else if (c.empresaId !== null && empresasById.has(c.empresaId) && Math.random() < 0.7) {
-      const emp = empresasById.get(c.empresaId)!;
-      c.targetX = emp.x + (Math.random() - 0.5) * 0.035;
-      c.targetY = emp.y + (Math.random() - 0.5) * 0.035;
-    } else {
-      c.targetX = c.homeX;
-      c.targetY = c.homeY;
-    }
+    if (c.rota) c.rotinaOntem = { manha: c.rota.manha.txt, tarde: c.rota.tarde.txt, noite: c.rota.noite.txt };
+    c.rota = montarRotinaDia(estado, c, empresasById, lazerPorId);
+    c.targetX = c.rota.tarde.x;
+    c.targetY = c.rota.tarde.y;
   }
 
   // 14. Reclassify Tiers, Mobility & Annualized Birth Rate

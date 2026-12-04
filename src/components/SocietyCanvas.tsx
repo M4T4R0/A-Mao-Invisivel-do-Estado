@@ -11,6 +11,7 @@ import {
   Empresa,
   EstabelecimentoLazer,
   EXPECTATIVA_MEDIA_VIDA,
+  PeriodoDia,
   NivelCasa,
   NOMES_NIVEL_CASA,
   NOMES_PROFISSAO,
@@ -52,6 +53,8 @@ interface SocietyCanvasProps {
   ruinas?: { x: number; y: number; dia: number; nome: string }[];
   /** Tavernas e teatros */
   lazerLocais?: EstabelecimentoLazer[];
+  /** Dia da simulação: o relógio manhã/tarde/noite recomeça a cada dia novo */
+  onFaseDia?: (fase: PeriodoDia) => void;
 }
 
 interface CitizenPanelProps {
@@ -62,6 +65,8 @@ interface CitizenPanelProps {
   onSelectCidadao: (id: number | null) => void;
   casas?: Casa[];
   onSelectCasa?: (id: number | null) => void;
+  /** Período do dia que o mapa está mostrando agora */
+  faseDia?: PeriodoDia;
 }
 
 const TIER_STYLES: Record<TierSocial, { text: string; bar: string }> = {
@@ -1380,6 +1385,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   casas,
   ruinas = [],
   lazerLocais,
+  onFaseDia,
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1409,6 +1415,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaHoverRef.current = hoveredEmpresaId;
   const ruinasRef = useRef(ruinas);
   ruinasRef.current = ruinas;
+  const diaRef = useRef(dia);
+  diaRef.current = dia;
+  const onFaseDiaRef = useRef(onFaseDia);
+  onFaseDiaRef.current = onFaseDia;
+  const relogioRef = useRef({ dia: -1, t: 0, fase: 'tarde' as PeriodoDia });
+  const escondidosRef = useRef(new Set<number>());
   const lazerRef = useRef<EstabelecimentoLazer[] | undefined>(lazerLocais);
   lazerRef.current = lazerLocais;
   const casasRef = useRef<Casa[] | undefined>(casas);
@@ -1808,6 +1820,26 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
       }
 
+      // Relógio do dia: manhã, tarde e noite dentro de cada pulso (em avanço rápido fica sempre na tarde)
+      {
+        const rel = relogioRef.current;
+        if (rel.dia !== diaRef.current) {
+          rel.dia = diaRef.current;
+          rel.t = time;
+        }
+        const pulsoRel = pulsoMsRef.current;
+        const longo = Math.max(1500, pulsoRel);
+        const fracao = Math.min(0.999, (time - rel.t) / (longo * 0.95));
+        const nova: PeriodoDia = pulsoRel < 700 ? 'tarde' : fracao < 1 / 3 ? 'manha' : fracao < 2 / 3 ? 'tarde' : 'noite';
+        if (nova !== rel.fase) {
+          rel.fase = nova;
+          onFaseDiaRef.current?.(nova);
+        }
+      }
+      const faseAtual = relogioRef.current.fase;
+      const escondidos = escondidosRef.current;
+      escondidos.clear();
+
       // 2. Update Movement & Draw Citizens
       const posMap = posMapRef.current;
       const activeIds = new Set<number>();
@@ -1862,13 +1894,16 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         // andar e por qual caminho (curva leve), então ninguém marcha em sincronia com os outros.
         // Pulso longo (Dia/Semana) = caminhada lenta; pulso curto (Mês/Ano) = quase teleporte.
         const pulso = pulsoMsRef.current;
-        if (p.tx !== c.targetX || p.ty !== c.targetY) {
+        const pontoRota = c.rota ? c.rota[faseAtual] : undefined;
+        const alvoX = pontoRota ? pontoRota.x : c.targetX;
+        const alvoY = pontoRota ? pontoRota.y : c.targetY;
+        if (p.tx !== alvoX || p.ty !== alvoY) {
           p.x0 = p.rx;
           p.y0 = p.ry;
-          p.tx = c.targetX;
-          p.ty = c.targetY;
+          p.tx = alvoX;
+          p.ty = alvoY;
           // Destino sempre em terra firme
-          const destino = paraTerra(mapaTerra, c.targetX, c.targetY);
+          const destino = paraTerra(mapaTerra, alvoX, alvoY);
           p.dx = destino.x;
           p.dy = destino.y;
           p.t0 = time;
@@ -1951,6 +1986,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           }
         }
 
+        // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
+        if (pontoRota?.dentro && !noBarco && k >= 1) escondidos.add(c.id);
+
         // Respiração leve, com frequência própria de cada um (só no desenho)
         const respira = isMoving ? 0 : Math.sin(time * (0.0012 + (p.cadencia % 7) * 0.0002) + p.phase) * 0.0012;
 
@@ -1971,6 +2009,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       for (const item of renderList) {
         const isHighlighted =
           selectedIdRef.current === item.c.id || hoveredIdRef.current === item.c.id;
+        if (escondidos.has(item.c.id)) {
+          // Dentro do prédio: só o selecionado ganha um pontinho pulsante na porta
+          if (selectedIdRef.current === item.c.id) {
+            ctx.fillStyle = Math.floor(time / 400) % 2 === 0 ? 'rgba(125,211,252,0.95)' : 'rgba(125,211,252,0.45)';
+            ctx.fillRect(Math.floor(item.px) - 2, Math.floor(item.py) - 2, 5, 5);
+          }
+          continue;
+        }
 
         if (isHighlighted) {
           ctx.save();
@@ -2105,6 +2151,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
     for (const c of cidadaos) {
       if (!c.vivo) continue;
+      if (escondidosRef.current.has(c.id) && c.id !== selectedIdRef.current) continue;
       const p = posMapRef.current.get(c.id);
       const v = viewRef.current;
       const px = (p ? p.x : c.x) * rect.width * v.z + v.x;
@@ -2377,7 +2424,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           className="pointer-events-none absolute z-10 w-64 rounded-lg bg-[#0B0F17]/95 border border-slate-700/90 p-2.5 shadow-xl text-xs"
           style={{
             left: Math.max(12, Math.min(tooltipPos.x + 14, larguraMapa - 270)),
-            top: Math.max(12, Math.min(tooltipPos.y - 20, alturaMapa - 90)),
+            top: Math.max(12, Math.min(tooltipPos.y - 20, alturaMapa - 130)),
           }}
         >
           <div className="font-semibold text-slate-100">{hoveredAgent.nome}</div>
@@ -2388,6 +2435,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             <span className="text-amber-300">${hoveredAgent.patrimonioTotal.toFixed(0)} patr.</span>
             <span className="text-slate-400">{Math.floor(hoveredAgent.idadeDias / 365)}a</span>
           </div>
+          {hoveredAgent.rota && (
+            <div className="mt-1 text-[11px] leading-snug text-sky-200">
+              Agora: {hoveredAgent.rota[relogioRef.current.fase].txt}
+            </div>
+          )}
         </div>
       )}
 
@@ -2417,6 +2469,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
   onSelectCidadao,
   casas = [],
   onSelectCasa,
+  faseDia = 'tarde',
 }) => {
   const vivos = cidadaos.filter((c) => c.vivo);
 
@@ -2630,6 +2683,27 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                     )}
                   </div>
                   <div className="text-xs text-slate-300 mt-1">{selectedAgent.ultimaAcao}</div>
+                  {selectedAgent.rota && (
+                    <div className="mt-2 flex flex-col gap-1 text-[11px] leading-snug">
+                      {selectedAgent.rotinaOntem && (
+                        <div className="text-slate-500">
+                          <div><span className="text-slate-400">Ontem à tarde:</span> {selectedAgent.rotinaOntem.tarde}</div>
+                          <div><span className="text-slate-400">Ontem à noite:</span> {selectedAgent.rotinaOntem.noite}</div>
+                        </div>
+                      )}
+                      {(['manha', 'tarde', 'noite'] as PeriodoDia[]).map((per, i) => {
+                        const idxAtual = ['manha', 'tarde', 'noite'].indexOf(faseDia);
+                        if (i > idxAtual) return null;
+                        const agora = i === idxAtual;
+                        return (
+                          <div key={per} className={agora ? 'text-sky-200' : 'text-slate-300'}>
+                            <span className="font-medium">{per === 'manha' ? 'Hoje de manhã' : per === 'tarde' ? 'Hoje à tarde' : 'Hoje à noite'}{agora ? ' (agora)' : ''}:</span>{' '}
+                            {selectedAgent.rota![per].txt}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
