@@ -431,6 +431,10 @@ export interface PontoHistorico {
   populacao: number;
   mortesAcumuladas: number;
   dinheiroCirculacao: number;
+  /** Dinheiro total da economia privada: em mãos + poupança + caixa das empresas (ver dinheiroTotalEconomia). */
+  dinheiroTotal?: number;
+  /** Total impresso pelo Banco Central desde o início do jogo, até este dia. */
+  impressoAcumulado?: number;
   dividaPublica: number;
   caixaGoverno: number;
   escassezPct: number;
@@ -800,6 +804,23 @@ export const ALAVANCAGEM_BANCOS_PADRAO = 10;
 export const ALAVANCAGEM_BANCOS_MIN = 1;
 export const ALAVANCAGEM_BANCOS_MAX = 50;
 const JUROS_EMPRESTIMO_INICIAL_MES = 0.02;
+/**
+ * Dinheiro total da economia privada: o que as pessoas têm em mãos e na poupança mais o caixa das
+ * empresas. É a medida usada no indicador de expansão da base monetária (hoje contra 12 meses atrás).
+ */
+export function dinheiroTotalEconomia(estado: EstadoSimulacao): number {
+  let total = 0;
+  for (const c of estado.cidadaos) if (c.vivo) total += c.dinheiro + (c.poupanca || 0);
+  for (const e of estado.empresas) if (e.ativa) total += Math.max(0, e.caixa);
+  return total;
+}
+
+/** Total impresso pelo Banco Central desde o início do jogo (somando todos os canais). */
+export function impressoAcumulado(estado: EstadoSimulacao): number {
+  const c = estado.impressaoPorCanal;
+  return c ? c.politica + c.social + c.contratos + c.credito + c.obras : 0;
+}
+
 export const SELIC_INICIAL_PCT = 7.5;
 /** Meses seguidos sem pagar o juro do banco até a empresa ir à falência (o banco dá baixa no que sobrar). */
 export const MESES_SEM_PAGAR_JUROS_FALENCIA = 6;
@@ -1879,6 +1900,8 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     populacao: cidadaos.length,
     mortesAcumuladas: 0,
     dinheiroCirculacao: Number(dinheiroTotal.toFixed(2)),
+    dinheiroTotal: Number(dinheiroTotalEconomia(estado).toFixed(2)),
+    impressoAcumulado: 0,
     dividaPublica: 0,
     caixaGoverno: 0,
     escassezPct: 0,
@@ -8416,6 +8439,8 @@ function executarUmDiaMutavel(
       populacao: todosVivos.length,
       mortesAcumuladas: estado.mortesPorFome,
       dinheiroCirculacao: Number(dinheiroCirculacao.toFixed(2)),
+      dinheiroTotal: Number(dinheiroTotalEconomia(estado).toFixed(2)),
+      impressoAcumulado: Number(impressoAcumulado(estado).toFixed(2)),
       dividaPublica: Number(estado.dividaPublica.toFixed(2)),
       caixaGoverno: Number(estado.caixaGoverno.toFixed(2)),
       escassezPct,

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { creditoPublicoBloqueado, dividaPctPib, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
+import { creditoPublicoBloqueado, dinheiroTotalEconomia, dividaPctPib, impressoAcumulado, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
 import { moedaCurta, pctCurto } from '../utils/formato';
 
 const pct = (v: number, casas = 1) => pctCurto(v, casas);
@@ -74,17 +74,19 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const pesoEstado = (consumoEstado / Math.max(1, consumoEstado + massaPrivada)) * 100;
     const razaoProdutivos = estatais.length / Math.max(1, vivos.length - estatais.length);
 
-    // Expansão da base monetária: dinheiro total hoje vs. 12 meses atrás (e quanto veio de impressão)
-    const dinheiroHoje = liquido + vivos.reduce((s, c) => s + (c.poupanca || 0), 0);
+    // Expansão da base monetária: dinheiro total hoje vs. 12 meses atrás, medido igual nas duas pontas
+    // (em mãos + poupança + caixa das empresas), e quanto disso foi impresso no mesmo período
+    const dinheiroHoje = dinheiroTotalEconomia(estado);
     const alvoDia = estado.dia - 365;
-    const ref = alvoDia > 0 ? [...hist].reverse().find((h) => h.dia <= alvoDia) : hist[0];
+    const comTotal = hist.filter((h) => h.dinheiroTotal !== undefined && h.dinheiroTotal > 0);
+    const ref = alvoDia > 0 ? [...comTotal].reverse().find((h) => h.dia <= alvoDia) ?? comTotal[0] : comTotal[0];
     const expansao12m =
-      ref && ref.dinheiroCirculacao > 0 && estado.dia - ref.dia >= 60
-        ? (dinheiroHoje / ref.dinheiroCirculacao - 1) * 100
-        : null;
-    const canais = estado.impressaoPorCanal;
-    const impresso = canais ? canais.politica + canais.social + canais.contratos + canais.credito + canais.obras : 0;
-    const impressoPct = (impresso / Math.max(1, dinheiroHoje)) * 100;
+      ref && estado.dia - ref.dia >= 60 ? (dinheiroHoje / ref.dinheiroTotal! - 1) * 100 : null;
+    const impressoTotal = impressoAcumulado(estado);
+    const impresso = ref ? Math.max(0, impressoTotal - (ref.impressoAcumulado ?? 0)) : impressoTotal;
+    const variacaoTotal = ref ? dinheiroHoje - ref.dinheiroTotal! : 0;
+    const impressoPct = ref ? (impresso / Math.max(1, ref.dinheiroTotal!)) * 100 : 0;
+    const outrasFontes = variacaoTotal - impresso;
 
     // Mobilidade social e empreendedorismo
     const donos = vivos.filter((c) => c.cargo === 'Dono / CEO').length;
@@ -126,7 +128,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       animoMedio, lazerAbertos, gastoLazerMes, gastoLazerPct: (gastoLazerMes / Math.max(1, pibMes)) * 100,
       pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
       pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
-      inflMensal, infl, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
+      inflMensal, infl, outrasFontes, cestasHoje, poderCompraIdx, liquido, poupado, riqueza, capitalProd, bensSuperiores,
       massaEstatal, transferencias, pesoEstado, estatais: estatais.length, razaoProdutivos,
       expansao12m, impresso, impressoPct, donos, autonomos, selfMade, empreend, empreendTotal,
       txPoupanca: (poupado / riqueza) * 100,
@@ -276,8 +278,16 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
         titulo="Expansão da base monetária"
         valor={ind.expansao12m === null ? '—' : sinal(ind.expansao12m, 0)}
         cor={ind.expansao12m === null ? 'text-slate-400' : ind.expansao12m > 25 ? 'text-rose-400' : 'text-slate-100'}
-        linhas={[`Impresso: ${dinheiro(ind.impresso)} (${pct(ind.impressoPct, 0)} da base)`, 'Dinheiro total, últimos 12m']}
-        ajuda="Quanto o dinheiro total das pessoas cresceu em 12 meses e quanto dele foi impresso pelo Estado."
+        linhas={[
+          `Impresso em 12m: ${dinheiro(ind.impresso)} (${sinal(ind.impressoPct, 0)})`,
+          `Outras fontes: ${ind.outrasFontes >= 0 ? '+' : '-'}${dinheiro(Math.abs(ind.outrasFontes))}`,
+        ]}
+        ajuda={
+          'Quanto o dinheiro total cresceu em 12 meses: em mãos + poupança + caixa das empresas, comparado com o mesmo total de um ano atrás.\n' +
+          'Impresso: o que o Banco Central criou no período (gasto do governo, resgate do banco, crédito público).\n' +
+          'Outras fontes: o resto da variação. Dinheiro só trocando de lugar (da mão para o banco ou para a empresa) não muda o total; ' +
+          'o que entra aqui é crédito do banco às empresas, juro da poupança, impostos e gastos do governo e quem emigra levando dinheiro.'
+        }
       />
       <div
         className="px-3 py-2.5"
