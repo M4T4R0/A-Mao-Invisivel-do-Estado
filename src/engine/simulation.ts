@@ -932,6 +932,15 @@ export function impressoAcumulado(estado: EstadoSimulacao): number {
  * barata em relação ao salário e sobra renda para moradia, bens e lazer (saída da armadilha da subsistência).
  */
 export const FATOR_PRODUTIVIDADE_COMIDA = 2.5;
+
+// Fazenda com equipe: grãos por unidade de produtividade de cada membro 
+const RENDIMENTO_FAZENDA_POR_MEMBRO = 6.5 * FATOR_PRODUTIVIDADE_COMIDA;
+// Teto de equipe de uma empresa
+const TETO_EQUIPE_EMPRESA = 25;
+// Ganho de escala: +6% por membro além do dono, até +60%
+function bonusEquipe(membros: number): number {
+  return 1 + Math.min(0.6, Math.max(0, membros - 1) * 0.06);
+}
 const FPC = FATOR_PRODUTIVIDADE_COMIDA;
 /** Preço de referência da comida no começo do jogo (antes era 4,4). Também serve de régua de inflação. */
 export const PRECO_COMIDA_REF = 4.4 / FATOR_PRODUTIVIDADE_COMIDA;
@@ -5637,18 +5646,18 @@ function executarUmDiaMutavel(
         ...emp.funcionariosIds.map((id) => vivosById.get(id)),
       ].filter((m): m is Cidadao => Boolean(m));
       if (membros.length === 0) continue;
-      const escalaPenalty =
-        membros.length > 5 ? Math.max(0.65, 1 - (membros.length - 5) * 0.05) : 1.0;
+      // Equipe grande divide tarefas, usa trator e silo juntos: cada pessoa a mais rende mais (até +60%)
+      const fatorEquipe = bonusEquipe(membros.length);
       let prodTotal = 0;
       for (const m of membros) {
         prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
       }
-      prodTotal *= escalaPenalty * infraFator * multUrgenciaOferta * multiplicadorCapital(emp);
-      const capFazenda = Math.max(Math.round(54 * FPC), Math.round(membros.length * 14 * FPC * infraFator * multiplicadorCapital(emp)));
+      prodTotal *= fatorEquipe * infraFator * multUrgenciaOferta * multiplicadorCapital(emp);
+      const capFazenda = Math.max(Math.round(54 * FPC), Math.round(membros.length * RENDIMENTO_FAZENDA_POR_MEMBRO * 1.6 * infraFator * multiplicadorCapital(emp)));
       const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
       const graosGerados = Math.min(
         espacoLivre,
-        sorteioProducao(Math.max(Math.round(6 * FPC), Math.round(prodTotal * 6.5 * FPC)))
+        sorteioProducao(Math.max(Math.round(6 * FPC), Math.round(prodTotal * RENDIMENTO_FAZENDA_POR_MEMBRO)))
       );
       if (graosGerados > 0) {
         const folhaDiaria =
@@ -5657,7 +5666,7 @@ function executarUmDiaMutavel(
           30;
         const custoUnit = Math.max(
           (1.60 / FPC) * indiceMonetario,
-          Math.min((2.55 / FPC) * indiceMonetario, folhaDiaria / Math.max(5, prodTotal * 6.5 * FPC))
+          Math.min((2.55 / FPC) * indiceMonetario, folhaDiaria / Math.max(5, prodTotal * RENDIMENTO_FAZENDA_POR_MEMBRO))
         );
         emp.custoUnitario = atualizarCustoMedio(emp.estoqueProduto, emp.custoUnitario, graosGerados, custoUnit);
         emp.estoqueProduto += graosGerados;
@@ -5851,13 +5860,12 @@ function executarUmDiaMutavel(
       ...emp.funcionariosIds.map((id) => vivosById.get(id)),
     ].filter((m): m is Cidadao => Boolean(m));
     if (membros.length === 0) continue;
-    const escalaPenalty =
-      membros.length > 6 ? Math.max(0.68, 1 - (membros.length - 6) * 0.04) : 1.0;
+    const fatorEquipe = bonusEquipe(membros.length);
     let prodTotal = 0;
     for (const m of membros) {
       prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
     }
-    prodTotal *= escalaPenalty * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp);
+    prodTotal *= fatorEquipe * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp);
 
     // Frota do porto: os barcos do próprio porto saem ao mar e trazem peixe para o armazém
     if (emp.porto) {
@@ -7569,9 +7577,11 @@ function executarUmDiaMutavel(
         }
       }
       if (empresaSaudavelParaCrescer && emp.caixa >= emp.salarioBase * 1.25) {
+        // A equipe cresce com o caixa e com a receita (o que o mercado compra), até 25 pessoas
         const alvoEquipe = Math.min(
-          6,
-          Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35))
+          TETO_EQUIPE_EMPRESA,
+          Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
+          Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25)))
         );
         emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
       } else {
