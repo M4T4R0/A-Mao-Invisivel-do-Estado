@@ -44,6 +44,8 @@ interface SocietyCanvasProps {
   onAdicionarMob: (x: number, y: number) => void;
   /** Duração do pulso da simulação em ms — define a velocidade da caminhada */
   pulsoMs: number;
+  /** Multiplicador de velocidade (0,5x a 5x): acelera também o passeio à toa */
+  velocidade?: number;
   /** Esconde os botões de zoom (modo só o mapa) */
   ocultarControles?: boolean;
   selectedEmpresaId?: number | null;
@@ -1437,6 +1439,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   modoAdicionar,
   onAdicionarMob,
   pulsoMs,
+  velocidade = 1,
   ocultarControles = false,
   selectedEmpresaId = null,
   onSelectEmpresa,
@@ -1459,6 +1462,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const [aviso, setAviso] = useState<string | null>(null);
   const pulsoMsRef = useRef<number>(pulsoMs);
   pulsoMsRef.current = pulsoMs;
+  const velocidadeRef = useRef<number>(velocidade);
+  velocidadeRef.current = velocidade;
 
   // Câmera: zoom (1 = mapa inteiro) e deslocamento em pixels da tela. Tudo é desenhado dentro dessa transformação.
   const ZOOM_MAX = 6;
@@ -1999,16 +2004,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.dy = destino.y;
           p.t0 = time;
           // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
+          // Cada um sai numa hora um pouco diferente, mas todos chegam antes do próximo pulso
           p.jan = 0;
-          p.atraso = Math.random() * 1.3;
-          p.ritmo = 0.35 + Math.random() * 0.65;
+          p.atraso = Math.random() * 0.12;
+          p.ritmo = 0.45 + Math.random() * 0.4;
           p.curva = (Math.random() - 0.5) * 0.5;
           if (Math.abs(p.dx - p.x0) > 0.0015) p.facingRight = p.dx > p.x0;
         }
-        const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.9);
+        const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.95);
         const inicio = p.t0 + janela * p.atraso;
-        // Caminhada 30% mais lenta (passo de quem anda, não de quem corre)
-        const duracao = Math.max(200, janela * p.ritmo) / 0.7;
+        // A caminhada dura 45–85% do pulso: no 1x (pulso de 7 s) é passo de quem anda; nos multiplicadores
+        // o pulso encurta e o passo acelera junto
+        const duracao = Math.max(200, janela * p.ritmo);
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
         const dx = p.dx - p.x0;
@@ -2034,7 +2041,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           p.wty = ficaQuieto ? p.wy : Math.sin(ang) * raio * 0.8;
           p.proximaIdeia = time + 700 + Math.random() * 3800;
         }
-        const velocidade = 0.0045 * 0.7 * (0.7 + p.cadencia / 300); // unidades do mapa por segundo (30% mais lento)
+        const velocidade = 0.0045 * 0.5 * velocidadeRef.current * (0.7 + p.cadencia / 300); // unidades do mapa por segundo
         const faltaX = p.wtx - p.wx;
         const faltaY = p.wty - p.wy;
         const faltaD = Math.hypot(faltaX, faltaY);

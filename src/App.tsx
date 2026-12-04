@@ -473,6 +473,7 @@ export default function App() {
           modoAdicionar={preparando ? null : modoAdicionar}
           onAdicionarMob={handleAdicionarMob}
           pulsoMs={pulsoMs}
+          velocidade={velocidade}
           ocultarControles={soMapa}
           selectedEmpresaId={empresaSelId}
           onSelectEmpresa={(id) => {

@@ -9,13 +9,13 @@ export type PeriodoVelocidade = 0 | 1 | 7 | 30 | 365;
  * os cidadãos caminhando; em Mês/Ano é curto e eles "pulam" de um ponto a outro.
  */
 export const INTERVALO_PULSO_MS: Record<Exclude<PeriodoVelocidade, 0>, number> = {
-  1: 3500,
-  7: 2500,
-  30: 1000,
-  365: 800,
+  1: 7000,
+  7: 5000,
+  30: 2000,
+  365: 1600,
 };
 
-export const MULTIPLICADORES_VELOCIDADE = [0.5, 1, 2] as const;
+export const MULTIPLICADORES_VELOCIDADE = [0.5, 1, 2, 3, 5] as const;
 
 const PERIODOS: { valor: Exclude<PeriodoVelocidade, 0>; label: string; dica: string }[] = [
   { valor: 1, label: 'Dia', dica: '1 dia por pulso' },
@@ -90,7 +90,7 @@ export const TimeControls: React.FC<TimeControlsProps> = ({
             key={v}
             type="button"
             onClick={() => onChangeVelocidade(v)}
-            title={v === 1 ? 'Velocidade normal' : `Pulsos ${v}x mais ${v > 1 ? 'rápidos' : 'lentos'}`}
+            title={v === 1 ? 'Velocidade normal' : `Pulsos ${v}x mais ${v > 1 ? 'rápidos' : 'lentos'} e mobs ${v}x mais ${v > 1 ? 'velozes' : 'lentos'}`}
             className={`rounded-md px-1.5 py-1 text-[11px] font-mono-tabular transition-colors ${
               velocidade === v ? 'bg-slate-700 text-slate-50' : 'text-slate-400 hover:bg-slate-800/80'
             }`}
