@@ -12,7 +12,7 @@ import { Cidadao, Empresa, NOMES_NIVEL_CASA, NOMES_PROFISSAO, TierSocial } from 
 const LINHAS_VISIVEIS = 20;
 const ALTURA_LINHA = 28; // px (h-7)
 const ALTURA_CAB = 32; // px (h-8)
-const SOBRA = 6; // linhas extras desenhadas acima e abaixo da janela
+const SOBRA = 25; // linhas extras desenhadas acima e abaixo da janela
 
 type Valor = number | string | null;
 
@@ -321,11 +321,17 @@ export const MobsTabela: React.FC<Props> = ({ cidadaos, empresas, dia, onAbrirCi
         </label>
       </div>
 
-      <div
+          <div
         ref={rolagemRef}
-        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop;
+          window.requestAnimationFrame(() => setScrollTop(top));
+        }}
         className="overflow-auto rounded-lg border border-slate-800"
-        style={{ maxHeight: ALTURA_CAB + LINHAS_VISIVEIS * ALTURA_LINHA + 16 }}
+        style={{
+          height: ALTURA_CAB + LINHAS_VISIVEIS * ALTURA_LINHA + 16,
+          overflowAnchor: 'none',
+        }}
       >
         <table className="w-full text-xs">
           <thead className="text-slate-400">
@@ -354,7 +360,7 @@ export const MobsTabela: React.FC<Props> = ({ cidadaos, empresas, dia, onAbrirCi
               })}
             </tr>
           </thead>
-          <tbody>
+          <tbody style={{ overflowAnchor: 'none' }}>
             {inicio > 0 && (
               <tr aria-hidden="true">
                 <td colSpan={TODAS.length} style={{ height: inicio * ALTURA_LINHA, padding: 0 }} />
