@@ -172,10 +172,19 @@ export interface Empresa {
   caminhoes?: number;
   /** Mercadoria comprada que ainda está na estrada, por estoque de destino. */
   emTransito?: Partial<Record<CampoCarga, number>>;
+  /** Frota própria: funcionários que dirigem os caminhões da empresa (não produzem). */
+  motoristasIds?: number[];
+  /** Frete do mês: unidades que a empresa recebeu ou despachou e quanto pagou a transportadoras. */
+  freteUnCiclo?: number;
+  fretePagoCiclo?: number;
+  freteUnUltimoCiclo?: number;
+  fretePagoUltimoCiclo?: number;
+  /** Meses seguidos em que a frota própria rodou pouco (vende o caminhão se continuar). */
+  mesesFrotaOciosa?: number;
 }
 
 /** Estoque da empresa compradora onde a carga entra quando chega. */
-export type CampoCarga = 'estoqueInsumo' | 'estoqueProduto' | 'estoqueBens';
+export type CampoCarga = 'estoqueInsumo' | 'estoqueProduto' | 'estoqueBens' | 'estoqueLojaComida' | 'estoqueLojaBens';
 export type BemCarga = 'graos' | 'peixe' | 'minerio' | 'comida' | 'bens';
 
 /** Mercadoria comprada a caminho do comprador (frete físico). */
@@ -185,7 +194,11 @@ export interface Carga {
   qtd: number;
   ox: number;
   oy: number;
+  /** Comprador: empresa, ou o comerciante autônomo (banca) quando destCidadaoId vem preenchido. */
   destEmpresaId: number;
+  destCidadaoId?: number;
+  /** Empresa que vendeu (pode levar com a frota própria). */
+  origemEmpresaId?: number;
   campo: CampoCarga;
   diaCriada: number;
   /** aguardando caminhão, ou indo a pé (o vendedor ou o comprador carrega) */
@@ -203,11 +216,16 @@ export interface ViagemCaminhao {
   dy: number;
   qtd: number;
   bem: BemCarga;
+  /** Caminhão da própria empresa (não de transportadora). */
+  propria?: boolean;
 }
 
 export interface EstatFrete {
   unCaminhaoMes: number;
   unPeMes: number;
+  /** Unidades levadas por frota própria das empresas. */
+  unProprioMes?: number;
+  unProprioUltimoMes?: number;
   receitaMes: number;
   horasUsadasMes: number;
   horasDisponiveisMes: number;
@@ -488,6 +506,8 @@ export interface Cidadao {
   comprouHoje: boolean;
   vendeuHoje: number;
   foiAoMercadoHoje: boolean;
+  /** Comerciante autônomo: mercadoria comprada que ainda está na estrada. */
+  emTransito?: Partial<Record<CampoCarga, number>>;
 }
 
 export interface EventoLog {
@@ -5269,9 +5289,10 @@ function executarServicosEmpresas(
   const precoArt = artesaos.length > 0 ? artesaos.reduce((a, c) => a + c.preco_servico, 0) / artesaos.length : Infinity;
   const fila = [...clientes].sort(() => Math.random() - 0.5);
   for (const emp of firmas) {
-    const membros = [vivosById.get(emp.donoId), ...emp.funcionariosIds.map((id) => vivosById.get(id))].filter(
-      (m): m is Cidadao => Boolean(m)
-    );
+    const membros = [
+      vivosById.get(emp.donoId),
+      ...emp.funcionariosIds.filter((id) => !ehMotoristaProprio(emp, id)).map((id) => vivosById.get(id)),
+    ].filter((m): m is Cidadao => Boolean(m));
     let prod = 0;
     for (const m of membros) prod += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
     prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp);
@@ -5332,8 +5353,10 @@ function executarServicosEmpresas(
         cli.lazer = Math.min(100, (cli.lazer ?? 50) + GANHO_LAZER_REFEICAO);
         registrarGasto(estado, 'comida', total - extra);
         registrarGasto(estado, 'lazer', extra);
-        // compra o insumo: o dinheiro vai para a padaria ou para o agricultor
-        if (fornecedorPad && fornecedorPad.estoqueProduto >= 1) {
+        // usa o ingrediente da despensa (comprado no atacado e entregue); faltando, compra na hora
+        if (emp.estoqueInsumo >= 1) {
+          emp.estoqueInsumo -= 1;
+        } else if (fornecedorPad && fornecedorPad.estoqueProduto >= 1) {
           fornecedorPad.estoqueProduto -= 1;
           fornecedorPad.caixa += precoInsumo;
           fornecedorPad.receitaCiclo += precoInsumo;
@@ -5532,8 +5555,20 @@ function origemImportacao(estado: EstadoSimulacao, dest: Empresa): { x: number; 
   return melhor ?? { x: dest.x, y: dest.y < 0.5 ? 0.12 : 0.88 };
 }
 
-export function emTransitoDe(emp: Empresa, campo: CampoCarga): number {
+type DestCarga = Empresa | Cidadao;
+const ehEmpresa = (d: DestCarga): d is Empresa => 'setor' in d;
+const posDest = (d: DestCarga) => (ehEmpresa(d) ? { x: d.x, y: d.y } : { x: d.homeX, y: d.homeY });
+const destAtivo = (d: DestCarga) => (ehEmpresa(d) ? d.ativa : d.vivo);
+
+export function emTransitoDe(emp: DestCarga, campo: CampoCarga): number {
   return emp.emTransito?.[campo] ?? 0;
+}
+
+function lerCampo(d: DestCarga, campo: CampoCarga): number {
+  return (d as unknown as Record<string, number>)[campo] ?? 0;
+}
+function somarCampo(d: DestCarga, campo: CampoCarga, q: number): void {
+  (d as unknown as Record<string, number>)[campo] = lerCampo(d, campo) + q;
 }
 
 /** Registra a compra: com frete físico a mercadoria entra na estrada; sem ele, chega na hora. */
@@ -5543,19 +5578,23 @@ function enviarCarga(
   qtd: number,
   ox: number,
   oy: number,
-  dest: Empresa,
-  campo: CampoCarga
+  dest: DestCarga,
+  campo: CampoCarga,
+  origemEmpresaId?: number
 ): void {
   if (!freteAtivo(estado)) {
-    dest[campo] += qtd;
+    somarCampo(dest, campo, qtd);
     return;
   }
+  const destEmpresaId = ehEmpresa(dest) ? dest.id : -1;
+  const destCidadaoId = ehEmpresa(dest) ? undefined : dest.id;
   const cargas = (estado.cargas ??= []);
   const mesma = cargas.find(
     (c) =>
       c.modo === 'aguardando' &&
       c.diaCriada === estado.dia &&
-      c.destEmpresaId === dest.id &&
+      c.destEmpresaId === destEmpresaId &&
+      c.destCidadaoId === destCidadaoId &&
       c.campo === campo &&
       c.bem === bem &&
       Math.abs(c.ox - ox) < 1e-6 &&
@@ -5570,7 +5609,9 @@ function enviarCarga(
       qtd,
       ox,
       oy,
-      destEmpresaId: dest.id,
+      destEmpresaId,
+      ...(destCidadaoId !== undefined ? { destCidadaoId } : {}),
+      ...(origemEmpresaId !== undefined ? { origemEmpresaId } : {}),
       campo,
       diaCriada: estado.dia,
       modo: 'aguardando',
@@ -5580,20 +5621,43 @@ function enviarCarga(
   dest.emTransito = { ...(dest.emTransito ?? {}), [campo]: emTransitoDe(dest, campo) + qtd };
 }
 
-function entregarCarga(carga: Carga, dest: Empresa | undefined, custoFrete: number): void {
+function entregarCarga(carga: Carga, dest: DestCarga | undefined, custoFrete: number): void {
   if (!dest) return;
   dest.emTransito = { ...(dest.emTransito ?? {}), [carga.campo]: Math.max(0, emTransitoDe(dest, carga.campo) - carga.qtd) };
-  if (!dest.ativa) return;
-  const antes = dest[carga.campo];
-  dest[carga.campo] = antes + carga.qtd;
+  if (!destAtivo(dest)) return;
+  somarCampo(dest, carga.campo, carga.qtd);
   if (custoFrete > 0) {
     // o frete entra no custo da mercadoria (e no preço que o comprador cobra depois)
-    const porUn = custoFrete / Math.max(1, dest[carga.campo]);
-    if (carga.campo === 'estoqueInsumo') dest.custoInsumoMedio += porUn;
-    else if (carga.campo === 'estoqueProduto') dest.custoUnitario += porUn;
-    else dest.custoUnitarioBens += porUn;
-    dest.custoInsumoCiclo = (dest.custoInsumoCiclo ?? 0) + custoFrete;
+    const porUn = custoFrete / Math.max(1, lerCampo(dest, carga.campo));
+    if (ehEmpresa(dest)) {
+      if (carga.campo === 'estoqueInsumo') dest.custoInsumoMedio += porUn;
+      else if (carga.campo === 'estoqueProduto') dest.custoUnitario += porUn;
+      else dest.custoUnitarioBens += porUn;
+      dest.custoInsumoCiclo = (dest.custoInsumoCiclo ?? 0) + custoFrete;
+    } else {
+      if (carga.campo === 'estoqueLojaComida') dest.custoLojaComida += porUn;
+      else dest.custoLojaBens += porUn;
+    }
   }
+}
+
+function acharDestino(
+  estado: EstadoSimulacao,
+  c: Carga,
+  empById: Map<number, Empresa>,
+  cidById?: Map<number, Cidadao>
+): DestCarga | undefined {
+  if (c.destCidadaoId !== undefined) return cidById?.get(c.destCidadaoId) ?? estado.cidadaos.find((x) => x.id === c.destCidadaoId);
+  return empById.get(c.destEmpresaId) ?? estado.empresas.find((e) => e.id === c.destEmpresaId);
+}
+
+/** Motoristas de frota própria que ainda trabalham na empresa. */
+export function motoristasDe(emp: Empresa): number[] {
+  if (!emp.motoristasIds || emp.motoristasIds.length === 0) return [];
+  return emp.motoristasIds.filter((id) => emp.funcionariosIds.includes(id));
+}
+function ehMotoristaProprio(emp: Empresa, id: number): boolean {
+  return !!emp.motoristasIds && emp.motoristasIds.includes(id) && emp.setor !== 'transportadora';
 }
 
 /** Começo do dia: chegam as cargas que vinham a pé; somem as de compradores que fecharam. */
@@ -5603,8 +5667,8 @@ function chegarCargasAPe(estado: EstadoSimulacao, empresasById: Map<number, Empr
   if (!estado.cargas || estado.cargas.length === 0) return;
   const ficam: Carga[] = [];
   for (const c of estado.cargas) {
-    const dest = empresasById.get(c.destEmpresaId) ?? estado.empresas.find((e) => e.id === c.destEmpresaId);
-    if (!dest || !dest.ativa) {
+    const dest = acharDestino(estado, c, empresasById);
+    if (!dest || !destAtivo(dest)) {
       entregarCarga(c, dest, 0);
       continue;
     }
@@ -5641,6 +5705,24 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
   const porPreco = [...transps].sort((a, b) => a.precoFator - b.precoFator);
   const cargas = estado.cargas ?? [];
   const empById = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+  // frota própria: horas livres de cada motorista das empresas que têm caminhão
+  const frotaLivre = new Map<number, number>();
+  const frotaMot = new Map<number, number[]>();
+  for (const e of estado.empresas) {
+    if (!e.ativa || e.setor === 'transportadora' || !(e.caminhoes && e.caminhoes > 0)) continue;
+    const mots = motoristasDe(e).filter((id) => vivosById.has(id)).slice(0, e.caminhoes);
+    if (mots.length === 0) continue;
+    frotaMot.set(e.id, mots);
+    frotaLivre.set(e.id, mots.length * HORAS_MOTORISTA_DIA);
+  }
+  const usarFrota = (e: Empresa | undefined, horas: number): number | null => {
+    if (!e) return null;
+    const livre = frotaLivre.get(e.id) ?? 0;
+    if (livre < Math.min(horas, HORAS_MOTORISTA_DIA)) return null;
+    frotaLivre.set(e.id, livre - horas);
+    const mots = frotaMot.get(e.id)!;
+    return mots[Math.floor(Math.random() * mots.length)];
+  };
   const vel = velocidadeCaminhao(estado);
   const ficam: Carga[] = [];
   cargas.sort((a, b) => a.diaCriada - b.diaCriada);
@@ -5649,18 +5731,40 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
       ficam.push(c);
       continue;
     }
-    const dest = empById.get(c.destEmpresaId);
+    const dest = acharDestino(estado, c, empById, vivosById);
     if (!dest) continue;
-    const cel = celulasEntre(estado, c.ox, c.oy, dest.x, dest.y);
+    const pd = posDest(dest);
+    const cel = celulasEntre(estado, c.ox, c.oy, pd.x, pd.y);
     const viagens = Math.ceil(c.qtd / CAPACIDADE_CAMINHAO);
     const horas = viagens * ((2 * cel) / vel + HORAS_CARGA_DESCARGA);
+    const empDest = ehEmpresa(dest) ? dest : undefined;
+    const empOrig = c.origemEmpresaId !== undefined ? empById.get(c.origemEmpresaId) : undefined;
+    if (empDest) empDest.freteUnCiclo = (empDest.freteUnCiclo ?? 0) + c.qtd;
+    if (empOrig) empOrig.freteUnCiclo = (empOrig.freteUnCiclo ?? 0) + c.qtd;
+    // 1º caminhão do comprador, 2º do vendedor: sem frete a pagar
+    const motProprio = usarFrota(empDest, horas) ?? usarFrota(empOrig, horas);
+    if (motProprio !== null) {
+      fr.unProprioMes = (fr.unProprioMes ?? 0) + c.qtd;
+      entregarCarga(c, dest, 0);
+      const dono = empDest && frotaMot.get(empDest.id)?.includes(motProprio) ? empDest : empOrig!;
+      if (fr.viagensHoje.length < 40) {
+        fr.viagensHoje.push({ transportadoraId: dono.id, motoristaId: motProprio, ox: c.ox, oy: c.oy, dx: pd.x, dy: pd.y, qtd: c.qtd, bem: c.bem, propria: true });
+      }
+      continue;
+    }
     const t = porPreco.find((tt) => (horasLivres.get(tt.id) ?? 0) >= Math.min(horas, HORAS_MOTORISTA_DIA));
     if (t) {
       horasLivres.set(t.id, (horasLivres.get(t.id) ?? 0) - horas);
       fr.horasUsadasMes += horas;
       const frete = c.qtd * tarifaFreteUn(t, cel, indice);
-      const pago = Math.max(0, Math.min(frete, dest.caixa));
-      dest.caixa -= pago;
+      const pago = Math.max(0, Math.min(frete, ehEmpresa(dest) ? dest.caixa : dest.dinheiro));
+      if (ehEmpresa(dest)) {
+        dest.caixa -= pago;
+        dest.fretePagoCiclo = (dest.fretePagoCiclo ?? 0) + pago;
+      } else {
+        dest.dinheiro -= pago;
+        dest.totalGasto += pago;
+      }
       t.caixa += pago;
       t.receitaCiclo += pago;
       t.vendasDia += c.qtd;
@@ -5670,7 +5774,7 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
       const lista = motoristas.get(t.id) ?? [];
       const mot = lista[fr.viagensHoje.filter((v) => v.transportadoraId === t.id).length % Math.max(1, lista.length)];
       if (fr.viagensHoje.length < 40 && mot !== undefined) {
-        fr.viagensHoje.push({ transportadoraId: t.id, motoristaId: mot, ox: c.ox, oy: c.oy, dx: dest.x, dy: dest.y, qtd: c.qtd, bem: c.bem });
+        fr.viagensHoje.push({ transportadoraId: t.id, motoristaId: mot, ox: c.ox, oy: c.oy, dx: pd.x, dy: pd.y, qtd: c.qtd, bem: c.bem });
       }
       continue;
     }
@@ -5701,6 +5805,103 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
   }
 }
 
+
+/**
+ * Frota própria: a empresa compara o que gasta (ou gastaria) de frete no mês com o custo de ter
+ * um caminhão (salário do motorista + desgaste do caminhão em 3 anos). Compensando, compra o
+ * caminhão e contrata um motorista; rodando pouco por 3 meses, vende o caminhão e demite.
+ */
+function atualizarFrotasProprias(estado: EstadoSimulacao, indice: number, tarifaRef: number): void {
+  const custoCaminhao = CUSTO_CAMINHAO_REF * Math.max(0.85, indice);
+  const vivosById = new Map(estado.cidadaos.filter((c) => c.vivo).map((c) => [c.id, c] as [number, Cidadao]));
+  for (const e of estado.empresas) {
+    if (!e.ativa || e.setor === 'transportadora') continue;
+    e.freteUnUltimoCiclo = e.freteUnCiclo ?? 0;
+    e.fretePagoUltimoCiclo = e.fretePagoCiclo ?? 0;
+    e.freteUnCiclo = 0;
+    e.fretePagoCiclo = 0;
+    if (e.motoristasIds) e.motoristasIds = motoristasDe(e);
+    const frota = e.caminhoes ?? 0;
+    const custoMes = e.salarioBase + custoCaminhao / 36;
+    // valor do frete que a empresa movimenta (pago a terceiros, ou que pagaria)
+    const valorFrete = Math.max(e.fretePagoUltimoCiclo, e.freteUnUltimoCiclo * tarifaRef);
+    if (frota > 0) {
+      // caminhão sem motorista (saiu ou foi demitido): contrata outro
+      if ((e.motoristasIds?.length ?? 0) < frota) contratarMotorista(estado, e, vivosById);
+      if (valorFrete < custoMes * 0.35) e.mesesFrotaOciosa = (e.mesesFrotaOciosa ?? 0) + 1;
+      else e.mesesFrotaOciosa = 0;
+      if ((e.mesesFrotaOciosa ?? 0) >= 3) {
+        e.caminhoes = frota - 1;
+        e.caixa += custoCaminhao * 0.4;
+        const sai = e.motoristasIds?.pop();
+        if (sai !== undefined) {
+          e.funcionariosIds = e.funcionariosIds.filter((id) => id !== sai);
+          const m = vivosById.get(sai);
+          if (m) {
+            m.empresaId = null;
+            m.cargo = 'Desempregado';
+            m.diasDesempregado = 0;
+            m.salarioMensal = 0;
+            m.ultimaAcao = `${e.nome} vendeu o caminhão: motorista dispensado`;
+          }
+        }
+        e.mesesFrotaOciosa = 0;
+        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${e.nome} vendeu o caminhão próprio (pouca carga).`);
+      }
+      continue;
+    }
+    if (valorFrete >= custoMes && e.caixa >= custoCaminhao + e.salarioBase * 2 && e.ciclosPrejuizo === 0) {
+      e.caixa -= custoCaminhao;
+      e.custoInsumoCiclo = (e.custoInsumoCiclo ?? 0) + custoCaminhao;
+      e.valorMercado += custoCaminhao * 0.8;
+      e.caminhoes = 1;
+      pagarCaminhao(estado, custoCaminhao);
+      const mot = contratarMotorista(estado, e, vivosById);
+      adicionarLog(
+        estado,
+        'empresa',
+        `Dia ${estado.dia}: ${e.nome} comprou caminhão próprio ($${custoCaminhao.toFixed(0)})${mot ? ` e contratou ${mot.nome} como motorista` : ''}: o frete do mês já pagava um motorista.`
+      );
+    }
+  }
+}
+
+/** O caminhão vem da fábrica da ilha, ou é importado. */
+function pagarCaminhao(estado: EstadoSimulacao, valor: number): void {
+  const fabricas = estado.empresas.filter((x) => x.ativa && x.setor === 'fabrica');
+  if (fabricas.length > 0) {
+    const f = fabricas[Math.floor(Math.random() * fabricas.length)];
+    f.caixa += valor;
+    f.receitaCiclo += valor;
+  } else {
+    registrarImportacao(estado, 'bens', valor);
+  }
+}
+
+function contratarMotorista(estado: EstadoSimulacao, e: Empresa, vivosById: Map<number, Cidadao>): Cidadao | null {
+  const adultos = [...vivosById.values()].filter((c) => c.idadeDias >= 18 * 365 && c.idadeDias < 62 * 365);
+  const cand =
+    adultos.find((c) => c.cargo === 'Desempregado') ??
+    adultos
+      .filter(
+        (c) =>
+          c.empresaId === null &&
+          c.cargo === 'Autônomo' &&
+          (c.profissao === 'artesao' || c.profissao === 'garimpeiro') &&
+          (c.rendaAutonomaUltimoMes ?? 0) < e.salarioBase
+      )
+      .sort((a, b) => (a.rendaAutonomaUltimoMes ?? 0) - (b.rendaAutonomaUltimoMes ?? 0))[0];
+  if (!cand) return null;
+  cand.empresaId = e.id;
+  cand.cargo = 'Operário';
+  cand.salarioMensal = e.salarioBase;
+  cand.diasDesempregado = 0;
+  cand.ultimaAcao = `Contratado como motorista do caminhão de ${e.nome} ($${e.salarioBase}/mês)`;
+  e.funcionariosIds.push(cand.id);
+  e.motoristasIds = [...(e.motoristasIds ?? []), cand.id];
+  return cand;
+}
+
 /** Virada do mês do frete: estatísticas, preço da transportadora pela fila e compra de caminhão. */
 function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
   const fr = statsFrete(estado);
@@ -5709,6 +5910,10 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
   fr.receitaUltimoMes = fr.receitaMes;
   fr.ocupacaoUltimoMes = fr.horasDisponiveisMes > 0 ? fr.horasUsadasMes / fr.horasDisponiveisMes : 0;
   fr.tarifaMediaUltimoMes = fr.unCaminhaoMes > 0 ? fr.receitaMes / fr.unCaminhaoMes : 0;
+  fr.unProprioUltimoMes = fr.unProprioMes ?? 0;
+  fr.unProprioMes = 0;
+  const tarifaRef = fr.tarifaMediaUltimoMes > 0 ? fr.tarifaMediaUltimoMes : (FRETE_BASE_UN + FRETE_POR_CELULA_UN * 50) * Math.max(0.85, indice);
+  atualizarFrotasProprias(estado, indice, tarifaRef);
   fr.unCaminhaoMes = 0;
   fr.unPeMes = 0;
   fr.receitaMes = 0;
@@ -5729,14 +5934,7 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
       t.custoInsumoCiclo = (t.custoInsumoCiclo ?? 0) + custoCaminhao;
       t.caminhoes = frota + 1;
       t.valorMercado += custoCaminhao * 0.8;
-      const fabricas = estado.empresas.filter((e) => e.ativa && e.setor === 'fabrica');
-      if (fabricas.length > 0) {
-        const f = fabricas[Math.floor(Math.random() * fabricas.length)];
-        f.caixa += custoCaminhao;
-        f.receitaCiclo += custoCaminhao;
-      } else {
-        registrarImportacao(estado, 'bens', custoCaminhao);
-      }
+      pagarCaminhao(estado, custoCaminhao);
       adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${t.nome} comprou mais um caminhão ($${custoCaminhao.toFixed(0)}); frota de ${t.caminhoes}.`);
     }
   }
@@ -5830,9 +6028,11 @@ export function alterarFreteFisico(estadoAtual: EstadoSimulacao, ligado: boolean
     // desligou: tudo que estava na estrada chega na hora
     estado.empresas = estado.empresas.map((e) => ({ ...e, emTransito: undefined }));
     const porId = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+    estado.cidadaos = estado.cidadaos.map((c) => (c.emTransito ? { ...c, emTransito: undefined } : c));
+    const cidPorId = new Map(estado.cidadaos.map((c) => [c.id, c] as [number, Cidadao]));
     for (const c of estado.cargas) {
-      const d = porId.get(c.destEmpresaId);
-      if (d && d.ativa) d[c.campo] += c.qtd;
+      const d = c.destCidadaoId !== undefined ? cidPorId.get(c.destCidadaoId) : porId.get(c.destEmpresaId);
+      if (d && destAtivo(d)) somarCampo(d, c.campo, c.qtd);
     }
     estado.cargas = [];
   }
@@ -6482,7 +6682,7 @@ function executarUmDiaMutavel(
     if (emp.setor === 'fazenda_avancada') {
       const membros = [
         vivosById.get(emp.donoId),
-        ...emp.funcionariosIds.map((id) => vivosById.get(id)),
+        ...emp.funcionariosIds.filter((id) => !ehMotoristaProprio(emp, id)).map((id) => vivosById.get(id)),
       ].filter((m): m is Cidadao => Boolean(m));
       if (membros.length === 0) continue;
       // Equipe grande divide tarefas, usa trator e silo juntos: cada pessoa a mais rende mais (até +60%)
@@ -6645,7 +6845,8 @@ function executarUmDiaMutavel(
         of.empresa ? of.empresa.x : of.agente.homeX,
         of.empresa ? of.empresa.y : of.agente.homeY,
         emp,
-        'estoqueInsumo'
+        'estoqueInsumo',
+        of.empresa?.id
       );
 
       if (of.empresa) {
@@ -6719,7 +6920,7 @@ function executarUmDiaMutavel(
   for (const emp of empresasElo2) {
     const membros = [
       vivosById.get(emp.donoId),
-      ...emp.funcionariosIds.map((id) => vivosById.get(id)),
+      ...emp.funcionariosIds.filter((id) => !ehMotoristaProprio(emp, id)).map((id) => vivosById.get(id)),
     ].filter((m): m is Cidadao => Boolean(m));
     if (membros.length === 0) continue;
     const fatorEquipe = bonusEquipe(membros.length);
@@ -6852,7 +7053,7 @@ function executarUmDiaMutavel(
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
         loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
-        enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, loja, 'estoqueProduto');
+        enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, loja, 'estoqueProduto', of.empresa.id);
 
         of.empresa.caixa += of.baseSemImposto;
         of.empresa.receitaCiclo += of.baseSemImposto;
@@ -6911,7 +7112,7 @@ function executarUmDiaMutavel(
         loja.caixa -= of.precoVenda;
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, of.precoVenda);
-        enviarCarga(estado, 'bens', 1, of.empresa.x, of.empresa.y, loja, 'estoqueBens');
+        enviarCarga(estado, 'bens', 1, of.empresa.x, of.empresa.y, loja, 'estoqueBens', of.empresa.id);
 
         of.empresa.caixa += of.baseSemImposto;
         of.empresa.receitaCiclo += of.baseSemImposto;
@@ -6924,9 +7125,31 @@ function executarUmDiaMutavel(
     }
   }
 
+  // Restaurantes enchem a despensa no atacado das padarias (chega de caminhão ou a pé)
+  for (const rest of empresasAtivas) {
+    if (!rest.ativa || rest.setor !== 'restaurante' || !vivosById.has(rest.donoId)) continue;
+    const cozinheiros = rest.funcionariosIds.length + 1 - motoristasDe(rest).length;
+    const alvoDespensa = Math.max(6, Math.round(cozinheiros * ATENDIMENTOS_POR_MEMBRO.restaurante * 0.8));
+    const falta = Math.max(0, Math.floor(alvoDespensa - rest.estoqueInsumo - emTransitoDe(rest, 'estoqueInsumo') * 0.5));
+    for (let k = 0; k < falta; k++) {
+      const of = ofertasPadarias.find((o) => o.estoqueRestante >= 1 && rest.caixa >= o.precoVenda * 3);
+      if (!of) break;
+      rest.caixa -= of.precoVenda;
+      rest.custoInsumoCiclo = (rest.custoInsumoCiclo ?? 0) + of.precoVenda;
+      rest.custoInsumoMedio = atualizarCustoMedio(rest.estoqueInsumo, rest.custoInsumoMedio, 1, of.precoVenda);
+      enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, rest, 'estoqueInsumo', of.empresa.id);
+      of.empresa.caixa += of.baseSemImposto;
+      of.empresa.receitaCiclo += of.baseSemImposto;
+      of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+      of.empresa.vendasDia += 1;
+      of.estoqueRestante -= 1;
+      receberImposto(estado, 'consumo', of.imposto);
+    }
+  }
+
   for (const com of lojistasAutonomos) {
     const alvoComida = Math.max(6, Math.round(demandaPorLojaDia * 1.05));
-    const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida));
+    const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida - emTransitoDe(com, 'estoqueLojaComida') * 0.5));
     let comprouLoja = 0;
     const bancaAceitaPrejuizo = Math.random() < viabilidadeCongelamento;
     for (let k = 0; k < precisa; k++) {
@@ -6947,7 +7170,7 @@ function executarUmDiaMutavel(
       com.totalGasto += of.precoVenda;
       const custoComManuseio = of.precoVenda + 0.34 * indiceMonetario;
       com.custoLojaComida = atualizarCustoMedio(com.estoqueLojaComida, com.custoLojaComida, 1, custoComManuseio);
-      com.estoqueLojaComida += 1;
+      enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, com, 'estoqueLojaComida', of.empresa.id);
 
       of.empresa.caixa += of.baseSemImposto;
       of.empresa.receitaCiclo += of.baseSemImposto;
@@ -6976,7 +7199,7 @@ function executarUmDiaMutavel(
     }
 
     // Autonomous merchants also stock 1-2 manufactured goods
-    if (com.estoqueLojaBens < 3) {
+    if (com.estoqueLojaBens + emTransitoDe(com, 'estoqueLojaBens') < 3) {
       const ofB = ofertasFabricas.find(
         (o) => o.estoqueRestante >= 1 && com.dinheiro >= o.precoVenda + estado.precoMedioComida * 2
       );
@@ -6984,7 +7207,7 @@ function executarUmDiaMutavel(
         com.dinheiro -= ofB.precoVenda;
         com.totalGasto += ofB.precoVenda;
         com.custoLojaBens = atualizarCustoMedio(com.estoqueLojaBens, com.custoLojaBens, 1, ofB.precoVenda);
-        com.estoqueLojaBens += 1;
+        enviarCarga(estado, 'bens', 1, ofB.empresa.x, ofB.empresa.y, com, 'estoqueLojaBens', ofB.empresa.id);
 
         ofB.empresa.caixa += ofB.baseSemImposto;
         ofB.empresa.receitaCiclo += ofB.baseSemImposto;

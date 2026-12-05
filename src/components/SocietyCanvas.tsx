@@ -604,7 +604,8 @@ function drawPixelCaminhao(
   cy: number,
   direita: boolean,
   carga: string | null,
-  destaque: boolean
+  destaque: boolean,
+  corCabine = '#DC2626'
 ) {
   const x = Math.floor(cx);
   const y = Math.floor(cy);
@@ -620,7 +621,7 @@ function drawPixelCaminhao(
     ctx.fillRect(direita ? x - 8 : x, y - 7, 8, 4);
   }
   // cabine
-  ctx.fillStyle = '#DC2626';
+  ctx.fillStyle = corCabine;
   ctx.fillRect(direita ? x + 1 : x - 7, y - 6, 6, 8);
   ctx.fillStyle = '#BAE6FD';
   ctx.fillRect(direita ? x + 4 : x - 7, y - 5, 3, 3);
@@ -2461,7 +2462,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const y = (r.pts[k - 1].y + (r.pts[k].y - r.pts[k - 1].y) * f) * height;
           const dir = r.pts[k].x - r.pts[k - 1].x;
           const indo = fase < 0.5;
-          drawPixelCaminhao(ctx, x, y, indo ? dir >= 0 : dir < 0, indo || fase < 0.55 ? v.bem : null, selectedIdRef.current === v.motoristaId);
+          drawPixelCaminhao(ctx, x, y, indo ? dir >= 0 : dir < 0, indo || fase < 0.55 ? v.bem : null, selectedIdRef.current === v.motoristaId, v.propria ? '#2563EB' : '#DC2626');
         });
       }
 

@@ -15,9 +15,12 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
   const caminhoes = transps.reduce((s, e) => s + (e.caminhoes ?? 1), 0);
   const motoristas = transps.reduce((s, e) => s + Math.min(e.funcionariosIds.length + 1, e.caminhoes ?? 1), 0);
   const fr = estado.frete;
+  const frotas = estado.empresas.filter((e) => e.ativa && e.setor !== 'transportadora' && (e.caminhoes ?? 0) > 0);
+  const camProprios = frotas.reduce((s, e) => s + (e.caminhoes ?? 0), 0);
+  const unProprio = fr?.unProprioUltimoMes ?? 0;
   const cam = fr?.unCaminhaoUltimoMes ?? 0;
   const pe = fr?.unPeUltimoMes ?? 0;
-  const pctCam = cam + pe > 0 ? (cam / (cam + pe)) * 100 : 0;
+  const pctCam = cam + pe + unProprio > 0 ? ((cam + unProprio) / (cam + pe + unProprio)) * 100 : 0;
   const emEstrada = (estado.cargas ?? []).reduce((s, c) => s + c.qtd, 0);
   const asfalto = fracaoAsfalto(estado) * 100;
 
@@ -57,9 +60,13 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
       </div>
       <div className="flex flex-col gap-1 text-[11px] font-mono-tabular text-slate-300">
         <div className="flex justify-between" title="Unidades entregues no último mês. A pé chega dias depois e atrasa a produção de quem comprou.">
-          <span>Carga do mês por caminhão</span>
+          <span>Carga do mês por transportadora</span>
+          <span>{cam} un</span>
+        </div>
+        <div className="flex justify-between" title="Empresas que gastariam com frete mais do que custa um caminhão e um motorista compram o seu (caminhão azul no mapa).">
+          <span>Por frota própria ({frotas.length} empresa{frotas.length === 1 ? '' : 's'}, {camProprios} caminhão{camProprios === 1 ? '' : 'ões'})</span>
           <span>
-            {cam} un ({pctCam.toFixed(0)}%)
+            {unProprio} un · {pctCam.toFixed(0)}% de caminhão
           </span>
         </div>
         <div className="flex justify-between">
@@ -90,7 +97,7 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
         </div>
       </div>
       <p className="text-[11px] text-slate-500">
-        A transportadora só abre quando há carga indo a pé. Frota cheia: o frete sobe, ela contrata motorista e compra
+        Caminhão vermelho é de transportadora; azul é da própria empresa. A transportadora só abre quando há carga indo a pé. Frota cheia: o frete sobe, ela contrata motorista e compra
         caminhão (da fábrica da ilha, ou importado).
       </p>
     </section>
