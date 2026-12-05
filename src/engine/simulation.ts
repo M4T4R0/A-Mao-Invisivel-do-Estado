@@ -1128,7 +1128,7 @@ export function calcularCustoDeVida(estado: EstadoSimulacao): CustoDeVida {
   let bens = media(precosBens);
   if (!Number.isFinite(bens)) {
     const fabs = estado.empresas
-      .filter((e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo'))
+      .filter((e) => e.ativa && papelDoSetor(e.setor).fabricaBens)
       .map((e) => e.custoUnitario * (1 + e.margemLucro) * (1 + taxa));
     bens = media(fabs);
   }
@@ -1172,9 +1172,14 @@ function bonusEquipe(membros: number): number {
   return 1 + Math.min(R.economia.bonusEquipeMax, Math.max(0, membros - 1) * R.economia.bonusEquipePorMembro);
 }
 
+/** O que o setor é (serviço, fábrica, varejo de comida...), lido de src/regras/setores.json. */
+export function papelDoSetor(setor: SetorEmpresa) {
+  return R.setores.papeis[setor];
+}
+
 // Empresas de serviço: não têm estoque, vendem atendimentos do dia direto às famílias
 export function ehSetorServico(setor: SetorEmpresa): boolean {
-  return setor === 'construtora' || setor === 'servicos' || setor === 'restaurante';
+  return papelDoSetor(setor).servico;
 }
 // Atendimentos por dia por unidade de produtividade de cada membro
 type SetorServico = 'construtora' | 'servicos' | 'restaurante';
@@ -2644,7 +2649,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
   // Sobrevivência: o preço da feira (grão direto do produtor) dá lugar ao preço do varejo quando as
   // primeiras empresas abrem. Esse salto é mudança de regime, não inflação: a medição recomeça dali.
   const sobrev = estado.modoJogo === 'sobrevivencia';
-  if (sobrev && estado.diaInicioVarejo === undefined && estado.empresas.some((e) => e.ativa && (e.setor === 'padaria' || e.setor === 'mercado'))) {
+  if (sobrev && estado.diaInicioVarejo === undefined && estado.empresas.some((e) => e.ativa && papelDoSetor(e.setor).varejoAlimento)) {
     estado.diaInicioVarejo = estado.dia;
     estado.precosMensais = [];
     estado.precoMediaCurta = 0;
@@ -4779,7 +4784,7 @@ function setorCapital(emp: Empresa): InfoTipoCapital['setor'] | null {
   if (emp.porto) return 'porto';
   if (emp.setor === 'fazenda_avancada') return 'fazenda';
   if (emp.setor === 'padaria') return 'padaria';
-  if (emp.setor === 'fabrica' || emp.setor === 'luxo') return 'fabrica';
+  if (papelDoSetor(emp.setor).fabricaBens) return 'fabrica';
   return null;
 }
 
@@ -6281,7 +6286,7 @@ function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indic
   }
   if (usinas.length > 0) return;
   // ninguém gera: um investidor rico monta a usina quando há fábrica para comprar energia
-  const temFabrica = estado.empresas.some((e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo'));
+  const temFabrica = estado.empresas.some((e) => e.ativa && papelDoSetor(e.setor).fabricaBens);
   if (!temFabrica || estado.dia < 365) return;
   const custo = R.energia.custoUsinaRef * Math.max(R.transporte.pisoIndicePrecos, indice);
   const investidor = vivos
@@ -8761,7 +8766,7 @@ function executarUmDiaMutavel(
     }
 
     if (dono.diasSemComer >= 1 && dono.dinheiro < avgPriceTemp * R.empresas.vale.dinheiroCriticoRefeicoes) {
-      if (emp.estoqueProduto >= 1 && (emp.setor === 'padaria' || emp.setor === 'mercado')) {
+      if (emp.estoqueProduto >= 1 && papelDoSetor(emp.setor).varejoAlimento) {
         // Bakery/store owners eat 1 unit from their own inventory rather than shutting down while holding stock
         emp.estoqueProduto -= 1;
         dono.comida += 1;
@@ -9470,7 +9475,7 @@ function executarUmDiaMutavel(
       }
 
       const capitalGiro =
-        emp.setor === 'mercado' || emp.setor === 'padaria'
+        papelDoSetor(emp.setor).varejoAlimento
           ? Math.max(R.empresas.reserva.giroComercioMinimo, Math.round(R.empresas.reserva.giroComercioRefeicoes * avgPriceTemp))
           : R.empresas.reserva.giroOutros;
       const reservaOperacional = Math.max(
@@ -9632,7 +9637,7 @@ function executarUmDiaMutavel(
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(R.empresas.contratacao.receitaMinimaSobreSalario, emp.funcionariosIds.length * R.empresas.contratacao.receitaPorFuncionarioSobreSalario);
       // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
       // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
-      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora' || emp.setor === 'usina' || emp.setor === 'posto';
+      const agenda = papelDoSetor(emp.setor).agendaPorTempo;
       const porMembroAgenda =
         emp.setor === 'transportadora' || emp.setor === 'usina' ? 1 : emp.setor === 'posto' ? R.transporte.posto.atendimentosFrentistaDia : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
       const filaServico =
@@ -10058,7 +10063,7 @@ function executarUmDiaMutavel(
         (c) => c.profissao === 'artesao' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
       );
       const fabricasEluxo = estado.empresas.filter(
-        (e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo')
+        (e) => e.ativa && papelDoSetor(e.setor).fabricaBens
       );
       // Onde há construtora ou prestadora, a reforma e o serviço dos ricos vão para elas (com equipe), não para o artesão
       const firmasServico = estado.empresas.filter((e) => e.ativa && ehSetorServico(e.setor));
@@ -10219,7 +10224,7 @@ function executarUmDiaMutavel(
       (() => {
         const ep = estado.empresas.find((x) => x.id === c.empresaId && x.ativa);
         return Boolean(
-          ep && ep.estoqueProduto >= 1 && (ep.setor === 'padaria' || ep.setor === 'mercado' || ep.setor === 'fazenda_avancada')
+          ep && ep.estoqueProduto >= 1 && papelDoSetor(ep.setor).fornecedorAlimento
         );
       })()
     ) {

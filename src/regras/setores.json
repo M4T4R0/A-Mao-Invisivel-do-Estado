@@ -87,5 +87,84 @@
     "margemMinima": 0.03,
     "passoMargem": 0.01,
     "ocupacaoEncalhe": 0.2
+  },
+  "papeis": {
+    "fazenda_avancada": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "padaria": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": true,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "fabrica": {
+      "servico": false,
+      "fabricaBens": true,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": false
+    },
+    "luxo": {
+      "servico": false,
+      "fabricaBens": true,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": false
+    },
+    "mercado": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": true,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "construtora": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "servicos": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "restaurante": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "transportadora": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "usina": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "posto": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    }
   }
 }
