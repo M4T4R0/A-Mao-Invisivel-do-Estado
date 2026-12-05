@@ -5,5 +5,18 @@
   "precoRef": 0.7,
   "custoGeradorRef": 600,
   "custoUsinaRef": 1500,
-  "consumoCasaDia": 0.15
+  "consumoCasaDia": 0.15,
+  "precoFatorEstatal": 0.85,
+  "precoFatorMin": 0.6,
+  "precoFatorMax": 2.5,
+  "altaPrecoMes": 1.04,
+  "baixaPrecoMes": 0.96,
+  "diasSobrecargaNovoGerador": 20,
+  "obraSobreCusto": 0.85,
+  "minerioInicial": 12,
+  "usinaPrivada": {
+    "riquezaMinimaSobreCusto": 0.35,
+    "chanceMes": 0.35,
+    "aporteMaximoRiqueza": 0.8
+  }
 }

@@ -14,8 +14,11 @@ import { fileURLToPath } from 'node:url';
 import {
   alterarPoliticaFiscal,
   alterarPoliticaMonetaria,
+  alterarServicosPublicos,
   aplicarProgramaSocial,
   avancarDias,
+  construirUsinaPublica,
+  criarLinhaOnibusPublica,
   calcularPibMes,
   criarEstadoInicial,
   darCalote,
@@ -31,7 +34,8 @@ const GRAVAR = process.argv.includes('--gravar');
 /**
  * Mundos de teste: um normal, um de sobrevivência com os sistemas opcionais ligados e um em que o
  * jogador usa as políticas do Estado (impressão de moeda, programa social, impostos avançados,
- * estatização e calote), para cobrir o código que só roda com essas ações.
+ * estatização, calote, usina e linha de ônibus públicas, deslocamento e asfalto), para cobrir o código
+ * que só roda com essas ações.
  */
 const MUNDOS = [
   { nome: 'padrao', mapaSeed: 424242, semente: 12345, modo: 'padrao', opcionais: false, politicas: false },
@@ -42,6 +46,11 @@ const MUNDOS = [
 /** Ações do jogador no mundo de políticas, no começo de cada ano. */
 function aplicarPoliticas(s: EstadoSimulacao, ano: number): EstadoSimulacao {
   if (ano === 2) {
+    // Deslocamento ligado e infraestrutura alta: ônibus, carros e asfalto entram em jogo
+    s = { ...s, custoDeslocamento: true };
+    s = alterarServicosPublicos(s, { investimentoInfraPct: 40 });
+    s = construirUsinaPublica(s);
+    s = criarLinhaOnibusPublica(s);
     s = alterarPoliticaMonetaria(s, { ritmoMonetario: 'realista' });
     s = imprimirDinheiro(s);
     s = aplicarProgramaSocial(s);
