@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  Contact,
   Eye,
   EyeOff,
   Landmark,
@@ -29,6 +30,7 @@ import {
 export type IdSecao =
   | 'indicadores'
   | 'cidadao'
+  | 'mobs'
   | 'empresas'
   | 'fiscal'
   | 'estado'
@@ -65,6 +67,13 @@ export const SECOES: InfoSecao[] = [
     descricao: 'Ficha de quem você clicou no mapa',
     icone: UserRound,
     cor: { faixa: 'border-l-slate-400', texto: 'text-slate-200', fundo: 'bg-slate-500/10' },
+  },
+  {
+    id: 'mobs',
+    titulo: 'Mobs',
+    descricao: 'Todos os mobs do jogo: atributos, dinheiro, moradia e situação. Clique no cabeçalho para ordenar',
+    icone: Contact,
+    cor: { faixa: 'border-l-pink-400', texto: 'text-pink-300', fundo: 'bg-pink-500/10' },
   },
   {
     id: 'empresas',
