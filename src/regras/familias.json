@@ -1,0 +1,11 @@
+{
+  "maxEstoqueComida": 4,
+  "cestaCustoVida": { "comida": 30, "moradia": 1, "bens": 2, "lazer": 2, "servicos": 1 },
+  "decaimentoBensDia": 1.0,
+  "decaimentoMoradiaDia": 0.7,
+  "ganhoBem": 25,
+  "ganhoServicoCasa": 15,
+  "tetoMoradiaRenda": 0.3,
+  "tetoSecundarioRenda": 0.35,
+  "tetoMoradiaPorNivel": { "0": 40, "1": 65, "2": 85, "3": 100 }
+}

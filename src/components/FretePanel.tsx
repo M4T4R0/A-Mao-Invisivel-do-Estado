@@ -1,7 +1,8 @@
 import React from 'react';
 import { Bus, Truck } from 'lucide-react';
-import { CAPACIDADE_CAMINHAO, custoLinhaOnibusPublica, recursosGoverno, EstadoSimulacao, fracaoAsfalto, tarifaOnibus, velocidadeCaminhao } from '../engine/simulation';
+import { custoLinhaOnibusPublica, recursosGoverno, EstadoSimulacao, fracaoAsfalto, tarifaOnibus, velocidadeCaminhao } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
+import { R } from '../regras';
 
 interface FretePanelProps {
   estado: EstadoSimulacao;
@@ -63,7 +64,7 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle, onCria
           <div className="text-slate-400">Transportadoras</div>
           <div className="text-base font-semibold text-cyan-300">{transps.length}</div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2" title={`Cada caminhão leva até ${CAPACIDADE_CAMINHAO} unidades por viagem e precisa de um motorista.`}>
+        <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2" title={`Cada caminhão leva até ${R.transporte.caminhao.capacidade} unidades por viagem e precisa de um motorista.`}>
           <div className="text-slate-400">Caminhões</div>
           <div className="text-base font-semibold text-slate-100">{caminhoes}</div>
         </div>

@@ -1,0 +1,607 @@
+/**
+ * Esquema das regras do jogo: o tipo de cada arquivo em src/regras/*.json, com a explicação e os limites
+ * de cada número. Daqui saem a conferência dos arquivos (validarRegras) e, mais tarde, o editor no jogo.
+ *
+ * Para criar um número novo: ponha o valor no JSON do grupo, o tipo na interface abaixo e a descrição
+ * com os limites no ESQUEMA. O teste `npm run regras:validar` acusa se faltar alguma das três partes.
+ */
+import type { BemComerciavel, NivelCasa, PoliticaFiscal, SetorEmpresa, TipoCapitalId, TipoLazer } from '../engine/simulation';
+
+type Mapa<K extends string | number, V = number> = Record<K, V>;
+
+export interface TipoCapitalRegra {
+  nome: string;
+  ordem: 3 | 4;
+  setor: 'fazenda' | 'porto' | 'padaria' | 'fabrica';
+  prazoDias: number;
+  /** Custo da obra em meses de folha de pagamento da empresa (obras longas custam mais). */
+  mesesDeFolha: number;
+  minerio: number;
+  ganho: number;
+  vidaMeses: number;
+}
+
+export interface ParametrosRitmo {
+  intervaloCopomDias: number;
+  passoMaximo: number;
+  pesoDesvioMeta: number;
+  intervaloBancoDias: number;
+  suavizacaoJuros: number;
+  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
+  diasGastoImpressao: number;
+}
+
+export interface Regras {
+  economia: {
+    fatorProdutividadeComida: number;
+    precoComidaOriginal: number;
+    tetoEquipeEmpresa: number;
+    bonusEquipePorMembro: number;
+    bonusEquipeMax: number;
+  };
+  familias: {
+    maxEstoqueComida: number;
+    cestaCustoVida: { comida: number; moradia: number; bens: number; lazer: number; servicos: number };
+    decaimentoBensDia: number;
+    decaimentoMoradiaDia: number;
+    ganhoBem: number;
+    ganhoServicoCasa: number;
+    tetoMoradiaRenda: number;
+    tetoSecundarioRenda: number;
+    tetoMoradiaPorNivel: Mapa<NivelCasa>;
+  };
+  setores: {
+    rendimentoFazendaPorMembro: number;
+    atendimentosPorMembro: { construtora: number; servicos: number; restaurante: number };
+    ganhoLazerRefeicao: number;
+    ganhoObraConstrutora: number;
+    ganhoConsertoArtesao: number;
+    materialObraRef: number;
+    consumoEnergia: Partial<Mapa<SetorEmpresa>>;
+    ganhoEnergia: Partial<Mapa<SetorEmpresa>>;
+  };
+  capital: Mapa<TipoCapitalId, TipoCapitalRegra>;
+  investimento: {
+    multiplicadorMaximo: number;
+    premioRiscoMes: number;
+    maoDeObraSobreCusto: number;
+    folhaMinimaRef: number;
+    vontadeBase: number;
+    ambicaoPorPontoVontade: number;
+    vontadeSemDono: number;
+    financiamentoMinimo: number;
+    creditoExtraEstouro: number;
+    diasParadaAteAbandonar: number;
+    ciclosPrejuizoAbandono: number;
+    dividaMesesFolhaAbandono: number;
+    valorDeMercadoSobreCusto: number;
+  };
+  moradia: {
+    valorBaseCasa: Mapa<NivelCasa>;
+    valorBasePredio: number;
+    capacidadePredio: number;
+    aluguelBasePredio: number;
+    margemConstrutor: number;
+    custoObraSobreValor: number;
+    diasAteTenda: number;
+    aluguelSobreValorMes: number;
+    diasComidaDeFolga: number;
+    fracaoPatrimonioNaCompra: number;
+    precoVendaSobreValor: number;
+    precoHerancaVacanteSobreValor: number;
+    pisoPrecoComDono: number;
+    pisoPrecoSemDono: number;
+    descontoMensalSemComprador: number;
+    diasAVendaAteAlugar: number;
+    diasAteBaixarAluguel: number;
+    descontoMensalAluguelVago: number;
+    pisoAluguelSobreNormal: number;
+    compraSeSobramAlugueis: number;
+    compraSeSobramCasas: number;
+    filaMinimaParaPredio: number;
+    chanceObraPorDia: number;
+    maxCasasAVendaPorConstrutor: number;
+  };
+  lazer: {
+    capacidade: Mapa<TipoLazer>;
+    custoObra: Mapa<TipoLazer>;
+    equipe: Mapa<TipoLazer>;
+    precoRelativo: Mapa<TipoLazer>;
+    manutencaoMes: Mapa<TipoLazer>;
+    qualidadeTeatro: number;
+    qualidadeTavernaMin: number;
+    qualidadeTavernaVariacao: number;
+    caixaInicialIngressos: number;
+    salarioMinimoEmComida: number;
+    salarioSobreMedioPrivado: number;
+    decaimentoAnimoDia: number;
+    vontadeSair: number;
+    ganhoAnimoFixo: number;
+    ganhoAnimoQualidade: number;
+    subsidioIngresso: number;
+    retiradaDoDono: number;
+    lotacaoParaSubirPreco: number;
+    lotacaoParaBaixarPreco: number;
+    altaPrecoMes: number;
+    baixaPrecoMes: number;
+    precoMinSobreAlvo: number;
+    precoMaxSobreAlvo: number;
+    habitantesPorCasaDeLazer: number;
+    populacaoMinimaTeatro: number;
+    habitantesPorTeatro: number;
+  };
+  banco: {
+    alavancagemPadrao: number;
+    alavancagemMin: number;
+    alavancagemMax: number;
+    jurosEmprestimoInicialMes: number;
+    selicInicialPct: number;
+    selicMinPct: number;
+    selicMaxPct: number;
+    metaInflacaoPadraoPct: number;
+    juroRealNeutroPct: number;
+    mesesSemPagarJurosFalencia: number;
+    selicPisoCopomPct: number;
+    ritmo: { realista: ParametrosRitmo; jogo: ParametrosRitmo };
+    spreadBaseMes: number;
+    spreadUtilizacaoMes: number;
+    tetoJuroMes: number;
+    tetoJuroAcimaSelicMes: number;
+    premioRiscoCalotePct: number;
+    premioRiscoPorPctCalote: number;
+    anosQuedaPremioRisco: number;
+    capitalMinimoDepositos: number;
+    diasAteLiquidacao: number;
+    perdaMaximaLiquidacao: number;
+    diasEntreResgates: number;
+    capitalAposResgate: number;
+    poupanca: {
+      diasEmMaosMax: number;
+      diasEmMaosMin: number;
+      diasEmMaosPorPontoSelic: number;
+      reservaMinimaEmMaos: number;
+      fatorBase: number;
+      fatorTrabalhadora: number;
+      fatorDemais: number;
+      propensaoBase: number;
+      propensaoPaciencia: number;
+      propensaoMin: number;
+      propensaoMax: number;
+      sacaSeJuroAbaixoDe: number;
+      fracaoSaque: number;
+      repasseMaximo: number;
+      repasseNormal: number;
+      pisoSobreSelic: number;
+    };
+  };
+  governo: {
+    precoTetoCongelamento: number;
+    percentualImpressaoMoeda: number;
+    valorProgramaSocial: number;
+    pesosCanaisImpressao: { politica: number; social: number; contratos: number; credito: number };
+    limitesFiscal: Record<Exclude<keyof PoliticaFiscal, 'avancado'>, [number, number]>;
+    fiscalPadrao: { igfTetoAnos: number; herancaSobreIva: number; irIsencaoPct: number; indenizacaoPct: number };
+    irFaixaAltaSobreMedia: number;
+    irTetoSobreRendimento: number;
+    margemEstatal: number;
+    igfMaxCaixaEmpresa: number;
+    fuga: {
+      igfMinimoPct: number;
+      igfParaChanceMaxima: number;
+      chanceMaxima: number;
+      maxFamiliasPorDia: number;
+      cargaLucroFechamento: number;
+      chanceFechamentoDia: number;
+    };
+    impressao: { valorMinimo: number; fracaoEmpresasAmigas: number; contratadosPorObra: number; pesoPoliticoSobreServidor: number };
+    calote: {
+      fracaoDividaNoBanco: number;
+      perdaMaximaCofre: number;
+      anosBloqueioTotal: number;
+      anosBloqueioMetade: number;
+      anosBloqueioParcial: number;
+    };
+    fracaoBeneficiadosProgramaSocial: number;
+  };
+  populacao: {
+    inicialPadrao: number;
+    inicialMin: number;
+    inicialMax: number;
+    dinheiroInicialSobrevivencia: number;
+    expectativaMediaVida: number;
+  };
+  comercioExterior: {
+    freteExterior: number;
+    precoMundialInicial: Mapa<BemComerciavel>;
+    tarifaImportacaoPadrao: number;
+    precoMundialCombustivel: number;
+    impostoCombustivelPadrao: number;
+    precoGraoIlhaRef: number;
+    inflacaoMundialMes: number;
+    variacaoPrecoMundialMes: number;
+    precoMundialMinSobreRef: number;
+    precoMundialMaxSobreRef: number;
+    porto: { graosDia: number; outrosDia: number; ganhoPorPorto: number; importacaoSobreCapacidade: number };
+    cambio: {
+      giroMinimo: number;
+      memoriaBalanca: number;
+      pesoBalancaDoMes: number;
+      pressaoMaxima: number;
+      efeitoBalanca: number;
+      velocidade: number;
+      fatorMinimoMes: number;
+      fatorMaximoMes: number;
+      minimo: number;
+    };
+    reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
+  };
+  transporte: {
+    caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
+    horasMotoristaDia: number;
+    horasCargaDescarga: number;
+    horasAPeDia: number;
+    freteBaseUn: number;
+    fretePorCelulaUn: number;
+    onibus: { passageirosDia: number; velTrilha: number; velAsfalto: number; esperaHoras: number; tarifaRef: number; custoRef: number };
+    descontoValeTransporteSalario: number;
+    carro: {
+      custoRef: number;
+      velTrilha: number;
+      velAsfalto: number;
+      bensPorCarro: number;
+      celulasPorGalao: number;
+      manutencaoMes: number;
+      vidaAnos: number;
+      mesesFinanciamento: number;
+    };
+    posto: { margem: number; agioSemPosto: number; atendimentosFrentistaDia: number };
+  };
+  energia: {
+    porGerador: number;
+    porOperador: number;
+    porMinerio: number;
+    precoRef: number;
+    custoGeradorRef: number;
+    custoUsinaRef: number;
+    consumoCasaDia: number;
+  };
+}
+
+/** Ajustes de um mundo: só os números que mudaram em relação ao padrão. */
+export type AjustesRegras = { [G in keyof Regras]?: ParcialProfundo<Regras[G]> };
+type ParcialProfundo<T> = T extends number | string ? T : T extends [number, number] ? T : { [K in keyof T]?: ParcialProfundo<T[K]> };
+
+// ─── Descrições e limites ───
+
+/** Um número ajustável: o que ele faz e entre que valores pode ficar. */
+export interface Campo {
+  tipo: 'numero';
+  desc: string;
+  min: number;
+  max: number;
+  /** Só aceita inteiros (pessoas, dias, vagas). */
+  inteiro?: boolean;
+  unidade?: string;
+}
+/** Um texto fixo (nome exibido), que o editor mostra mas não valida por faixa. */
+export interface CampoTexto {
+  tipo: 'texto';
+  desc: string;
+}
+/** Uma faixa [mínimo, máximo] de um controle do jogador. */
+export interface CampoFaixa {
+  tipo: 'faixa';
+  desc: string;
+  min: number;
+  max: number;
+}
+/** Um grupo de campos com nomes fixos. */
+export interface Grupo {
+  tipo: 'grupo';
+  desc: string;
+  campos: Record<string, No>;
+}
+/** Um mapa (por setor, por nível de casa...) em que cada item segue o mesmo modelo. */
+export interface MapaEsquema {
+  tipo: 'mapa';
+  desc: string;
+  item: No;
+}
+export type No = Campo | CampoTexto | CampoFaixa | Grupo | MapaEsquema;
+
+const n = (desc: string, min: number, max: number, extra: Partial<Campo> = {}): Campo => ({ tipo: 'numero', desc, min, max, ...extra });
+const int = (desc: string, min: number, max: number, extra: Partial<Campo> = {}): Campo => n(desc, min, max, { inteiro: true, ...extra });
+const g = (desc: string, campos: Record<string, No>): Grupo => ({ tipo: 'grupo', desc, campos });
+const mapa = (desc: string, item: No): MapaEsquema => ({ tipo: 'mapa', desc, item });
+const fracao = (desc: string) => n(desc, 0, 1, { unidade: 'fração' });
+
+export const ESQUEMA: Grupo = g('Regras do jogo', {
+  economia: g('Produtividade e escala das empresas', {
+    fatorProdutividadeComida: n('Quanto a produção de comida rende a mais que na calibração original (roça, pesca, fazenda, padaria). Também barateia a comida na mesma proporção.', 0.5, 10),
+    precoComidaOriginal: n('Preço da comida na calibração original. O preço de referência de hoje é este valor dividido pelo fator de produtividade.', 0.1, 100),
+    tetoEquipeEmpresa: int('Número máximo de pessoas numa empresa.', 1, 200),
+    bonusEquipePorMembro: fracao('Ganho de produtividade por membro além do dono (0,06 = +6%).'),
+    bonusEquipeMax: n('Ganho máximo de escala da equipe (0,6 = +60%).', 0, 5),
+  }),
+  familias: g('Orçamento e necessidades das famílias', {
+    maxEstoqueComida: int('Dias de comida que uma pessoa guarda em casa.', 1, 60, { unidade: 'dias' }),
+    cestaCustoVida: mapa('Quantidades da cesta de custo de vida de um adulto por mês, como num IPCA.', n('Quantidade por mês', 0, 100)),
+    decaimentoBensDia: n('Quanto a barra de bens (roupas, ferramentas) cai por dia.', 0, 20),
+    decaimentoMoradiaDia: n('Quanto a barra de moradia cai por dia.', 0, 20),
+    ganhoBem: n('Quanto uma compra de bem enche a barra.', 0, 100),
+    ganhoServicoCasa: n('Quanto um conserto na casa enche a barra de moradia.', 0, 100),
+    tetoMoradiaRenda: fracao('Fração máxima da renda do mês para moradia (aluguel e manutenção).'),
+    tetoSecundarioRenda: fracao('Fração máxima da renda do mês para bens.'),
+    tetoMoradiaPorNivel: mapa('Barra máxima de moradia por nível de casa (0 = barraco, 3 = mansão).', n('Barra máxima', 0, 100)),
+  }),
+  setores: g('Setores de empresa', {
+    rendimentoFazendaPorMembro: n('Grãos por unidade de produtividade de cada membro da fazenda, antes do fator de produtividade da comida.', 0, 100),
+    atendimentosPorMembro: mapa('Atendimentos por dia por membro nas empresas de serviço.', n('Atendimentos por dia', 0, 50)),
+    ganhoLazerRefeicao: n('Quanto uma refeição no restaurante enche a barra de lazer.', 0, 100),
+    ganhoObraConstrutora: n('Quanto uma obra da construtora melhora a casa.', 0, 100),
+    ganhoConsertoArtesao: n('Quanto um conserto do artesão autônomo melhora a casa.', 0, 100),
+    materialObraRef: n('Material de uma obra, em múltiplos do preço de referência não-comida.', 0, 20),
+    consumoEnergia: mapa('Energia consumida por membro da empresa por dia, por setor.', n('Energia por membro por dia', 0, 20)),
+    ganhoEnergia: mapa('Ganho de produtividade com energia plena, por setor (0,4 = +40%).', n('Ganho', 0, 5)),
+  }),
+  capital: mapa(
+    'Máquinas e investimentos que as empresas constroem.',
+    g('Tipo de capital', {
+      nome: { tipo: 'texto', desc: 'Nome exibido no jogo.' },
+      ordem: int('Ordem do capital (3 = primeiro investimento, 4 = segundo).', 3, 4),
+      setor: { tipo: 'texto', desc: 'Setor que usa este capital (fazenda, porto, padaria ou fábrica).' },
+      prazoDias: int('Dias de obra.', 1, 3650, { unidade: 'dias' }),
+      mesesDeFolha: n('Custo da obra em meses de folha de pagamento da empresa.', 0, 100),
+      minerio: n('Minério gasto na obra.', 0, 1000),
+      ganho: n('Ganho de produtividade quando pronto (0,3 = +30%).', 0, 5),
+      vidaMeses: int('Vida útil em meses.', 1, 1200, { unidade: 'meses' }),
+    })
+  ),
+  investimento: g('Como as empresas decidem e tocam obras de capital', {
+    multiplicadorMaximo: n('Maior multiplicador de produtividade somando todo o capital da empresa (1,9 = +90%).', 1, 10),
+    premioRiscoMes: n('Prêmio de risco que o empresário soma ao juro ao calcular se a obra compensa.', 0, 0.2, { unidade: 'fração ao mês' }),
+    maoDeObraSobreCusto: fracao('Parte do custo da obra que é mão de obra (o resto é material).'),
+    folhaMinimaRef: n('Folha mínima usada para medir uma obra, em preços de referência.', 0, 100000),
+    vontadeBase: fracao('Chance base, no mês, de o dono tirar do papel uma obra que compensa.'),
+    ambicaoPorPontoVontade: n('Pontos de ambição do dono para cada +1 na chance (200 = ambição 100 soma +0,5).', 1, 10000),
+    vontadeSemDono: fracao('Chance no mês quando a empresa não tem dono vivo.'),
+    financiamentoMinimo: fracao('Fração mínima do financiamento que o banco precisa liberar para a obra começar.'),
+    creditoExtraEstouro: n('Quando a obra estoura o orçamento, quantas vezes o que falta a empresa pede ao banco.', 1, 100),
+    diasParadaAteAbandonar: int('Dias de obra parada até ser abandonada.', 1, 3650, { unidade: 'dias' }),
+    ciclosPrejuizoAbandono: int('Meses seguidos de prejuízo que, com dívida alta, fazem a empresa abandonar a obra.', 1, 120),
+    dividaMesesFolhaAbandono: n('Dívida, em meses de folha, a partir da qual a empresa no prejuízo abandona a obra.', 0, 1000),
+    valorDeMercadoSobreCusto: n('Quanto do custo da obra pronta vira valor de mercado da empresa.', 0, 10),
+  }),
+  moradia: g('Casas, prédios e construção', {
+    valorBaseCasa: mapa('Valor base de uma casa por nível.', n('Valor', 0, 100000)),
+    valorBasePredio: n('Valor base de um prédio de apartamentos.', 0, 100000),
+    capacidadePredio: int('Famílias por prédio.', 1, 100),
+    aluguelBasePredio: n('Aluguel base de um apartamento por mês.', 0, 10000),
+    margemConstrutor: n('Preço da casa nova sobre o custo da obra (1,3 = +30%).', 1, 5),
+    custoObraSobreValor: n('Custo da obra como fração do valor da casa.', 0, 5),
+    diasAteTenda: int('Dias sem casa até a pessoa montar uma tenda.', 0, 365, { unidade: 'dias' }),
+    aluguelSobreValorMes: fracao('Aluguel mensal de uma casa avulsa como fração do valor dela (0,08 = 8% ao mês).'),
+    diasComidaDeFolga: n('Dias de comida que a pessoa guarda além do preço do imóvel ao comprar ou construir.', 0, 365, { unidade: 'dias' }),
+    fracaoPatrimonioNaCompra: fracao('Fração do patrimônio que a pessoa aceita gastar numa casa.'),
+    precoVendaSobreValor: n('Preço pedido por uma casa herdada ou deixada para trás, sobre o valor.', 0, 5),
+    precoHerancaVacanteSobreValor: n('Preço de uma casa sem herdeiro (vai a leilão), sobre o valor.', 0, 5),
+    pisoPrecoComDono: fracao('Menor preço que o dono aceita, como fração do valor.'),
+    pisoPrecoSemDono: fracao('Menor preço de uma casa sem dono, como fração do valor.'),
+    descontoMensalSemComprador: fracao('Fator aplicado ao preço a cada mês sem comprador (0,92 = cai 8%).'),
+    diasAVendaAteAlugar: int('Dias sem comprador até o dono também oferecer a casa para alugar.', 0, 3650, { unidade: 'dias' }),
+    diasAteBaixarAluguel: int('Dias sem inquilino até o aluguel começar a cair.', 0, 3650, { unidade: 'dias' }),
+    descontoMensalAluguelVago: fracao('Fator aplicado ao aluguel a cada mês sem inquilino.'),
+    pisoAluguelSobreNormal: fracao('Menor aluguel, como fração do aluguel normal da casa.'),
+    compraSeSobramAlugueis: n('Quem aluga só pensa em comprar se tem este número de aluguéis guardados, mais o valor abaixo.', 0, 1000),
+    compraSeSobramCasas: n('... e este número de casas simples (nível 1).', 0, 100),
+    filaMinimaParaPredio: int('Famílias pobres sem vaga necessárias para um construtor fazer um prédio.', 1, 1000),
+    chanceObraPorDia: fracao('Chance por dia de um construtor começar uma obra quando há procura.'),
+    maxCasasAVendaPorConstrutor: int('Casas encalhadas que um construtor aceita ter antes de construir outra.', 1, 100),
+  }),
+  lazer: g('Tavernas e teatros', {
+    capacidade: mapa('Pessoas atendidas por dia.', int('Pessoas', 1, 1000)),
+    custoObra: mapa('Custo da obra, em preços de comida.', n('Custo', 0, 100000)),
+    equipe: mapa('Funcionários.', int('Pessoas', 0, 100)),
+    precoRelativo: mapa('Preço do ingresso em preços de comida.', n('Preço', 0, 1000)),
+    manutencaoMes: mapa('Manutenção por mês em preços de comida.', n('Custo', 0, 100000)),
+    qualidadeTeatro: fracao('Qualidade do teatro (quanto anima quem vai).'),
+    qualidadeTavernaMin: fracao('Qualidade mínima de uma taverna nova.'),
+    qualidadeTavernaVariacao: fracao('Variação sorteada da qualidade de uma taverna nova.'),
+    caixaInicialIngressos: n('Caixa inicial de uma casa de lazer, em ingressos.', 0, 10000),
+    salarioMinimoEmComida: n('Salário mínimo de quem trabalha no lazer, em preços de comida por mês.', 0, 10000),
+    salarioSobreMedioPrivado: n('Salário no lazer como fração do salário médio privado.', 0, 10),
+    decaimentoAnimoDia: n('Quanto o ânimo (barra de lazer) cai por dia.', 0, 100),
+    vontadeSair: fracao('Chance base de um adulto desanimado sair para se divertir no dia.'),
+    ganhoAnimoFixo: n('Ânimo ganho em qualquer saída.', 0, 100),
+    ganhoAnimoQualidade: n('Ânimo extra ganho conforme a qualidade do lugar.', 0, 100),
+    subsidioIngresso: fracao('Parte do ingresso paga pelo Estado na política de lazer subsidiado.'),
+    retiradaDoDono: fracao('Parte do caixa acima de 2 meses de custo que o dono retira.'),
+    lotacaoParaSubirPreco: fracao('Lotação acima da qual o preço sobe no mês.'),
+    lotacaoParaBaixarPreco: fracao('Lotação abaixo da qual o preço cai no mês.'),
+    altaPrecoMes: n('Fator de alta do preço no mês (1,06 = +6%).', 1, 5),
+    baixaPrecoMes: n('Fator de baixa do preço no mês (0,94 = −6%).', 0, 1),
+    precoMinSobreAlvo: n('Menor preço como fração do preço de referência.', 0, 10),
+    precoMaxSobreAlvo: n('Maior preço como fração do preço de referência.', 0, 100),
+    habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
+    populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
+    habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
+  }),
+  banco: g('Banco Central e crédito', {
+    alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
+    alavancagemMin: n('Menor alavancagem que o jogador pode escolher.', 1, 100),
+    alavancagemMax: n('Maior alavancagem que o jogador pode escolher.', 1, 1000),
+    jurosEmprestimoInicialMes: fracao('Juro de empréstimo ao mês no começo do jogo.'),
+    selicInicialPct: n('Selic no começo do jogo.', 0, 1000, { unidade: '% ao ano' }),
+    selicMinPct: n('Menor Selic possível.', 0, 1000, { unidade: '% ao ano' }),
+    selicMaxPct: n('Maior Selic possível (em hiperinflação o juro vai a centenas de %).', 0, 10000, { unidade: '% ao ano' }),
+    metaInflacaoPadraoPct: n('Meta de inflação inicial do Banco Central.', 0, 100, { unidade: '% ao ano' }),
+    juroRealNeutroPct: n('Juro real neutro: a Selic que nem acelera nem freia a economia, descontada a inflação.', -10, 50, { unidade: '% ao ano' }),
+    mesesSemPagarJurosFalencia: int('Meses seguidos sem pagar o juro do banco até a empresa falir.', 1, 120, { unidade: 'meses' }),
+    selicPisoCopomPct: n('Menor Selic que o Copom automático define pela regra de Taylor.', 0, 100, { unidade: '% ao ano' }),
+    ritmo: mapa('Ritmo da política monetária: realista (como no Brasil) ou de jogo (reage mais rápido).', g('Ritmo', {
+      intervaloCopomDias: int('Dias entre reuniões do Copom.', 1, 365, { unidade: 'dias' }),
+      passoMaximo: n('Maior mudança da Selic numa reunião.', 0.25, 50, { unidade: 'p.p.' }),
+      pesoDesvioMeta: n('Peso da distância entre inflação e meta na regra de Taylor.', 0, 10),
+      intervaloBancoDias: int('Dias entre atualizações do mercado bancário.', 1, 365, { unidade: 'dias' }),
+      suavizacaoJuros: fracao('Quanto o juro do banco anda em direção ao alvo a cada atualização.'),
+      diasGastoImpressao: int('Dias que o Tesouro leva para gastar o dinheiro de uma impressão.', 1, 3650, { unidade: 'dias' }),
+    })),
+    spreadBaseMes: n('Spread normal do banco por cima da Selic (0,003 = 0,3% ao mês).', 0, 0.2, { unidade: 'fração ao mês' }),
+    spreadUtilizacaoMes: n('Spread extra quando o banco já emprestou tudo o que pode (cresce com o quadrado do uso).', 0, 0.5, { unidade: 'fração ao mês' }),
+    tetoJuroMes: fracao('Teto do juro do banco ao mês (vale o maior entre este e a Selic mais a folga abaixo).'),
+    tetoJuroAcimaSelicMes: fracao('Folga do teto do juro acima da Selic mensal.'),
+    premioRiscoCalotePct: n('Prêmio de risco cobrado do governo depois de um calote.', 0, 100, { unidade: 'p.p. ao ano' }),
+    premioRiscoPorPctCalote: n('Prêmio extra por ponto percentual da dívida que levou calote.', 0, 10, { unidade: 'p.p. por %' }),
+    anosQuedaPremioRisco: n('Anos até o prêmio de risco voltar a zero depois do bloqueio.', 0, 100, { unidade: 'anos' }),
+    capitalMinimoDepositos: fracao('Capital mínimo do banco como fração dos depósitos (abaixo disso há resgate, se ligado).'),
+    diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
+    perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),
+    diasEntreResgates: int('Dias mínimos entre dois resgates do Banco Central.', 1, 3650, { unidade: 'dias' }),
+    capitalAposResgate: fracao('Capital do banco depois do resgate, como fração dos depósitos.'),
+    poupanca: g('Quanto as famílias guardam no banco', {
+      diasEmMaosMax: n('Dias de comida que a pessoa deixa na carteira com Selic zero.', 0, 365, { unidade: 'dias' }),
+      diasEmMaosMin: n('Menor número de dias de comida na carteira (Selic alta).', 0, 365, { unidade: 'dias' }),
+      diasEmMaosPorPontoSelic: n('Dias a menos na carteira para cada ponto de Selic.', 0, 50),
+      reservaMinimaEmMaos: n('Menor reserva em dinheiro que a pessoa mantém, em moeda.', 0, 100000),
+      fatorBase: fracao('Quanto a base da pirâmide consegue poupar, comparada às classes altas.'),
+      fatorTrabalhadora: fracao('Quanto a classe trabalhadora consegue poupar, comparada às classes altas.'),
+      fatorDemais: fracao('Quanto as classes média, elite e magnatas poupam.'),
+      propensaoBase: fracao('Parte do excesso que mesmo o mais impaciente guarda.'),
+      propensaoPaciencia: n('Quanto a paciência e o juro aumentam o que a pessoa guarda.', 0, 5),
+      propensaoMin: fracao('Menor fração do excesso que vai para o banco.'),
+      propensaoMax: fracao('Maior fração do excesso que vai para o banco.'),
+      sacaSeJuroAbaixoDe: n('A pessoa saca quando o juro da poupança é menor que esta fração da sua impaciência.', 0, 5),
+      fracaoSaque: fracao('Fração da poupança sacada de cada vez.'),
+      repasseMaximo: fracao('Maior fração do juro do empréstimo que o banco repassa à poupança.'),
+      repasseNormal: fracao('Repasse normal do juro do empréstimo à poupança, proporcional ao que está emprestado.'),
+      pisoSobreSelic: fracao('Piso do juro da poupança como fração da Selic (concorrência com o Tesouro).'),
+    }),
+  }),
+  governo: g('Governo e controles do jogador', {
+    precoTetoCongelamento: n('Teto do preço da comida no congelamento de preços.', 0, 1000),
+    percentualImpressaoMoeda: fracao('Quanto o botão de imprimir dinheiro injeta, como fração do dinheiro das pessoas.'),
+    valorProgramaSocial: n('Valor do programa social.', 0, 1000000),
+    pesosCanaisImpressao: mapa('Por onde entra o dinheiro impresso (pesos; são reajustados se algum canal não existir).', fracao('Peso')),
+    limitesFiscal: mapa('Faixa permitida de cada controle da política fiscal.', { tipo: 'faixa', desc: 'Mínimo e máximo', min: -1000, max: 100000 }),
+    fiscalPadrao: g('Valores iniciais do modo fiscal avançado', {
+      igfTetoAnos: n('Isenção do imposto sobre grandes fortunas, em anos de salário médio.', 0, 1000, { unidade: 'anos' }),
+      herancaSobreIva: n('Imposto sobre herança inicial como fração do IVA.', 0, 10),
+      irIsencaoPct: n('Faixa isenta do IR, em % do salário médio.', 0, 1000, { unidade: '%' }),
+      indenizacaoPct: n('Indenização inicial numa estatização, em % do valor de mercado.', 0, 1000, { unidade: '%' }),
+    }),
+    irFaixaAltaSobreMedia: n('Início da faixa alta do IR, em múltiplos do salário médio.', 0, 100),
+    irTetoSobreRendimento: fracao('Maior fração de um rendimento que o IR pode levar.'),
+    margemEstatal: fracao('Margem de lucro das empresas estatais.'),
+    igfMaxCaixaEmpresa: fracao('Maior fração do caixa da empresa usada para pagar o imposto sobre fortunas do dono.'),
+    fuga: g('Fuga de capitais e fechamento por carga de impostos', {
+      igfMinimoPct: n('Imposto sobre fortunas a partir do qual os ricos pensam em ir embora.', 0, 100, { unidade: '%' }),
+      igfParaChanceMaxima: n('Pontos de imposto acima do mínimo até a chance de fuga chegar ao máximo.', 0.1, 100),
+      chanceMaxima: fracao('Maior chance de fuga.'),
+      maxFamiliasPorDia: int('Maior número de famílias que deixam o país num dia.', 0, 1000),
+      cargaLucroFechamento: fracao('Carga sobre o lucro (empresa + dividendos) a partir da qual empresas fecham.'),
+      chanceFechamentoDia: fracao('Chance por dia de uma empresa fechar com carga acima disso.'),
+    }),
+    impressao: g('Por onde entra o dinheiro impresso', {
+      valorMinimo: n('Menor valor de uma impressão de moeda.', 0, 1000000),
+      fracaoEmpresasAmigas: fracao('Fração das maiores empresas que recebem contratos do governo.'),
+      contratadosPorObra: n('Pessoas contratadas nas obras do governo, para a vila de 60 habitantes.', 0, 10000),
+      pesoPoliticoSobreServidor: n('Quanto um político recebe a mais que um servidor no canal político.', 0, 100),
+    }),
+    calote: g('Calote da dívida pública', {
+      fracaoDividaNoBanco: fracao('Fração dos títulos que está no banco (o resto é de investidores de fora).'),
+      perdaMaximaCofre: fracao('Maior fração do cofre do banco que o calote pode levar.'),
+      anosBloqueioTotal: n('Anos sem vender títulos depois de um calote de 100%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioMetade: n('Anos sem vender títulos depois de um calote de 50% a 99%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioParcial: n('Anos sem vender títulos depois de um calote menor que 50%.', 0, 100, { unidade: 'anos' }),
+    }),
+    fracaoBeneficiadosProgramaSocial: fracao('Fração mais pobre da população que recebe o programa social.'),
+  }),
+  populacao: g('Começo do mundo', {
+    inicialPadrao: int('População inicial padrão.', 1, 10000, { unidade: 'pessoas' }),
+    inicialMin: int('Menor população inicial que o jogador pode escolher.', 1, 10000, { unidade: 'pessoas' }),
+    inicialMax: int('Maior população inicial que o jogador pode escolher.', 1, 10000, { unidade: 'pessoas' }),
+    dinheiroInicialSobrevivencia: n('Dinheiro de cada pessoa no começo do modo sobrevivência.', 0, 100000),
+    expectativaMediaVida: n('Expectativa média de vida.', 1, 150, { unidade: 'anos' }),
+  }),
+  comercioExterior: g('Comércio exterior e câmbio', {
+    freteExterior: fracao('Frete do comércio com o exterior, como fração do preço.'),
+    precoMundialInicial: mapa('Preço mundial inicial de cada bem (moeda de fora).', n('Preço', 0, 10000)),
+    tarifaImportacaoPadrao: n('Tarifa de importação inicial.', 0, 1000, { unidade: '%' }),
+    precoMundialCombustivel: n('Preço mundial do galão de combustível (moeda de fora).', 0, 1000),
+    impostoCombustivelPadrao: n('Imposto inicial sobre o combustível.', 0, 1000, { unidade: '%' }),
+    precoGraoIlhaRef: n('Preço do grão na ilha no começo do jogo: régua do câmbio inicial e do nível de preços.', 0.01, 100),
+    inflacaoMundialMes: n('Inflação do resto do mundo por mês (0,0017 = ~2% ao ano).', 0, 0.5, { unidade: 'fração ao mês' }),
+    variacaoPrecoMundialMes: fracao('Oscilação sorteada dos preços mundiais por mês.'),
+    precoMundialMinSobreRef: n('Menor preço mundial como fração do de referência.', 0, 10),
+    precoMundialMaxSobreRef: n('Maior preço mundial como fração do de referência.', 0, 100),
+    porto: g('Capacidade do porto', {
+      graosDia: n('Grãos exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      outrosDia: n('Minério ou bens exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      ganhoPorPorto: n('Capacidade extra por porto de pesca (0,5 = +50%).', 0, 100),
+      importacaoSobreCapacidade: n('Importação máxima como múltiplo da capacidade de exportação.', 0, 100),
+    }),
+    cambio: g('Câmbio', {
+      giroMinimo: n('Comércio mínimo usado para medir a balança, para a vila de 60 habitantes.', 0.01, 100000),
+      memoriaBalanca: fracao('Peso dos meses anteriores na pressão da balança comercial.'),
+      pesoBalancaDoMes: fracao('Peso do mês atual na pressão da balança comercial.'),
+      pressaoMaxima: fracao('Maior pressão da balança, para cima ou para baixo.'),
+      efeitoBalanca: n('Quanto a balança desloca o câmbio de equilíbrio.', 0, 10),
+      velocidade: fracao('Fração do caminho até o câmbio de equilíbrio que ele anda por mês.'),
+      fatorMinimoMes: n('Maior queda do câmbio num mês (0,92 = −8%).', 0, 1),
+      fatorMaximoMes: n('Maior alta do câmbio num mês (1,08 = +8%).', 1, 10),
+      minimo: n('Menor câmbio possível.', 0.0001, 100),
+    }),
+    reservaExportacao: g('O que fica na ilha antes de exportar', {
+      empresa: fracao('Fração do estoque que a empresa guarda para o mercado local.'),
+      graosProdutor: n('Grãos que o produtor guarda para comer.', 0, 1000),
+      outrosProdutor: n('Unidades de minério ou peixe que o produtor guarda.', 0, 1000),
+    }),
+  }),
+  transporte: g('Frete, ônibus e carros', {
+    caminhao: g('Caminhão', {
+      capacidade: n('Carga por viagem.', 1, 10000, { unidade: 'unidades' }),
+      velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
+      velAsfalto: n('Velocidade no asfalto.', 1, 10000, { unidade: 'células/hora' }),
+      custoRef: n('Preço de referência do caminhão.', 0, 1000000),
+      diasEspera: int('Dias que a carga espera um caminhão livre antes de ir a pé.', 0, 365, { unidade: 'dias' }),
+    }),
+    horasMotoristaDia: n('Horas de trabalho do motorista por dia.', 1, 24, { unidade: 'horas' }),
+    horasCargaDescarga: n('Horas para carregar e descarregar.', 0, 24, { unidade: 'horas' }),
+    horasAPeDia: n('Horas por dia que quem carrega a pé dedica ao transporte.', 0, 24, { unidade: 'horas' }),
+    freteBaseUn: n('Frete fixo por unidade.', 0, 100),
+    fretePorCelulaUn: n('Frete por unidade e por célula de distância.', 0, 10),
+    onibus: g('Ônibus (lotação)', {
+      passageirosDia: int('Passageiros por ônibus por dia.', 1, 10000),
+      velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
+      velAsfalto: n('Velocidade no asfalto.', 1, 10000, { unidade: 'células/hora' }),
+      esperaHoras: n('Espera média no ponto.', 0, 24, { unidade: 'horas' }),
+      tarifaRef: n('Passagem de referência, em preços de comida.', 0, 100),
+      custoRef: n('Preço de referência do ônibus.', 0, 1000000),
+    }),
+    descontoValeTransporteSalario: fracao('Desconto máximo do vale-transporte no salário (0,06 = 6%, como no Brasil).'),
+    carro: g('Carro próprio', {
+      custoRef: n('Preço de referência do carro.', 0, 1000000),
+      velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
+      velAsfalto: n('Velocidade no asfalto.', 1, 10000, { unidade: 'células/hora' }),
+      bensPorCarro: n('Unidades de bens da fábrica que viram um carro.', 1, 10000),
+      celulasPorGalao: n('Células rodadas com um galão.', 1, 10000),
+      manutencaoMes: fracao('Manutenção por mês, como fração do valor do carro.'),
+      vidaAnos: n('Vida útil do carro.', 1, 100, { unidade: 'anos' }),
+      mesesFinanciamento: int('Prazo do financiamento.', 1, 600, { unidade: 'meses' }),
+    }),
+    posto: g('Posto de combustível', {
+      margem: n('Margem do posto sobre o custo do combustível.', 0, 10),
+      agioSemPosto: n('Quanto o combustível sai mais caro sem posto (comprado no porto).', 1, 10),
+      atendimentosFrentistaDia: n('Atendimentos por frentista por dia.', 1, 1000),
+    }),
+  }),
+  energia: g('Energia elétrica', {
+    porGerador: n('Energia por gerador por dia.', 0, 10000),
+    porOperador: n('Energia que cada operador da usina consegue tocar por dia.', 0, 10000),
+    porMinerio: n('Energia gerada por unidade de minério queimada.', 0, 10000),
+    precoRef: n('Preço de referência da energia, em preços de comida.', 0, 100),
+    custoGeradorRef: n('Preço de referência de um gerador.', 0, 1000000),
+    custoUsinaRef: n('Preço de referência da obra da usina.', 0, 1000000),
+    consumoCasaDia: n('Energia consumida por casa ligada por dia.', 0, 100),
+  }),
+});

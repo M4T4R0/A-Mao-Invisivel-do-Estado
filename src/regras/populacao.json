@@ -1,0 +1,7 @@
+{
+  "inicialPadrao": 60,
+  "inicialMin": 40,
+  "inicialMax": 300,
+  "dinheiroInicialSobrevivencia": 60,
+  "expectativaMediaVida": 78
+}

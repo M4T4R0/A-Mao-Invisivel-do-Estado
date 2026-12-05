@@ -1,0 +1,10 @@
+{
+  "arado": { "nome": "Arado e tração", "ordem": 3, "setor": "fazenda", "prazoDias": 45, "mesesDeFolha": 4.0, "minerio": 6, "ganho": 0.3, "vidaMeses": 24 },
+  "irrigacao": { "nome": "Canais de irrigação e silo", "ordem": 4, "setor": "fazenda", "prazoDias": 150, "mesesDeFolha": 7.7, "minerio": 14, "ganho": 0.3, "vidaMeses": 48 },
+  "barcos": { "nome": "Barcos e redes", "ordem": 3, "setor": "porto", "prazoDias": 45, "mesesDeFolha": 4.0, "minerio": 6, "ganho": 0.3, "vidaMeses": 24 },
+  "estaleiro": { "nome": "Estaleiro", "ordem": 4, "setor": "porto", "prazoDias": 150, "mesesDeFolha": 7.7, "minerio": 14, "ganho": 0.3, "vidaMeses": 48 },
+  "forno": { "nome": "Forno industrial", "ordem": 3, "setor": "padaria", "prazoDias": 45, "mesesDeFolha": 4.0, "minerio": 6, "ganho": 0.3, "vidaMeses": 24 },
+  "moinho": { "nome": "Moinho de pedra", "ordem": 4, "setor": "padaria", "prazoDias": 150, "mesesDeFolha": 7.7, "minerio": 14, "ganho": 0.3, "vidaMeses": 48 },
+  "ferramentas": { "nome": "Ferramentas e bancadas", "ordem": 3, "setor": "fabrica", "prazoDias": 45, "mesesDeFolha": 4.0, "minerio": 6, "ganho": 0.3, "vidaMeses": 24 },
+  "maquinas": { "nome": "Máquina a vapor", "ordem": 4, "setor": "fabrica", "prazoDias": 180, "mesesDeFolha": 8.5, "minerio": 16, "ganho": 0.35, "vidaMeses": 48 }
+}

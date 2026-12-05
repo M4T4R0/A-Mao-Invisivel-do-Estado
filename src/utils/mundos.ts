@@ -1,5 +1,6 @@
 import { criarEstadoInicial, EstadoSimulacao } from '../engine/simulation';
 import { gerarMapa, mapaValido } from '../engine/terreno';
+import { ativarRegras } from '../regras';
 
 const CHAVE = 'brasil-simulator:mundos:v1';
 export const MAX_MUNDOS_SALVOS = 8;
@@ -52,7 +53,7 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
   }
   const padrao = criarEstadoInicial({ mapaSeed: r.mapaSeed });
   const vivos = r.cidadaos.filter((c) => c && c.vivo).length;
-  return {
+  const estado: EstadoSimulacao = {
     ...padrao,
     ...(r as EstadoSimulacao),
     // Saves antigos só tinham a semente: o terreno é gerado dela (o mesmo mapa que o jogo desenharia)
@@ -73,6 +74,9 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     logs: Array.isArray(r.logs) ? r.logs : padrao.logs,
     rotasComerciais: [],
   };
+  // Os painéis leem as regras já com os ajustes deste mundo, antes mesmo do primeiro dia rodar
+  ativarRegras(estado.regrasAjustes);
+  return estado;
 }
 
 export function salvarMundo(nome: string, estado: EstadoSimulacao): MundoSalvo {

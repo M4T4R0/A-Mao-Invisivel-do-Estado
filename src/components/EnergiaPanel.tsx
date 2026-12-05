@@ -2,14 +2,13 @@ import React from 'react';
 import { Zap } from 'lucide-react';
 import {
   custoUsinaPublica,
-  ENERGIA_POR_GERADOR,
   EstadoSimulacao,
-  GANHO_ENERGIA,
   NOMES_SETOR_EMPRESA,
   recursosGoverno,
   SetorEmpresa,
 } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
+import { R } from '../regras';
 
 interface EnergiaPanelProps {
   estado: EstadoSimulacao;
@@ -47,7 +46,7 @@ export const EnergiaPanel: React.FC<EnergiaPanelProps> = ({ estado, onConstruirU
               <div className="text-slate-400">Usinas</div>
               <div className="text-base font-semibold text-yellow-300">{usinas.length}</div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2" title={`Cada gerador produz até ${ENERGIA_POR_GERADOR} por dia e precisa de um operador.`}>
+            <div className="rounded-lg border border-slate-800 bg-[#0B0F17] p-2" title={`Cada gerador produz até ${R.energia.porGerador} por dia e precisa de um operador.`}>
               <div className="text-slate-400">Geradores</div>
               <div className="text-base font-semibold text-slate-100">{geradores}</div>
             </div>
@@ -90,7 +89,7 @@ export const EnergiaPanel: React.FC<EnergiaPanelProps> = ({ estado, onConstruirU
           </div>
           <div className="text-[11px] text-slate-500">
             Ganho com luz plena:{' '}
-            {(Object.entries(GANHO_ENERGIA) as [SetorEmpresa, number][])
+            {(Object.entries(R.setores.ganhoEnergia) as [SetorEmpresa, number][])
               .map(([s, g]) => `${NOMES_SETOR_EMPRESA[s].split(' ')[0]} +${Math.round(g * 100)}%`)
               .join(' · ')}
           </div>

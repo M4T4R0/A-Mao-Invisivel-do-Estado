@@ -1,12 +1,11 @@
 import React from 'react';
 import { PiggyBank } from 'lucide-react';
 import {
-  ALAVANCAGEM_BANCOS_MAX,
-  ALAVANCAGEM_BANCOS_MIN,
   EstadoSimulacao,
   capacidadeEmprestimo,
 } from '../engine/simulation';
 import { InfoTip } from './InfoTip';
+import { R } from '../regras';
 
 interface BankPanelProps {
   estado: EstadoSimulacao;
@@ -76,8 +75,8 @@ export const BankPanel: React.FC<BankPanelProps> = ({ estado, onChangeAlavancage
         <input
           id="alavancagem-slider"
           type="range"
-          min={ALAVANCAGEM_BANCOS_MIN}
-          max={ALAVANCAGEM_BANCOS_MAX}
+          min={R.banco.alavancagemMin}
+          max={R.banco.alavancagemMax}
           step={1}
           value={alav}
           onChange={(e) => onChangeAlavancagem(Number(e.target.value))}
@@ -85,7 +84,7 @@ export const BankPanel: React.FC<BankPanelProps> = ({ estado, onChangeAlavancage
         />
         <div className="flex justify-between text-[11px] text-slate-500 font-mono-tabular">
           <span>1x (sem criar dinheiro)</span>
-          <span>{ALAVANCAGEM_BANCOS_MAX}x</span>
+          <span>{R.banco.alavancagemMax}x</span>
         </div>
       </div>
 

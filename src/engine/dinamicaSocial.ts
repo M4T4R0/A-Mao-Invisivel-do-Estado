@@ -5,6 +5,7 @@
  * economia é exatamente a de antes. O módulo só lê o estado e escreve nos campos sociais, nos
  * cidadãos e, em uma revolta, no caixa do governo (dinheiro sempre com origem rastreável).
  */
+import { aleatorio } from './aleatorio';
 import { penalidadeInseguranca } from './crime';
 import { penalidadeDoenca } from './saude';
 import { bonusCasal } from './casais';
@@ -148,7 +149,7 @@ export function atualizarDinamicaSocial(
       const s = c.satisfacao ?? 70;
       if (s >= LIMITE_PROTESTO || (c.protestoAteDia ?? 0) > estado.dia || (c.greveAteDia ?? 0) > estado.dia) continue;
       const chance = Math.pow((LIMITE_PROTESTO - s) / LIMITE_PROTESTO, 1.2) * 0.05 * (1 - 0.8 * rep);
-      if (Math.random() < chance) c.protestoAteDia = estado.dia + 3 + Math.floor(Math.random() * 4);
+      if (aleatorio() < chance) c.protestoAteDia = estado.dia + 3 + Math.floor(aleatorio() * 4);
     }
   }
 
@@ -162,7 +163,7 @@ export function atualizarDinamicaSocial(
       if (func.length < 3) continue;
       const protestando = func.filter((c) => estaProtestando(estado, c)).length;
       const media = func.reduce((s, c) => s + (c.satisfacao ?? 70), 0) / func.length;
-      if (protestando / func.length >= 0.4 || (media < 26 && Math.random() < 0.5)) iniciarGreve(estado, emp, func, log);
+      if (protestando / func.length >= 0.4 || (media < 26 && aleatorio() < 0.5)) iniciarGreve(estado, emp, func, log);
     }
   }
 
@@ -170,7 +171,7 @@ export function atualizarDinamicaSocial(
   const porIdTodos = new Map(estado.cidadaos.map((c) => [c.id, c]));
   let emigraram = 0;
   for (const c of adultos) {
-    if ((c.diasMuitoInsatisfeito ?? 0) < 30 || Math.random() > 0.012) continue;
+    if ((c.diasMuitoInsatisfeito ?? 0) < 30 || aleatorio() > 0.012) continue;
     if (c.cargo === 'Dono / CEO' || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
     const temDependente = c.filhosIds.some((id) => {
       const f = porIdTodos.get(id);
@@ -225,7 +226,7 @@ export function atualizarDinamicaSocial(
 }
 
 function iniciarGreve(estado: EstadoSimulacao, emp: Empresa, func: Cidadao[], log: Log) {
-  const dias = 4 + Math.floor(Math.random() * 5);
+  const dias = 4 + Math.floor(aleatorio() * 5);
   emp.greveAteDia = estado.dia + dias;
   emp.diaUltimaGreve = estado.dia;
   for (const c of func) c.greveAteDia = estado.dia + dias;
