@@ -7550,7 +7550,7 @@ function executarUmDiaMutavel(
     }
 
     if (c.idadeDias === 16 * 365) {
-      const buscaVaga = aleatorio() < 0.70;
+      const buscaVaga = aleatorio() < R.autonomos.chanceJovemBuscaVaga;
       c.cargo = buscaVaga ? 'Desempregado' : 'Autônomo';
       c.diasDesempregado = 0;
       c.ultimaAcao = buscaVaga
@@ -7573,17 +7573,17 @@ function executarUmDiaMutavel(
       c.profissao === 'fazendeiro' &&
       c.idadeDias >= 16 * 365
     ) {
-      c.custoUnitario = Number((custoTrabalhoComida * (1.05 - (c.habilidade / 100) * 0.25)).toFixed(2));
-      const fatorEstoque = c.graos >= 30 * R.economia.fatorProdutividadeComida ? 0.45 : c.graos >= 18 * R.economia.fatorProdutividadeComida ? 0.85 : 1.15;
+      c.custoUnitario = Number((custoTrabalhoComida * (R.autonomos.agricultor.custoBase - (c.habilidade / 100) * R.autonomos.descontoCustoHabilidade)).toFixed(2));
+      const fatorEstoque = c.graos >= R.autonomos.estoqueCheio * R.economia.fatorProdutividadeComida ? R.autonomos.ritmoEstoqueCheio : c.graos >= R.autonomos.estoqueMedio * R.economia.fatorProdutividadeComida ? R.autonomos.ritmoEstoqueMedio : R.autonomos.ritmoEstoqueBaixo;
       const rendimentoBase = Math.max(
-        Math.round(4 * R.economia.fatorProdutividadeComida),
-        Math.round((4.5 + (c.esforco / 100) * 2.5) * R.economia.fatorProdutividadeComida * fatorEstoque * multUrgenciaOferta * fatorTerra * fatorBensProdutividade(c))
+        Math.round(R.autonomos.agricultor.colheitaMinima * R.economia.fatorProdutividadeComida),
+        Math.round((R.autonomos.agricultor.colheitaBase + (c.esforco / 100) * R.autonomos.agricultor.colheitaEsforco) * R.economia.fatorProdutividadeComida * fatorEstoque * multUrgenciaOferta * fatorTerra * fatorBensProdutividade(c))
       );
       // Sob congelamento o fazendeiro não decide por "expectativa": se as padarias param de comprar,
       // o grão acumula em casa e o fatorEstoque acima já faz ele plantar menos
       const rendimento = sorteioProducao(rendimentoBase);
       const antesG = c.graos;
-      c.graos = Math.min(Math.round(42 * R.economia.fatorProdutividadeComida), c.graos + rendimento);
+      c.graos = Math.min(Math.round(R.autonomos.agricultor.siloMaximo * R.economia.fatorProdutividadeComida), c.graos + rendimento);
       c.producaoDia = c.graos - antesG;
       c.producaoTotal = (c.producaoTotal ?? 0) + c.producaoDia;
     } else if (
@@ -7593,13 +7593,13 @@ function executarUmDiaMutavel(
       c.idadeDias >= 16 * 365
     ) {
       // Pesca: o pescador só enche o barco quando tem para quem vender (estoque alto = sai menos ao mar)
-      c.custoUnitario = Number((custoTrabalhoComida * (1.1 - (c.habilidade / 100) * 0.25)).toFixed(2));
+      c.custoUnitario = Number((custoTrabalhoComida * (R.autonomos.pescador.custoBase - (c.habilidade / 100) * R.autonomos.descontoCustoHabilidade)).toFixed(2));
       const peixeAtual = c.peixe ?? 0;
-      const fatorEstoquePesca = peixeAtual >= 30 * R.economia.fatorProdutividadeComida ? 0.45 : peixeAtual >= 18 * R.economia.fatorProdutividadeComida ? 0.85 : 1.15;
+      const fatorEstoquePesca = peixeAtual >= R.autonomos.estoqueCheio * R.economia.fatorProdutividadeComida ? R.autonomos.ritmoEstoqueCheio : peixeAtual >= R.autonomos.estoqueMedio * R.economia.fatorProdutividadeComida ? R.autonomos.ritmoEstoqueMedio : R.autonomos.ritmoEstoqueBaixo;
       const pesca = sorteioProducao(
-        Math.max(Math.round(3 * R.economia.fatorProdutividadeComida), Math.round((4.0 + (c.esforco / 100) * 2.4) * R.economia.fatorProdutividadeComida * fatorEstoquePesca * multUrgenciaOferta * fatorMar * fatorBensProdutividade(c)))
+        Math.max(Math.round(R.autonomos.pescador.pescaMinima * R.economia.fatorProdutividadeComida), Math.round((R.autonomos.pescador.pescaBase + (c.esforco / 100) * R.autonomos.pescador.pescaEsforco) * R.economia.fatorProdutividadeComida * fatorEstoquePesca * multUrgenciaOferta * fatorMar * fatorBensProdutividade(c)))
       );
-      c.peixe = Math.min(Math.round(40 * R.economia.fatorProdutividadeComida), peixeAtual + pesca);
+      c.peixe = Math.min(Math.round(R.autonomos.pescador.estoqueMaximo * R.economia.fatorProdutividadeComida), peixeAtual + pesca);
       c.producaoDia = c.peixe - peixeAtual;
       c.producaoTotal = (c.producaoTotal ?? 0) + c.producaoDia;
     } else if (
@@ -7608,10 +7608,10 @@ function executarUmDiaMutavel(
       c.profissao === 'garimpeiro' &&
       c.idadeDias >= 16 * 365
     ) {
-      c.custoUnitario = Number((custoTrabalhoElo1 * 1.25).toFixed(2));
-      const minProd = aleatorio() < 0.65 + (c.esforco / 100) * 0.35 ? 2 : 1;
-      c.minerio = Math.min(12, c.minerio + minProd);
-      const ouro = Number(((0.10 + (c.esforco / 100) * 0.14) * fatorLiquidezOuro).toFixed(2));
+      c.custoUnitario = Number((custoTrabalhoElo1 * R.autonomos.garimpeiro.custoSobreTrabalho).toFixed(2));
+      const minProd = aleatorio() < R.autonomos.garimpeiro.chanceDobroBase + (c.esforco / 100) * R.autonomos.garimpeiro.chanceDobroEsforco ? 2 : 1;
+      c.minerio = Math.min(R.autonomos.garimpeiro.estoqueMaximo, c.minerio + minProd);
+      const ouro = Number(((R.autonomos.garimpeiro.ouroBase + (c.esforco / 100) * R.autonomos.garimpeiro.ouroEsforco) * fatorLiquidezOuro).toFixed(2));
       if (ouro > 0) {
         c.dinheiro += ouro;
         c.totalGanho += ouro;
@@ -7648,14 +7648,14 @@ function executarUmDiaMutavel(
       const fatorEquipe = bonusEquipe(membros.length);
       let prodTotal = 0;
       for (const m of membros) {
-        prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
+        prodTotal += (R.setores.fazenda.produtividadeBase + m.esforco / R.setores.fazenda.esforcoPorPonto) * (R.setores.fazenda.produtividadeBase + m.habilidade / R.setores.fazenda.habilidadePorPonto) * fDesloc(m, emp);
       }
       prodTotal *= fatorEquipe * infraFator * multUrgenciaOferta * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
-      const capFazenda = Math.max(Math.round(54 * R.economia.fatorProdutividadeComida), Math.round(membros.length * (R.setores.rendimentoFazendaPorMembro * R.economia.fatorProdutividadeComida) * 1.6 * infraFator * multiplicadorCapital(emp)));
+      const capFazenda = Math.max(Math.round(R.setores.fazenda.capacidadeMinima * R.economia.fatorProdutividadeComida), Math.round(membros.length * (R.setores.rendimentoFazendaPorMembro * R.economia.fatorProdutividadeComida) * R.setores.fazenda.capacidadeSobreProducao * infraFator * multiplicadorCapital(emp)));
       const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
       const graosGerados = Math.min(
         espacoLivre,
-        sorteioProducao(Math.max(Math.round(6 * R.economia.fatorProdutividadeComida), Math.round(prodTotal * (R.setores.rendimentoFazendaPorMembro * R.economia.fatorProdutividadeComida))))
+        sorteioProducao(Math.max(Math.round(R.setores.fazenda.colheitaMinima * R.economia.fatorProdutividadeComida), Math.round(prodTotal * (R.setores.rendimentoFazendaPorMembro * R.economia.fatorProdutividadeComida))))
       );
       if (graosGerados > 0) {
         const folhaDiaria =

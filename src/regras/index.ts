@@ -12,6 +12,7 @@ import comercioExterior from './comercio-exterior.json';
 import economia from './economia.json';
 import energia from './energia.json';
 import familias from './familias.json';
+import autonomos from './autonomos.json';
 import governo from './governo.json';
 import investimento from './investimento.json';
 import lazer from './lazer.json';
@@ -28,6 +29,7 @@ export { ESQUEMA } from './esquema';
 export const REGRAS_PADRAO: Regras = Object.freeze({
   economia,
   familias,
+  autonomos,
   setores,
   capital,
   investimento,

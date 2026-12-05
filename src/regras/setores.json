@@ -1,6 +1,18 @@
 {
+  "fazenda": {
+    "produtividadeBase": 0.8,
+    "esforcoPorPonto": 115,
+    "habilidadePorPonto": 135,
+    "capacidadeMinima": 54,
+    "capacidadeSobreProducao": 1.6,
+    "colheitaMinima": 6
+  },
   "rendimentoFazendaPorMembro": 6.5,
-  "atendimentosPorMembro": { "construtora": 1.0, "servicos": 2.2, "restaurante": 6 },
+  "atendimentosPorMembro": {
+    "construtora": 1.0,
+    "servicos": 2.2,
+    "restaurante": 6
+  },
   "ganhoLazerRefeicao": 12,
   "ganhoObraConstrutora": 22,
   "ganhoConsertoArtesao": 7,
