@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { acharCaminho, arcoLivre, linhaLivre, velocidadeEm } from '../engine/caminhos';
+import { rotaPelaEstrada, type RedeEstradas } from '../engine/estradas';
 import {
   anualizarMes,
   calcularPrecoComImposto,
@@ -11,8 +12,6 @@ import {
   Cidadao,
   Empresa,
   EstabelecimentoLazer,
-  TRAFEGO_H,
-  TRAFEGO_W,
   PeriodoDia,
   NivelCasa,
   NOMES_NIVEL_CASA,
@@ -79,6 +78,8 @@ interface SocietyCanvasProps {
   /** Esconde os botões de zoom (modo só o mapa) */
   ocultarControles?: boolean;
   selectedEmpresaId?: number | null;
+  /** Pedido para levar a câmera a um ponto do mundo (0 a 1); `n` muda a cada pedido. */
+  focoPedido?: { x: number; y: number; n: number } | null;
   onSelectEmpresa?: (id: number | null) => void;
   casas?: Casa[];
   selectedCasaId?: number | null;
@@ -92,7 +93,7 @@ interface SocietyCanvasProps {
   /** Modo tempo real: o relógio (fração do dia, 0 = meia-noite) vem de fora e os mobs andam por horário */
   tempoReal?: { ativo: boolean; fracRef: React.MutableRefObject<number> };
   /** Trânsito de pedestres: vira estrada de terra no mapa */
-  trafego?: number[];
+  estradas?: RedeEstradas;
 }
 
 interface CitizenPanelProps {
@@ -422,14 +423,14 @@ function desenharTerrenoNaTela(
 
 
 /**
- * Estradas: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita.
- * Com investimento em infraestrutura o Estado pavimenta esses caminhos, começando pelos mais movimentados.
- * Trecho pavimentado fica pavimentado (o asfalto não some se o trânsito diminuir).
+ * Estradas: a rede que liga as sedes das empresas e os bairros (traçada pelo terreno no motor).
+ * Trecho por onde passam poucas ligações é estrada de terra estreita; tronco por onde passam muitas é largo.
+ * Com investimento em infraestrutura o Estado pavimenta, começando pelos troncos; o asfalto não some.
  */
 function construirEstradas(
   largura: number,
   altura: number,
-  trafego: number[],
+  rede: RedeEstradas,
   grade: GradeMundo,
   infraPct: number,
   pavimentado: Uint8Array
@@ -442,31 +443,25 @@ function construirEstradas(
   const ctx = off.getContext('2d');
   if (!ctx) return off;
   ctx.scale(rs, rs);
-  const cw = largura / TRAFEGO_W;
-  const ch = altura / TRAFEGO_H;
+  const cw = largura / rede.cols;
+  const ch = altura / rede.rows;
   const escala = Math.max(0.6, Math.min(1.6, largura / 1400));
-  const bruto = trafego.filter((v) => v >= 8).sort((a, b) => a - b);
-  // Largura relativa ao trecho mais movimentado: trilha fina onde passa pouca gente, estrada larga onde passa muita
-  const ref = Math.max(80, bruto.length > 0 ? bruto[Math.floor(bruto.length * 0.98)] : 0);
-  // Só vira caminho o que passa de ~10% do trecho mais usado: o resto continua grama
-  const limite = Math.max(8, ref * 0.1);
-  const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
-  const agua = (px: number, py: number) => ehAguaEm(grade, px / largura, py / altura);
-  // Parte da malha que o Estado já pavimentou: 15% de infraestrutura asfalta só as vias principais; 60% asfalta tudo
+  const pos = new Int32Array(rede.cols * rede.rows).fill(-1);
+  rede.cel.forEach((c, i) => (pos[c] = i));
+  const niveis = [...rede.nivel].sort((a, b) => a - b);
+  const ref = Math.max(2, niveis.length > 0 ? niveis[Math.floor(niveis.length * 0.97)] : 2);
+  const larg = (n: number) => (1.6 + 4.2 * Math.pow(Math.min(1.2, n / ref), 0.7)) * escala;
+  // 15% de infraestrutura asfalta só os troncos; 60% asfalta tudo
   const fracPav = Math.max(0, Math.min(1, (infraPct - 10) / 50));
-  if (fracPav > 0) {
-    const limitePav = limite + (ref - limite) * (1 - fracPav);
-    for (let i = 0; i < trafego.length; i++) if (trafego[i] >= limitePav) pavimentado[i] = 1;
+  if (fracPav > 0 && niveis.length > 0) {
+    const limitePav = niveis[Math.min(niveis.length - 1, Math.floor(niveis.length * (1 - fracPav)))];
+    rede.cel.forEach((c, i) => {
+      if (rede.nivel[i] >= limitePav) pavimentado[c] = 1;
+    });
   }
-  const pav = (i: number) => fracPav > 0 && pavimentado[i] === 1;
-  const ativo = (gx: number, gy: number) =>
-    gx >= 0 &&
-    gy >= 0 &&
-    gx < TRAFEGO_W &&
-    gy < TRAFEGO_H &&
-    (trafego[gy * TRAFEGO_W + gx] >= limite || pav(gy * TRAFEGO_W + gx));
-  // Largura do trecho (o asfalto tem largura mínima de rua)
-  const largCel = (i: number) => (pav(i) ? Math.max(3 * escala, larg(Math.max(trafego[i], limite))) : larg(trafego[i]));
+  const pav = (c: number) => fracPav > 0 && pavimentado[c] === 1;
+  // ponte: trecho de estrada sobre a água
+  const agua = (c: number) => ehAguaEm(grade, ((c % rede.cols) + 0.5) / rede.cols, (((c / rede.cols) | 0) + 0.5) / rede.rows);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const viz = [
@@ -475,51 +470,48 @@ function construirEstradas(
     [1, 1],
     [1, -1],
   ];
-  // Passadas: borda escura das largas e do asfalto, piso (terra batida ou asfalto) e faixa central do asfalto largo
+  // Passadas: borda (acostamento), piso (terra batida, asfalto ou ponte de madeira) e faixa central do asfalto largo
   for (let passada = 0; passada < 3; passada++) {
-    for (let gy = 0; gy < TRAFEGO_H; gy++) {
-      for (let gx = 0; gx < TRAFEGO_W; gx++) {
-        const idx = gy * TRAFEGO_W + gx;
-        const t = trafego[idx];
-        const asfalto = pav(idx);
-        if (t < limite && !asfalto) continue;
-        const px = (gx + 0.5) * cw;
-        const py = (gy + 0.5) * ch;
-        if (agua(px, py)) continue;
-        const w = largCel(idx);
-        const fino = w < 1.7 * escala;
-        const cor = asfalto ? '#4B5563' : fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
-        if (passada === 0 && !asfalto && w < 4.5 * escala) continue;
-        if (passada === 2 && (!asfalto || w < 5 * escala)) continue;
-        ctx.strokeStyle = passada === 0 ? (asfalto ? '#1F2937' : '#5E4528') : passada === 2 ? 'rgba(226,232,240,0.55)' : cor;
-        ctx.fillStyle = ctx.strokeStyle;
-        const lw = passada === 0 ? w + 2 : passada === 2 ? 0.7 : w;
-        ctx.lineWidth = lw;
-        let ligou = false;
-        for (const [dx, dy] of viz) {
-          const nx = gx + dx;
-          const ny = gy + dy;
-          if (!ativo(nx, ny)) continue;
-          // faixa central só liga asfalto com asfalto
-          if (passada === 2 && !pav(ny * TRAFEGO_W + nx)) continue;
-          const qx = (nx + 0.5) * cw;
-          const qy = (ny + 0.5) * ch;
-          if (agua(qx, qy)) continue;
-          const w2 = largCel(ny * TRAFEGO_W + nx);
-          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : passada === 2 ? 0.7 : (w + w2) / 2;
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(qx, qy);
-          ctx.stroke();
-          ligou = true;
-        }
-        if (!ligou && passada !== 2) {
-          ctx.beginPath();
-          ctx.arc(px, py, lw / 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+    rede.cel.forEach((c, i) => {
+      const gx = c % rede.cols;
+      const gy = (c / rede.cols) | 0;
+      const px = (gx + 0.5) * cw;
+      const py = (gy + 0.5) * ch;
+      const asfalto = pav(c);
+      const ponte = agua(c);
+      const w = asfalto ? Math.max(3.2 * escala, larg(rede.nivel[i])) : larg(rede.nivel[i]);
+      if (passada === 2 && (!asfalto || w < 4.5 * escala || ponte)) return;
+      const cor = ponte ? '#8B5A2B' : asfalto ? '#4B5563' : w < 2.6 * escala ? '#A0825A' : '#9C8560';
+      ctx.strokeStyle = passada === 0 ? (ponte ? '#3F2A14' : asfalto ? '#1F2937' : 'rgba(94,69,40,0.85)') : passada === 2 ? 'rgba(250,204,21,0.7)' : cor;
+      ctx.fillStyle = ctx.strokeStyle;
+      let ligou = false;
+      for (const [dx, dy] of viz) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= rede.cols || ny >= rede.rows) continue;
+        const j = pos[ny * rede.cols + nx];
+        if (j < 0) continue;
+        // diagonal só quando não há o caminho reto equivalente (evita "escadinha" dupla)
+        if (dx !== 0 && dy !== 0 && (pos[gy * rede.cols + nx] >= 0 || pos[ny * rede.cols + gx] >= 0)) continue;
+        const c2 = rede.cel[j];
+        if (passada === 2 && !pav(c2)) continue;
+        const w2 = pav(c2) ? Math.max(3.2 * escala, larg(rede.nivel[j])) : larg(rede.nivel[j]);
+        const lw = (w + w2) / 2;
+        ctx.lineWidth = passada === 0 ? lw + 2 * escala : passada === 2 ? 0.6 * escala : lw;
+        if (passada === 2) ctx.setLineDash([2 * escala, 3 * escala]);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo((nx + 0.5) * cw, (ny + 0.5) * ch);
+        ctx.stroke();
+        if (passada === 2) ctx.setLineDash([]);
+        ligou = true;
       }
-    }
+      if (!ligou && passada !== 2) {
+        ctx.beginPath();
+        ctx.arc(px, py, (passada === 0 ? w + 2 * escala : w) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
   }
   return off;
 }
@@ -602,17 +594,43 @@ const COR_CARGA: Record<string, string> = {
 };
 
 /** Carro de passeio visto de lado, pintado com a cor da roupa do dono. */
-function drawPixelCarro(ctx: CanvasRenderingContext2D, cx: number, cy: number, direita: boolean, cor: string, destaque: boolean) {
+/** Cor própria do carro de cada mob (estável: sai do id), saturada para destacar no mapa. */
+const CORES_CARRO = ['#DC2626', '#2563EB', '#16A34A', '#F59E0B', '#7C3AED', '#0891B2', '#DB2777', '#EA580C', '#E5E7EB', '#1F2937', '#65A30D', '#B91C1C', '#0EA5E9', '#A16207'];
+function corDoCarro(id: number): string {
+  return CORES_CARRO[Math.abs(Math.imul(id + 7, 2654435761)) % CORES_CARRO.length];
+}
+
+/** Carro visto de lado. Com `motorista`, a cabeça do mob aparece na janela da frente (pele e cabelo dele). */
+function drawPixelCarro(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  direita: boolean,
+  cor: string,
+  destaque: boolean,
+  motorista?: { pele: string; cabelo: string }
+) {
   const x = Math.floor(cx);
   const y = Math.floor(cy);
   ctx.fillStyle = 'rgba(15,23,42,0.35)';
   ctx.fillRect(x - 7, y + 3, 14, 2);
   ctx.fillStyle = cor;
   ctx.fillRect(x - 7, y - 2, 14, 4);
-  ctx.fillRect(direita ? x - 4 : x - 3, y - 5, 7, 3);
+  ctx.fillRect(direita ? x - 4 : x - 3, y - 6, 7, 4);
   ctx.fillStyle = '#BAE6FD';
-  ctx.fillRect(direita ? x + 1 : x - 3, y - 4, 2, 2);
-  ctx.fillRect(direita ? x - 3 : x + 1, y - 4, 2, 2);
+  ctx.fillRect(direita ? x + 1 : x - 3, y - 5, 2, 3);
+  ctx.fillRect(direita ? x - 3 : x + 1, y - 5, 2, 3);
+  if (motorista) {
+    // cabeça do motorista na janela da frente: cabelo em cima, rosto embaixo
+    const jx = direita ? x + 1 : x - 3;
+    ctx.fillStyle = motorista.pele;
+    ctx.fillRect(jx, y - 4, 2, 2);
+    ctx.fillStyle = motorista.cabelo;
+    ctx.fillRect(jx, y - 5, 2, 1);
+  }
+  // friso escuro na base da carroceria
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(x - 7, y + 1, 14, 1);
   ctx.fillStyle = '#FEF9C3';
   ctx.fillRect(direita ? x + 6 : x - 7, y - 1, 1, 1);
   ctx.fillStyle = '#0F172A';
@@ -958,6 +976,56 @@ function drawPixelCompany(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(x + 1, y - 7, 11, 2);
     drawPixelCaminhao(ctx, x + 7, y + 4, false, null, false);
+  } else if (emp.setor === 'concessionaria') {
+    // Concessionária: vitrine envidraçada, faixa azul com bandeirinhas e um carro novo no pátio
+    ctx.fillStyle = '#F1F5F9';
+    ctx.fillRect(x - 15, y - 8, 22, 15);
+    ctx.fillStyle = '#1D4ED8';
+    ctx.fillRect(x - 16, y - 12, 24, 4);
+    ctx.fillStyle = '#93C5FD';
+    ctx.fillRect(x - 13, y - 5, 18, 7);
+    ctx.fillStyle = '#E2E8F0';
+    for (let i = 0; i < 3; i++) ctx.fillRect(x - 8 + i * 6, y - 5, 1, 7);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 5, y + 3, 4, 4);
+    // bandeirinhas tremulando
+    const tremula = Math.floor(time / 250) % 2;
+    const cores = ['#DC2626', '#FACC15', '#16A34A', '#2563EB'];
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = cores[i];
+      ctx.fillRect(x - 14 + i * 6, y - 15 + ((i + tremula) % 2), 3, 2);
+    }
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 12, y - 14, 1, 20);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 9, y - 15, 7, 3);
+    drawPixelCarro(ctx, x + 13, y + 5, false, '#DC2626', false);
+  } else if (emp.setor === 'exportadora') {
+    // Exportadora: armazém de cais com contêineres empilhados e um guindaste
+    ctx.fillStyle = '#A8A29E';
+    ctx.fillRect(x - 15, y - 6, 16, 13);
+    ctx.fillStyle = '#57534E';
+    ctx.fillRect(x - 16, y - 9, 18, 3);
+    ctx.fillStyle = '#44403C';
+    ctx.fillRect(x - 10, y, 6, 7);
+    const conts = ['#EA580C', '#2563EB', '#16A34A', '#DC2626'];
+    ctx.fillStyle = conts[0];
+    ctx.fillRect(x + 3, y + 1, 9, 5);
+    ctx.fillStyle = conts[1];
+    ctx.fillRect(x + 3, y - 4, 9, 5);
+    ctx.fillStyle = conts[2];
+    ctx.fillRect(x + 12, y + 1, 5, 5);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let i = 0; i < 3; i++) ctx.fillRect(x + 5 + i * 3, y - 4, 1, 10);
+    // guindaste: torre, lança e o gancho subindo e descendo
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 15, y - 20, 2, 20);
+    ctx.fillRect(x + 4, y - 20, 13, 2);
+    const gancho = Math.floor((time / 300) % 6);
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(x + 7, y - 18, 1, 3 + gancho);
+    ctx.fillStyle = conts[3];
+    ctx.fillRect(x + 5, y - 15 + gancho, 5, 3);
   } else if (emp.setor === 'servicos') {
     // Prestadora: sobrado com placa e poste de barbearia
     ctx.fillStyle = '#E2E8F0';
@@ -1689,13 +1757,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   velocidade = 1,
   ocultarControles = false,
   selectedEmpresaId = null,
+  focoPedido = null,
   onSelectEmpresa,
   casas,
   ruinas = [],
   lazerLocais,
   onFaseDia,
   tempoReal,
-  trafego,
+  estradas,
   selectedCasaId = null,
   onSelectCasa,
 }) => {
@@ -1737,11 +1806,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   empresaHoverRef.current = hoveredEmpresaId;
   const ruinasRef = useRef(ruinas);
   ruinasRef.current = ruinas;
-  const trafegoRef = useRef<number[] | undefined>(trafego);
-  trafegoRef.current = trafego;
+  const estradasRedeRef = useRef<RedeEstradas | undefined>(estradas);
+  estradasRedeRef.current = estradas;
   // Trechos já pavimentados pelo Estado (persistem enquanto o mapa for o mesmo)
   const pavimentoRef = useRef<Uint8Array | null>(null);
-  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number; infra?: number }>({
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: RedeEstradas | undefined; grade: GradeMundo | null; w: number; h: number; t: number; infra?: number }>({
     canvas: null,
     ref: undefined,
     grade: null,
@@ -1816,6 +1885,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     setZoomUi(1);
   };
 
+  // Link de fora (tabela de empresas): aproxima e centraliza a câmera no ponto pedido
+  useEffect(() => {
+    if (!focoPedido) return;
+    const v = viewRef.current;
+    const { w, h, escala100 } = tamanhoRef.current;
+    v.z = Math.max(v.z, 2.2 * escala100);
+    v.x = w / 2 - focoPedido.x * mundoRef.current.w * v.z;
+    v.y = h / 2 - focoPedido.y * mundoRef.current.h * v.z;
+    limitarVisao();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focoPedido?.n]);
+
   // Roda do mouse dá zoom (listener nativo para poder impedir a rolagem da página)
   useEffect(() => {
     const cv = canvasRef.current;
@@ -1858,6 +1939,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         /** Caminho com desvios (só quando a linha reta é bloqueada): pontos a seguir e comprimentos acumulados */
         rota: Array<{ x: number; y: number }> | null;
         rotaAc: number[];
+        /** Como faz a viagem atual: a pé (perto, ou longe sem carro) ou de carro pela estrada */
+        modo: 'pe' | 'carro';
+        /** Duração da viagem como fração da janela (proporcional ao caminho; carro ~3x mais rápido) */
+        durF: number;
         /** Modo tempo real: posição atual, caminho até o ponto da hora e ponto de destino atual */
         rtX: number;
         rtY: number;
@@ -2039,17 +2124,17 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       // Estradas de terra (trânsito real dos mobs), refeitas no máximo a cada meio segundo
       {
         const er = estradasRef.current;
-        const tr = trafegoRef.current;
+        const tr = estradasRedeRef.current;
         const terr = gradeRef.current;
-        if (!tr) {
+        if (!tr || tr.cel.length === 0) {
           er.canvas = null;
           er.ref = undefined;
         } else if (
           (er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height || er.infra !== infraRef.current) &&
           time - er.t > 500
         ) {
-          if (!pavimentoRef.current || pavimentoRef.current.length !== tr.length || er.grade !== terr) {
-            pavimentoRef.current = new Uint8Array(tr.length);
+          if (!pavimentoRef.current || pavimentoRef.current.length !== tr.cols * tr.rows || er.grade !== terr) {
+            pavimentoRef.current = new Uint8Array(tr.cols * tr.rows);
           }
           er.canvas = construirEstradas(width, height, tr, terr, infraRef.current, pavimentoRef.current);
           er.infra = infraRef.current;
@@ -2305,6 +2390,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             curva: 0,
             rota: null,
             rotaAc: [],
+            modo: 'pe',
+            durF: 0,
             rtX: inicio.x,
             rtY: inicio.y,
             rtPts: [],
@@ -2375,12 +2462,39 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
               p.curva = 0;
             }
           }
+          // Longe (fora da vizinhança) e com carro: vai de carro, pela estrada. Perto: a pé.
+          const celulas = g ? Math.hypot((p.dx - p.x0) * g.cols, (p.dy - p.y0) * g.rows) : 0;
+          const longe = celulas > R.transporte.pe.pertoCelulas;
+          p.modo = c.carro && longe && c.idadeDias >= 18 * 365 ? 'carro' : 'pe';
+          if (p.modo === 'carro') {
+            const re = rotaPelaEstrada(estradasRedeRef.current, p.x0, p.y0, p.dx, p.dy);
+            if (re && re.pts.length > 0) {
+              p.rota = re.pts;
+              p.rotaAc = [];
+              let ac = 0;
+              let ax = p.x0;
+              let ay = p.y0;
+              for (const q of re.pts) {
+                ac += Math.hypot(q.x - ax, q.y - ay);
+                p.rotaAc.push(ac);
+                ax = q.x;
+                ay = q.y;
+              }
+              p.curva = 0;
+            }
+          }
+          // Duração proporcional ao caminho: a pé ~45 células cabem num pulso; de carro anda ~3x mais
+          const comp = g && p.rota && p.rotaAc.length > 0 ? p.rotaAc[p.rotaAc.length - 1] * Math.max(g.cols, g.rows) * 0.8 : celulas;
+          p.durF =
+            p.modo === 'carro'
+              ? Math.min(0.55, Math.max(0.08, comp / (45 * 3.2)))
+              : Math.min(0.85, Math.max(0.12, (comp / 45) * (p.ritmo / 0.65)));
         }
         const janela = p.jan > 0 ? p.jan : Math.max(250, pulso * 0.95);
         const inicio = p.t0 + janela * p.atraso;
-        // A caminhada dura 45–85% do pulso: no 1x (pulso de 7 s) é passo de quem anda; nos multiplicadores
-        // o pulso encurta e o passo acelera junto
-        const duracao = Math.max(200, janela * p.ritmo);
+        // A viagem dura o tempo do caminho: quem mora perto chega logo, quem vai longe a pé demora o pulso
+        // quase todo e quem vai de carro chega bem antes
+        const duracao = Math.max(200, janela * (p.durF > 0 ? p.durF : p.ritmo));
         const k = Math.min(1, Math.max(0, (time - inicio) / duracao));
         const suave = k * k * (3 - 2 * k);
         const dx = p.dx - p.x0;
@@ -2434,7 +2548,14 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
               p.rtI = 0;
             } else {
               const tc = performance.now();
-              const rota = linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y) ? null : acharCaminho(g, p.rtX, p.rtY, dest.x, dest.y);
+              const longeRT = Math.hypot((dest.x - p.rtX) * g.cols, (dest.y - p.rtY) * g.rows) > R.transporte.pe.pertoCelulas;
+              p.modo = c.carro && longeRT && c.idadeDias >= 18 * 365 ? 'carro' : 'pe';
+              const pelaEstrada = p.modo === 'carro' ? rotaPelaEstrada(estradasRedeRef.current, p.rtX, p.rtY, dest.x, dest.y) : null;
+              const rota = pelaEstrada
+                ? pelaEstrada.pts
+                : linhaLivre(g, p.rtX, p.rtY, dest.x, dest.y)
+                  ? null
+                  : acharCaminho(g, p.rtX, p.rtY, dest.x, dest.y);
               gastoCaminhoRef.current += performance.now() - tc;
               p.rtPts = rota && rota.length > 0 ? rota : [dest];
               p.rtI = 0;
@@ -2442,7 +2563,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
             p.rtChave = chave;
           }
           const dtRT = Math.min(100, Math.max(0, time - p.tUlt)) / 1000;
-          let passo = 10 * velocidadeRef.current * Math.max(0.05, velocidadeEm(g, p.rtX, p.rtY)) * dtRT; // em células
+          // a pé: ~35 células por hora de jogo, mais devagar no mato e no morro; de carro: ~3x mais rápido
+          let passo =
+            p.modo === 'carro' && p.rtI < p.rtPts.length
+              ? 7 * 3.2 * velocidadeRef.current * dtRT
+              : 7 * velocidadeRef.current * Math.max(0.05, velocidadeEm(g, p.rtX, p.rtY)) * dtRT; // em células
           while (p.rtI < p.rtPts.length && passo > 0) {
             const q = p.rtPts[p.rtI];
             const dxc = (q.x - p.rtX) * g.cols;
@@ -2491,7 +2616,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           if (!naRota && Math.abs(faltaX) > 0.0008) p.facingRight = faltaX > 0;
         }
         // O passeio à toa e a curva do caminho também não entram na água
-        const pe = rotaDesvio
+        const emCarro = p.modo === 'carro' && naRota;
+        const pe = emCarro
+          ? { x: p.rx, y: p.ry }
+          : rotaDesvio
           ? gradeRef.current && velocidadeEm(gradeRef.current, p.rx + p.wx, p.ry + p.wy) > 0
             ? { x: p.rx + p.wx, y: p.ry + p.wy }
             : { x: p.rx, y: p.ry }
@@ -2544,7 +2672,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           cadencia: p.cadencia,
           phase: p.phase,
           barco: noBarco,
-          carro: c.carroDia === diaRef.current && isMoving && !noBarco,
+          carro: (emCarro || (c.carroDia === diaRef.current && naRota)) && !noBarco,
         });
       }
 
@@ -2556,12 +2684,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const g = gradeRef.current;
         linhasRef.current.forEach((l, i) => {
           escondidos.add(l.motoristaId);
-          const chave = `bus${l.ox.toFixed(3)},${l.oy.toFixed(3)}>${l.dx.toFixed(4)},${l.dy.toFixed(4)}`;
+          const chave = `${estradasRedeRef.current?.chave ?? ''}bus${l.ox.toFixed(3)},${l.oy.toFixed(3)}>${l.dx.toFixed(4)},${l.dy.toFixed(4)}`;
           let r = cacheRotas.get(chave);
           if (!r) {
             const o = paraTerra(mapaTerra, l.ox, l.oy);
             const d = paraTerra(mapaTerra, l.dx, l.dy);
-            const meio = g && !linhaLivre(g, o.x, o.y, d.x, d.y) ? acharCaminho(g, o.x, o.y, d.x, d.y) : null;
+            // veículo vai pela estrada; sem estrada que ligue as pontas, contorna os obstáculos pela trilha
+            const viaEstrada = rotaPelaEstrada(estradasRedeRef.current, o.x, o.y, d.x, d.y);
+            const meio = viaEstrada
+              ? viaEstrada.pts.slice(0, -1)
+              : g && !linhaLivre(g, o.x, o.y, d.x, d.y)
+                ? acharCaminho(g, o.x, o.y, d.x, d.y)
+                : null;
             const pts = [o, ...(meio ?? []), d];
             const ac: number[] = [0];
             for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
@@ -2594,12 +2728,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const g = gradeRef.current;
         viagens.forEach((v, i) => {
           escondidos.add(v.motoristaId);
-          const chave = `${v.ox.toFixed(4)},${v.oy.toFixed(4)}>${v.dx.toFixed(4)},${v.dy.toFixed(4)}`;
+          const chave = `${estradasRedeRef.current?.chave ?? ''}${v.ox.toFixed(4)},${v.oy.toFixed(4)}>${v.dx.toFixed(4)},${v.dy.toFixed(4)}`;
           let r = cacheRotas.get(chave);
           if (!r) {
             const o = paraTerra(mapaTerra, v.ox, v.oy);
             const d = paraTerra(mapaTerra, v.dx, v.dy);
-            const meio = g && !linhaLivre(g, o.x, o.y, d.x, d.y) ? acharCaminho(g, o.x, o.y, d.x, d.y) : null;
+            // veículo vai pela estrada; sem estrada que ligue as pontas, contorna os obstáculos pela trilha
+            const viaEstrada = rotaPelaEstrada(estradasRedeRef.current, o.x, o.y, d.x, d.y);
+            const meio = viaEstrada
+              ? viaEstrada.pts.slice(0, -1)
+              : g && !linhaLivre(g, o.x, o.y, d.x, d.y)
+                ? acharCaminho(g, o.x, o.y, d.x, d.y)
+                : null;
             const pts = [o, ...(meio ?? []), d];
             const ac: number[] = [0];
             for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
@@ -2650,7 +2790,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
 
         if (item.carro) {
-          drawPixelCarro(ctx, item.px, item.py, item.facingRight, item.c.aparencia.roupaCor, isHighlighted);
+          drawPixelCarro(ctx, item.px, item.py, item.facingRight, corDoCarro(item.c.id), isHighlighted, {
+            pele: item.c.aparencia.pele,
+            cabelo: item.c.aparencia.cabeloCor,
+          });
           continue;
         }
         if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);

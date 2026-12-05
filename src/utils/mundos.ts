@@ -1,4 +1,4 @@
-import { criarEstadoInicial, EstadoSimulacao } from '../engine/simulation';
+import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, EstadoSimulacao } from '../engine/simulation';
 import { gerarMapa, mapaValido } from '../engine/terreno';
 import { ativarRegras } from '../regras';
 
@@ -74,8 +74,18 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     logs: Array.isArray(r.logs) ? r.logs : padrao.logs,
     rotasComerciais: [],
   };
+  // Nomes trocados de saves antigos (homem com nome de mulher e vice-versa)
+  corrigirNomesPorSexo(estado.cidadaos);
+  // O deslocamento agora sempre conta; casamento vem ligado em quem nunca mexeu nele
+  estado.custoDeslocamento = true;
+  if (r.casamentos === undefined) estado.casamentos = true;
   // Os painéis leem as regras já com os ajustes deste mundo, antes mesmo do primeiro dia rodar
   ativarRegras(estado.regrasAjustes);
+  // Saves de antes da rede de estradas: traça a rede ligando as empresas e os bairros que já existem
+  if (!estado.estradas || !Array.isArray(estado.estradas.cel)) {
+    estado.estradas = undefined;
+    atualizarEstradas(estado, true);
+  }
   return estado;
 }
 

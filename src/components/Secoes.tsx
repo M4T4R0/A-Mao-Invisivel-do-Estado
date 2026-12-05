@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   Activity,
   BarChart3,
+  Building2,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -28,6 +29,7 @@ import {
 export type IdSecao =
   | 'indicadores'
   | 'cidadao'
+  | 'empresas'
   | 'fiscal'
   | 'estado'
   | 'social'
@@ -63,6 +65,13 @@ export const SECOES: InfoSecao[] = [
     descricao: 'Ficha de quem você clicou no mapa',
     icone: UserRound,
     cor: { faixa: 'border-l-slate-400', texto: 'text-slate-200', fundo: 'bg-slate-500/10' },
+  },
+  {
+    id: 'empresas',
+    titulo: 'Empresas',
+    descricao: 'Todas as empresas do mapa: setor, dono, equipe, caixa, receita e lucro',
+    icone: Building2,
+    cor: { faixa: 'border-l-teal-400', texto: 'text-teal-300', fundo: 'bg-teal-500/10' },
   },
   {
     id: 'fiscal',

@@ -1,0 +1,25 @@
+{
+  "dono": {
+    "produtividadeSozinho": 0.45,
+    "caixaMinimoParaVaga": 0.8
+  },
+  "concessionaria": {
+    "margem": 0.18,
+    "vendasPorVendedorMes": 8,
+    "custoAbertura": 240,
+    "frotaParaAbrir": 6,
+    "veiculosPorConcessionaria": 60
+  },
+  "exportadora": {
+    "comissao": 0.18,
+    "unidadesPorFuncionarioDia": 40,
+    "fracaoCaisSemExportadora": 0.3,
+    "custoAbertura": 200,
+    "habitantesPorExportadora": 400,
+    "salariosParaAbrir": 1.5
+  },
+  "porto": {
+    "barcoCustoRef": 160,
+    "pescaSemBarco": 0.4
+  }
+}

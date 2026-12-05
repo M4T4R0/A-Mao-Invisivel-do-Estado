@@ -17,8 +17,9 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | governo.json | Impressão de moeda, programa social e limites da política fiscal |
 | populacao.json | Começo do mundo |
 | comercio-exterior.json | Preços mundiais, frete externo, tarifas e combustível |
-| transporte.json | Frete, caminhões, ônibus, carros e postos |
+| transporte.json | Frete, caminhões, ônibus, carros, postos, velocidade a pé, o que é "perto" e estradas |
 | energia.json | Usina e consumo de energia |
+| empresas.json | Dono que só administra, concessionária, exportadora e porto (barcos dos pescadores) |
 
 ## Como mudar um número
 
