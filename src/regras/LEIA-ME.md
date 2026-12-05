@@ -51,3 +51,6 @@ O resto acompanha estes arquivos, então uma recalibração chega também aos mu
 `npm run teste:referencia` roda 2 mundos com semente fixa por 10 anos e compara número a
 número com `scripts/referencia.json`. Se a mudança é de propósito (recalibrar), grave de novo
 com `npm run teste:referencia -- --gravar`.
+
+## Papéis dos setores (`setores.json` → `papeis`)
+O motor não pergunta "este setor é a padaria?" nos pontos de classificação; pergunta o papel: `papelDoSetor(setor).servico`, `.fabricaBens`, `.varejoAlimento`, `.fornecedorAlimento`, `.agendaPorTempo`. Para um setor novo que se comporte como um existente, basta marcar os papéis dele no JSON (e acrescentar o nome ao tipo `SetorEmpresa`). Comportamentos específicos de um setor (receita de produção, regras próprias) ainda estão no código.

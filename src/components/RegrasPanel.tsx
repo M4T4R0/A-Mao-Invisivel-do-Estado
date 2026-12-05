@@ -88,7 +88,7 @@ const Entrada: React.FC<{ valor: number; campo: { min: number; max: number; inte
 
 function combina(no: No, caminho: string[], chave: string, filtro: string): boolean {
   if (no.tipo === 'texto') return false;
-  if (no.tipo === 'numero' || no.tipo === 'faixa') return `${chave} ${no.desc}`.toLowerCase().includes(filtro) || caminho.join('.').toLowerCase().includes(filtro);
+  if (no.tipo === 'numero' || no.tipo === 'faixa' || no.tipo === 'booleano') return `${chave} ${no.desc}`.toLowerCase().includes(filtro) || caminho.join('.').toLowerCase().includes(filtro);
   const chaves = no.tipo === 'grupo' ? Object.keys(no.campos) : Object.keys((pegar(REGRAS_PADRAO, caminho) as Obj) ?? {});
   return chaves.some((k) => combina(no.tipo === 'grupo' ? no.campos[k] : no.item, [...caminho, k], k, filtro));
 }
@@ -138,7 +138,7 @@ const NoRegra: React.FC<NoProps> = ({ no, caminho, chave, ajustes, onSet, filtro
   const mudou = ajustado !== undefined;
   const texto = `${chave} ${no.desc}`.toLowerCase();
   if (filtro && !texto.includes(filtro) && !caminho.join('.').toLowerCase().includes(filtro)) return null;
-  const unidade = no.tipo === 'numero' && no.unidade ? ` ${no.unidade}` : '';
+  const faixaTxt = no.tipo === 'booleano' ? `padrão ${padrao ? 'sim' : 'não'}` : `faixa ${no.min} a ${no.max}${no.tipo === 'numero' && no.unidade ? ' ' + no.unidade : ''} · padrão ${no.tipo === 'faixa' ? (padrao as number[]).join(' a ') : String(padrao)}`;
 
   return (
     <div className="flex items-start justify-between gap-2 py-1 pl-4 text-xs">
@@ -146,12 +146,13 @@ const NoRegra: React.FC<NoProps> = ({ no, caminho, chave, ajustes, onSet, filtro
         <div className={mudou ? 'text-amber-200' : 'text-slate-200'}>{rotulo(chave)}</div>
         <div className="text-[11px] leading-snug text-slate-400">{no.desc}</div>
         <div className="text-[10px] text-slate-500">
-          faixa {no.min} a {no.max}
-          {unidade} · padrão {no.tipo === 'faixa' ? (padrao as number[]).join(' a ') : String(padrao)}
+          {faixaTxt}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {no.tipo === 'numero' ? (
+        {no.tipo === 'booleano' ? (
+          <input type="checkbox" checked={atual as boolean} onChange={(e) => onSet(caminho, e.target.checked === padrao ? undefined : e.target.checked)} className="h-4 w-4 accent-amber-400" />
+        ) : no.tipo === 'numero' ? (
           <Entrada valor={atual as number} campo={no} mudou={mudou} onChange={(v) => onSet(caminho, v === padrao ? undefined : v)} />
         ) : (
           <>

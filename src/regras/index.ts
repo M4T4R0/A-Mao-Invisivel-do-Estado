@@ -119,6 +119,8 @@ function conferirValor(campo: No, v: unknown, caminho: string): string | null {
       if (v < campo.min || v > campo.max) return `${caminho}: ${v} fora da faixa ${campo.min} a ${campo.max}`;
       if (campo.inteiro && !Number.isInteger(v)) return `${caminho}: esperava um número inteiro, veio ${v}`;
       return null;
+    case 'booleano':
+      return typeof v === 'boolean' ? null : `${caminho}: esperava sim ou não`;
     case 'texto':
       return typeof v === 'string' ? null : `${caminho}: esperava um texto`;
     case 'faixa':

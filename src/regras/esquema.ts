@@ -21,6 +21,14 @@ export interface TipoCapitalRegra {
   vidaMeses: number;
 }
 
+export interface PapelSetor {
+  servico: boolean;
+  fabricaBens: boolean;
+  varejoAlimento: boolean;
+  fornecedorAlimento: boolean;
+  agendaPorTempo: boolean;
+}
+
 export interface ParametrosRitmo {
   intervaloCopomDias: number;
   passoMaximo: number;
@@ -1070,6 +1078,7 @@ export interface Regras {
     };
   };
   setores: {
+    papeis: Mapa<SetorEmpresa, PapelSetor>;
     servicoEmpresa: {
       produtividadeBase: number;
       esforcoPorPonto: number;
@@ -1430,6 +1439,11 @@ export interface CampoFaixa {
   min: number;
   max: number;
 }
+/** Um interruptor (sim ou não). */
+export interface CampoBool {
+  tipo: 'booleano';
+  desc: string;
+}
 /** Um grupo de campos com nomes fixos. */
 export interface Grupo {
   tipo: 'grupo';
@@ -1442,12 +1456,13 @@ export interface MapaEsquema {
   desc: string;
   item: No;
 }
-export type No = Campo | CampoTexto | CampoFaixa | Grupo | MapaEsquema;
+export type No = Campo | CampoBool | CampoTexto | CampoFaixa | Grupo | MapaEsquema;
 
 const n = (desc: string, min: number, max: number, extra: Partial<Campo> = {}): Campo => ({ tipo: 'numero', desc, min, max, ...extra });
 const int = (desc: string, min: number, max: number, extra: Partial<Campo> = {}): Campo => n(desc, min, max, { inteiro: true, ...extra });
 const g = (desc: string, campos: Record<string, No>): Grupo => ({ tipo: 'grupo', desc, campos });
 const mapa = (desc: string, item: No): MapaEsquema => ({ tipo: 'mapa', desc, item });
+const b = (desc: string): CampoBool => ({ tipo: 'booleano', desc });
 const fracao = (desc: string) => n(desc, 0, 1, { unidade: 'fração' });
 
 export const ESQUEMA: Grupo = g('Regras do jogo', {
@@ -2518,6 +2533,16 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   setores: g('Setores de empresa', {
+    papeis: mapa(
+      'O que cada setor é: o motor trata os setores pelo papel que cumprem, não pelo nome.',
+      g('Papéis de um setor', {
+        servico: b('Vende serviço: sem estoque, atende por agenda e disputa clientes com o artesão.'),
+        fabricaBens: b('Fabrica bens duráveis (roupas, ferramentas, luxo) a partir de minério.'),
+        varejoAlimento: b('Vende comida ao consumidor (padaria, mercado): pode alimentar o dono do próprio estoque e abre o varejo.'),
+        fornecedorAlimento: b('Fornece comida pronta a outras empresas (por exemplo, às despensas de restaurantes).'),
+        agendaPorTempo: b('Trabalha com agenda de atendimentos por dia (serviços, frete, energia e posto), não por estoque.'),
+      }),
+    ),
     servicoEmpresa: g('Empresas de serviço: construtora, prestadora e restaurante', {
       produtividadeBase: n('Produtividade mínima de cada membro.', 0, 10),
       esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),
