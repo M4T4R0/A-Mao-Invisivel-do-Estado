@@ -12,6 +12,7 @@ import {
   alterarPrevidencia,
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
+  alterarTarifaImportacao,
   alterarPoliticaFiscal,
   darCalote,
   dividaPctPib,
@@ -48,6 +49,7 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
 import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
@@ -348,6 +350,10 @@ export default function App() {
 
   const handleEstatizar = useCallback((ids: number[], indenizacaoPct: number) => {
     setEstado((prev) => estatizarEmpresas(prev, ids, indenizacaoPct));
+  }, []);
+
+  const handleChangeTarifa = useCallback((pct: number) => {
+    setEstado((prev) => alterarTarifaImportacao(prev, pct));
   }, []);
 
   const handleChangePoliticaLazer = useCallback(
@@ -940,6 +946,7 @@ export default function App() {
             <DividaPanel estado={estado} onCalote={handleCalote} />
             <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
             <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+            <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
             <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
             <CrimePanel estado={estado} onChange={handleChangeCrime} />
             <SaudePanel estado={estado} onChange={handleChangeSaude} />

@@ -459,6 +459,33 @@ export const NOMES_CATEGORIA_GASTO: Record<CategoriaGasto, string> = {
   saude: 'Saúde',
 };
 
+export type BemComerciavel = 'graos' | 'minerio' | 'bens';
+
+export interface ComercioExterior {
+  /** Moeda local por 1 unidade da moeda mundial. Sobe = a moeda da ilha desvaloriza. */
+  cambio: number;
+  /** Preços no mercado mundial, em moeda mundial. */
+  precoMundial: Record<BemComerciavel, number>;
+  /** Inflação mundial acumulada (1 = início). */
+  indiceMundial: number;
+  /** Média recente da balança (positivo = déficit), puxa o câmbio. */
+  pressaoBalanca?: number;
+  exportMes: number;
+  importMes: number;
+  tarifaMes: number;
+  exportUltimoMes: number;
+  importUltimoMes: number;
+  tarifaUltimoMes: number;
+  exportUnMes: Record<BemComerciavel, number>;
+  importUnMes: Record<BemComerciavel, number>;
+  exportUnUltimoMes: Record<BemComerciavel, number>;
+  importUnUltimoMes: Record<BemComerciavel, number>;
+  /** Unidades que já passaram pelo porto hoje (capacidade diária). */
+  usadoHoje: Record<BemComerciavel, number>;
+  exportAcumulado: number;
+  importAcumulado: number;
+}
+
 export interface PontoHistorico {
   dia: number;
   precoMedio: number;
@@ -605,6 +632,10 @@ export interface EstadoSimulacao {
   politicaLazer?: PoliticaLazer;
   /** Imposto extra sobre o lazer, em % do preço (imposto do pecado). */
   impostoLazerPct?: number;
+  /** Tarifa de importação (%): política do jogador. Encarece o que vem de fora; a arrecadação vai ao cofre. */
+  tarifaImportacaoPct?: number;
+  /** Comércio exterior: câmbio, preços do mercado mundial e balança comercial. */
+  comercio?: ComercioExterior;
   /** Modo fiscal avançado (tributos separados) e quanto cada um já arrecadou. */
   fiscal?: PoliticaFiscal;
   arrecadacaoFiscal?: ArrecadacaoFiscal;
@@ -5292,6 +5323,173 @@ function executarServicosEmpresas(
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// COMÉRCIO EXTERIOR E CÂMBIO
+// O mundo fora da ilha compra e vende grão, minério e bens a preços de referência (em moeda mundial).
+// Exportar traz dinheiro de fora; importar manda dinheiro para fora. O câmbio flutua com a inflação
+// da ilha (imprimir dinheiro desvaloriza a moeda) e com a balança comercial (superávit valoriza).
+// ─────────────────────────────────────────────────────────────────────────────
+const FRETE_EXTERIOR = 0.15;
+const PRECO_MUNDIAL_INICIAL: Record<BemComerciavel, number> = { graos: 1.0, minerio: 3.4, bens: 4.6 };
+const TARIFA_IMPORTACAO_PADRAO = 10;
+const zeroBens = (): Record<BemComerciavel, number> => ({ graos: 0, minerio: 0, bens: 0 });
+
+export function comercioDe(estado: EstadoSimulacao): ComercioExterior {
+  if (!estado.comercio) {
+    // Mundo novo ou save antigo: o câmbio começa no nível de preços da ilha (grão ~0,66 no início)
+    const nivel = Math.max(0.2, (estado.precoMedioGraos || 0.66) / 0.66);
+    estado.comercio = {
+      cambio: Number(nivel.toFixed(3)),
+      precoMundial: { ...PRECO_MUNDIAL_INICIAL },
+      indiceMundial: 1,
+      exportMes: 0,
+      importMes: 0,
+      tarifaMes: 0,
+      exportUltimoMes: 0,
+      importUltimoMes: 0,
+      tarifaUltimoMes: 0,
+      exportUnMes: zeroBens(),
+      importUnMes: zeroBens(),
+      exportUnUltimoMes: zeroBens(),
+      importUnUltimoMes: zeroBens(),
+      usadoHoje: zeroBens(),
+      exportAcumulado: 0,
+      importAcumulado: 0,
+    };
+  }
+  return estado.comercio;
+}
+
+/** Quanto o exportador recebe por unidade, em moeda local (preço mundial x câmbio, menos o frete). */
+export function precoExportacao(estado: EstadoSimulacao, bem: BemComerciavel): number {
+  const c = comercioDe(estado);
+  return c.precoMundial[bem] * c.cambio * (1 - FRETE_EXTERIOR);
+}
+
+/** Quanto custa importar uma unidade, em moeda local (preço mundial x câmbio, mais frete e tarifa). */
+export function precoImportacao(estado: EstadoSimulacao, bem: BemComerciavel): number {
+  const c = comercioDe(estado);
+  const tarifa = Math.max(0, estado.tarifaImportacaoPct ?? TARIFA_IMPORTACAO_PADRAO) / 100;
+  return c.precoMundial[bem] * c.cambio * (1 + FRETE_EXTERIOR) * (1 + tarifa);
+}
+
+/** Unidades por dia que o porto da ilha movimenta em cada sentido. */
+function capacidadePortoDia(estado: EstadoSimulacao, bem: BemComerciavel): number {
+  const portos = estado.empresas.filter((e) => e.ativa && e.porto).length;
+  const base = bem === 'graos' ? 10 : 4;
+  return Math.round(base * escalaMundo(estado) * (1 + 0.5 * portos));
+}
+
+function registrarImportacao(estado: EstadoSimulacao, bem: BemComerciavel, precoPago: number): void {
+  const c = comercioDe(estado);
+  const tarifa = Math.max(0, estado.tarifaImportacaoPct ?? TARIFA_IMPORTACAO_PADRAO) / 100;
+  const valorTarifa = precoPago - precoPago / (1 + tarifa);
+  // a tarifa fica no cofre; o resto sai da ilha (paga o fornecedor de fora)
+  estado.caixaGoverno += valorTarifa;
+  estado.arrecadacaoCiclo += valorTarifa;
+  c.tarifaMes += valorTarifa;
+  c.importMes += precoPago - valorTarifa;
+  c.importAcumulado += precoPago - valorTarifa;
+  c.importUnMes[bem] += 1;
+  c.usadoHoje[bem] += 1;
+}
+
+function podeImportar(estado: EstadoSimulacao, bem: BemComerciavel): boolean {
+  return comercioDe(estado).usadoHoje[bem] < capacidadePortoDia(estado, bem) * 2;
+}
+
+/** Fim do mês: câmbio, preços mundiais e fechamento da balança. */
+function atualizarComercioMensal(estado: EstadoSimulacao): void {
+  const c = comercioDe(estado);
+  const inflMundialMes = 0.0017; // ~2% ao ano
+  c.indiceMundial *= 1 + inflMundialMes;
+  // Âncora de longo prazo (paridade do poder de compra): nível de preços da ilha / nível de preços do mundo.
+  // Imprimir dinheiro sobe os preços da ilha e, com eles, o câmbio (a moeda perde valor lá fora).
+  const nivelIlha =
+    (Math.max(0.01, estado.precoMedioGraos || 0.66) / 0.66 + Math.max(0.01, estado.precoMedioComida || PRECO_COMIDA_REF) / PRECO_COMIDA_REF) / 2;
+  const ppp = nivelIlha / c.indiceMundial;
+  // Pressão da balança: superávit seguido valoriza a moeda (câmbio cai), déficit desvaloriza
+  const giro = c.exportMes + c.importMes + 20 * escalaMundo(estado);
+  const saldoRel = (c.importMes - c.exportMes) / giro;
+  c.pressaoBalanca = limitar((c.pressaoBalanca ?? 0) * 0.85 + saldoRel * 0.15, -0.6, 0.6);
+  const alvo = ppp * (1 + 0.6 * c.pressaoBalanca);
+  // o câmbio anda 15% do caminho até o alvo por mês, no máximo 8%
+  const fator = limitar(1 + ((alvo - c.cambio) / c.cambio) * 0.15, 0.92, 1.08);
+  c.cambio = Number(Math.max(0.05, c.cambio * fator).toFixed(4));
+  for (const b of ['graos', 'minerio', 'bens'] as BemComerciavel[]) {
+    const ref = PRECO_MUNDIAL_INICIAL[b] * c.indiceMundial;
+    c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (Math.random() - 0.5) * 0.05), ref * 0.7, ref * 1.4).toFixed(3));
+  }
+  c.exportUltimoMes = c.exportMes;
+  c.importUltimoMes = c.importMes;
+  c.tarifaUltimoMes = c.tarifaMes;
+  c.exportUnUltimoMes = c.exportUnMes;
+  c.importUnUltimoMes = c.importUnMes;
+  c.exportMes = 0;
+  c.importMes = 0;
+  c.tarifaMes = 0;
+  c.exportUnMes = zeroBens();
+  c.importUnMes = zeroBens();
+}
+
+/** Oferta que sobrou no mercado local (Elo 1 ou Elo 2) que o mundo pode comprar. */
+interface OfertaExportavel {
+  empresa: Empresa | null;
+  agente?: Cidadao;
+  tipo?: 'graos' | 'minerio' | 'peixe' | 'bens';
+  estoqueInicial: number;
+  estoqueRestante: number;
+  baseSemImposto: number;
+}
+
+/** O mundo compra o que sobrou, de quem vende mais barato, enquanto o preço de fora compensar. */
+function exportarSobras(estado: EstadoSimulacao, ofertas: OfertaExportavel[], bloquearComida: boolean): void {
+  const c = comercioDe(estado);
+  const ordenadas = [...ofertas].sort((a, b) => a.baseSemImposto - b.baseSemImposto);
+  for (const of of ordenadas) {
+    const bem: BemComerciavel = of.tipo === 'peixe' || of.tipo === 'graos' ? 'graos' : of.tipo === 'minerio' ? 'minerio' : 'bens';
+    // Com fome na ilha, comida não sai (proibição de exportar em crise)
+    if (bem === 'graos' && bloquearComida) continue;
+    const preco = precoExportacao(estado, bem);
+    if (of.baseSemImposto > preco) continue;
+    // Quem planta guarda para comer; empresa guarda um pouco do estoque para o mercado local
+    const reserva = of.empresa ? Math.ceil(of.estoqueInicial * 0.25) : bem === 'graos' ? 6 : 1;
+    const cap = capacidadePortoDia(estado, bem);
+    while (of.estoqueRestante > reserva && c.usadoHoje[bem] < cap) {
+      of.estoqueRestante -= 1;
+      c.usadoHoje[bem] += 1;
+      c.exportMes += preco;
+      c.exportAcumulado += preco;
+      c.exportUnMes[bem] += 1;
+      if (of.empresa) {
+        of.empresa.caixa += preco;
+        of.empresa.receitaCiclo += preco;
+        of.empresa.estoqueProduto = Math.max(0, of.empresa.estoqueProduto - 1);
+        of.empresa.vendasDia += 1;
+      } else if (of.agente) {
+        const a = of.agente;
+        a.dinheiro += preco;
+        a.totalGanho += preco;
+        a.rendaAutonomaCiclo += preco;
+        if (of.tipo === 'graos') a.graos = Math.max(0, a.graos - 1);
+        else if (of.tipo === 'peixe') a.peixe = Math.max(0, (a.peixe ?? 0) - 1);
+        else if (of.tipo === 'minerio') a.minerio = Math.max(0, a.minerio - 1);
+        a.vendeuHoje += 1;
+      }
+    }
+  }
+}
+
+export function alterarTarifaImportacao(estadoAtual: EstadoSimulacao, pct: number): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  const novo = limitar(Math.round(pct), 0, 200);
+  if (novo !== (estado.tarifaImportacaoPct ?? TARIFA_IMPORTACAO_PADRAO)) {
+    estado.tarifaImportacaoPct = novo;
+    adicionarLog(estado, 'politica', `Dia ${estado.dia}: tarifa de importação fixada em ${novo}%.`);
+  }
+  return estado;
+}
+
 function executarUmDiaMutavel(
   estado: EstadoSimulacao,
   registrarPontoHistorico: boolean,
@@ -5300,6 +5498,11 @@ function executarUmDiaMutavel(
   estado.dia += 1;
   virarAnoImpostometro(estado);
   estado.rotasComerciais = [];
+  {
+    const ce = comercioDe(estado);
+    ce.usadoHoje = zeroBens();
+    if (estado.dia % 30 === 0) atualizarComercioMensal(estado);
+  }
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   if (vivos.length === 0) return;
 
@@ -6056,6 +6259,17 @@ function executarUmDiaMutavel(
 
     for (let k = 0; k < precisaComprar; k++) {
       const of = listaOfertas.find((o) => o.estoqueRestante >= 1 && emp.caixa >= o.precoVenda);
+      if (emp.setor === 'padaria' && !emp.porto && podeImportar(estado, 'graos')) {
+        const pImp = precoImportacao(estado, 'graos');
+        if ((!of || of.precoVenda > pImp) && emp.caixa >= pImp) {
+          emp.caixa -= pImp;
+          emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
+          emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, pImp);
+          emp.estoqueInsumo += 1;
+          registrarImportacao(estado, 'graos', pImp);
+          continue;
+        }
+      }
       if (!of) break;
 
       emp.caixa -= of.precoVenda;
@@ -6098,6 +6312,9 @@ function executarUmDiaMutavel(
       }
     }
   }
+
+  // Exportação: o mundo compra grão, peixe e minério que sobraram, se o preço de fora compensar
+  exportarSobras(estado, [...ofertasGraos, ...ofertasMinerio, ...ofertasPeixe], escassezReal || sinalAltaPreco);
 
   // Update Elo 1 margins dynamically: scarce raises margin, excess stock aggressively cuts price by 10%-20%!
   const maxMargemDinamica = Math.min(1.65, 0.65 + Math.max(0, indiceMonetario - 1) * 0.45);
@@ -6306,6 +6523,18 @@ function executarUmDiaMutavel(
     if (precisaBens > 0) {
       for (let k = 0; k < precisaBens; k++) {
         const of = listaBens.find((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * 1.15);
+        // Importa quando o bem de fora (com frete e tarifa) sai mais barato que o da fábrica local, ou não há fábrica
+        if (podeImportar(estado, 'bens')) {
+          const pImp = precoImportacao(estado, 'bens');
+          if ((!of || of.precoVenda > pImp) && loja.caixa >= pImp * 1.15) {
+            loja.caixa -= pImp;
+            loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + pImp;
+            loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, pImp);
+            loja.estoqueBens += 1;
+            registrarImportacao(estado, 'bens', pImp);
+            continue;
+          }
+        }
         if (!of) break;
         loja.caixa -= of.precoVenda;
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
@@ -6395,6 +6624,13 @@ function executarUmDiaMutavel(
       }
     }
   }
+
+  // Exportação de bens manufaturados que sobraram nas fábricas e ateliês
+  exportarSobras(
+    estado,
+    [...ofertasFabricas, ...ofertasLuxo],
+    false
+  );
 
   // Update Elo 2 profit margins & aggressive excess-stock markdowns (-10% to -20%)
   const maxMargemElo2 = Math.min(1.85, 0.75 + Math.max(0, indiceMonetario - 1) * 0.50);
@@ -9149,6 +9385,15 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c, filhosIds: [...c.filhosIds] })),
     casas: estadoAtual.casas?.map((h) => ({ ...h, moradoresIds: [...h.moradoresIds] })),
     lazerLocais: estadoAtual.lazerLocais?.map((l) => ({ ...l })),
+    comercio: estadoAtual.comercio
+      ? {
+          ...estadoAtual.comercio,
+          precoMundial: { ...estadoAtual.comercio.precoMundial },
+          exportUnMes: { ...estadoAtual.comercio.exportUnMes },
+          importUnMes: { ...estadoAtual.comercio.importUnMes },
+          usadoHoje: { ...estadoAtual.comercio.usadoHoje },
+        }
+      : undefined,
     fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
     calote: estadoAtual.calote ? { ...estadoAtual.calote } : undefined,
     arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ? { ...estadoAtual.arrecadacaoFiscal } : undefined,
