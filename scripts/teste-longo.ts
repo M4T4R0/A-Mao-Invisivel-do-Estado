@@ -29,6 +29,8 @@ let falhas = 0;
 for (let m = 0; m < MUNDOS; m++) {
   const modo = m % 2 === 0 ? 'padrao' : 'sobrevivencia';
   let s: EstadoSimulacao = criarEstadoInicial({ modo: modo as never });
+  // o jogo liga o custo de deslocamento por padrão (ônibus); TESTE_SEM_DESLOC=1 desliga
+  s.custoDeslocamento = process.env.TESTE_SEM_DESLOC !== "1";
   s = avancarDias(s, 365);
   const base = medir(s);
   let anosSelicAlta = 0;

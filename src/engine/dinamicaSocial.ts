@@ -99,6 +99,8 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   add('Vítima de crime', -ins.vitima);
   add('Insegurança', -ins.geral);
   add('Repressão', -(estado.repressaoPct ?? 0) * 0.1);
+  add('Conforto da casa', ((c.necMoradia ?? 60) - 60) * 0.12);
+  add('Roupas e bens', ((c.necBens ?? 60) - 60) * 0.08);
   add('Temperamento', (c.altruismo - 50) * 0.04);
   const alvo = limitar(BASE + itens.reduce((s, i) => s + i.valor, 0), 0, 100);
   return { base: BASE, itens, alvo };

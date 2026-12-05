@@ -22,6 +22,8 @@ import {
   Profissao,
   RotaComercial,
   TierSocial,
+  ViagemCaminhao,
+  LinhaOnibus,
 } from '../engine/simulation';
 import {
   alturaMundoPx,
@@ -57,6 +59,10 @@ interface SocietyCanvasProps {
   congelamentoAtivo: boolean;
   precoTeto: number;
   investimentoInfraPct: number;
+  /** Viagens de caminhão do dia (frete): o mapa desenha os caminhões e esconde os motoristas. */
+  viagensCaminhao?: ViagemCaminhao[];
+  /** Linhas de ônibus (lotação) do dia: o mapa desenha as vans e esconde os passageiros em trânsito. */
+  linhasOnibus?: LinhaOnibus[];
   investimentoSaudePct: number;
   investimentoEducacaoPct: number;
   tamanhoClassePoliticaPct: number;
@@ -415,12 +421,18 @@ function desenharTerrenoNaTela(
 }
 
 
-/** Estradas de terra: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita. */
+/**
+ * Estradas: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita.
+ * Com investimento em infraestrutura o Estado pavimenta esses caminhos, começando pelos mais movimentados.
+ * Trecho pavimentado fica pavimentado (o asfalto não some se o trânsito diminuir).
+ */
 function construirEstradas(
   largura: number,
   altura: number,
   trafego: number[],
-  grade: GradeMundo
+  grade: GradeMundo,
+  infraPct: number,
+  pavimentado: Uint8Array
 ): HTMLCanvasElement {
   // Mundos grandes: as estradas ficam num canvas menor, esticado na hora de desenhar
   const rs = Math.min(1, 3000 / largura);
@@ -440,8 +452,21 @@ function construirEstradas(
   const limite = Math.max(8, ref * 0.1);
   const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
   const agua = (px: number, py: number) => ehAguaEm(grade, px / largura, py / altura);
+  // Parte da malha que o Estado já pavimentou: 15% de infraestrutura asfalta só as vias principais; 60% asfalta tudo
+  const fracPav = Math.max(0, Math.min(1, (infraPct - 10) / 50));
+  if (fracPav > 0) {
+    const limitePav = limite + (ref - limite) * (1 - fracPav);
+    for (let i = 0; i < trafego.length; i++) if (trafego[i] >= limitePav) pavimentado[i] = 1;
+  }
+  const pav = (i: number) => fracPav > 0 && pavimentado[i] === 1;
   const ativo = (gx: number, gy: number) =>
-    gx >= 0 && gy >= 0 && gx < TRAFEGO_W && gy < TRAFEGO_H && trafego[gy * TRAFEGO_W + gx] >= limite;
+    gx >= 0 &&
+    gy >= 0 &&
+    gx < TRAFEGO_W &&
+    gy < TRAFEGO_H &&
+    (trafego[gy * TRAFEGO_W + gx] >= limite || pav(gy * TRAFEGO_W + gx));
+  // Largura do trecho (o asfalto tem largura mínima de rua)
+  const largCel = (i: number) => (pav(i) ? Math.max(3 * escala, larg(Math.max(trafego[i], limite))) : larg(trafego[i]));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const viz = [
@@ -450,40 +475,45 @@ function construirEstradas(
     [1, 1],
     [1, -1],
   ];
-  // Duas passadas: primeiro a borda escura (só nas largas), depois o piso de terra batida
-  for (let passada = 0; passada < 2; passada++) {
+  // Passadas: borda escura das largas e do asfalto, piso (terra batida ou asfalto) e faixa central do asfalto largo
+  for (let passada = 0; passada < 3; passada++) {
     for (let gy = 0; gy < TRAFEGO_H; gy++) {
       for (let gx = 0; gx < TRAFEGO_W; gx++) {
-        const t = trafego[gy * TRAFEGO_W + gx];
-        if (t < limite) continue;
+        const idx = gy * TRAFEGO_W + gx;
+        const t = trafego[idx];
+        const asfalto = pav(idx);
+        if (t < limite && !asfalto) continue;
         const px = (gx + 0.5) * cw;
         const py = (gy + 0.5) * ch;
         if (agua(px, py)) continue;
-        const w = larg(t);
+        const w = largCel(idx);
         const fino = w < 1.7 * escala;
-        const cor = fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
-        if (passada === 0 && w < 4.5 * escala) continue;
-        ctx.strokeStyle = passada === 0 ? '#5E4528' : cor;
+        const cor = asfalto ? '#4B5563' : fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
+        if (passada === 0 && !asfalto && w < 4.5 * escala) continue;
+        if (passada === 2 && (!asfalto || w < 5 * escala)) continue;
+        ctx.strokeStyle = passada === 0 ? (asfalto ? '#1F2937' : '#5E4528') : passada === 2 ? 'rgba(226,232,240,0.55)' : cor;
         ctx.fillStyle = ctx.strokeStyle;
-        const lw = passada === 0 ? w + 2 : w;
+        const lw = passada === 0 ? w + 2 : passada === 2 ? 0.7 : w;
         ctx.lineWidth = lw;
         let ligou = false;
         for (const [dx, dy] of viz) {
           const nx = gx + dx;
           const ny = gy + dy;
           if (!ativo(nx, ny)) continue;
+          // faixa central só liga asfalto com asfalto
+          if (passada === 2 && !pav(ny * TRAFEGO_W + nx)) continue;
           const qx = (nx + 0.5) * cw;
           const qy = (ny + 0.5) * ch;
           if (agua(qx, qy)) continue;
-          const w2 = larg(trafego[ny * TRAFEGO_W + nx]);
-          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : (w + w2) / 2;
+          const w2 = largCel(ny * TRAFEGO_W + nx);
+          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : passada === 2 ? 0.7 : (w + w2) / 2;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(qx, qy);
           ctx.stroke();
           ligou = true;
         }
-        if (!ligou) {
+        if (!ligou && passada !== 2) {
           ctx.beginPath();
           ctx.arc(px, py, lw / 2, 0, Math.PI * 2);
           ctx.fill();
@@ -559,6 +589,120 @@ function drawPixelBarco(
   for (let i = 0; i < 9; i++) {
     const larg = 8 - i;
     ctx.fillRect(viradoDireita ? x + sinal * 2 : x + sinal * 2 - larg, y - 16 + i, larg, 1);
+  }
+}
+
+const COR_CARGA: Record<string, string> = {
+  graos: '#FACC15',
+  peixe: '#38BDF8',
+  minerio: '#78716C',
+  comida: '#F97316',
+  bens: '#A78BFA',
+  combustivel: '#1F2937',
+};
+
+/** Carro de passeio visto de lado, pintado com a cor da roupa do dono. */
+function drawPixelCarro(ctx: CanvasRenderingContext2D, cx: number, cy: number, direita: boolean, cor: string, destaque: boolean) {
+  const x = Math.floor(cx);
+  const y = Math.floor(cy);
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.fillRect(x - 7, y + 3, 14, 2);
+  ctx.fillStyle = cor;
+  ctx.fillRect(x - 7, y - 2, 14, 4);
+  ctx.fillRect(direita ? x - 4 : x - 3, y - 5, 7, 3);
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(direita ? x + 1 : x - 3, y - 4, 2, 2);
+  ctx.fillRect(direita ? x - 3 : x + 1, y - 4, 2, 2);
+  ctx.fillStyle = '#FEF9C3';
+  ctx.fillRect(direita ? x + 6 : x - 7, y - 1, 1, 1);
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(x - 5, y + 2, 3, 2);
+  ctx.fillRect(x + 2, y + 2, 3, 2);
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 10, y - 9, 20, 15);
+    ctx.restore();
+  }
+}
+
+/** Lotação (van) vista de lado: carroceria amarela com janelas; cabeças nas janelas = passageiros. */
+function drawPixelVan(ctx: CanvasRenderingContext2D, cx: number, cy: number, direita: boolean, passageiros: number, destaque: boolean) {
+  const x = Math.floor(cx);
+  const y = Math.floor(cy);
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.fillRect(x - 9, y + 3, 18, 2);
+  ctx.fillStyle = '#EAB308';
+  ctx.fillRect(x - 9, y - 7, 18, 9);
+  ctx.fillStyle = '#A16207';
+  ctx.fillRect(x - 9, y, 18, 2);
+  // janelas
+  for (let i = 0; i < 4; i++) {
+    const wx = direita ? x - 8 + i * 4 : x + 5 - i * 4;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(wx, y - 5, 3, 3);
+    if (i < Math.ceil(passageiros / 2.5)) {
+      ctx.fillStyle = '#7C2D12';
+      ctx.fillRect(wx + 1, y - 4, 1, 2);
+    }
+  }
+  // para-brisa
+  ctx.fillStyle = '#E0F2FE';
+  ctx.fillRect(direita ? x + 7 : x - 9, y - 6, 2, 4);
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(x - 7, y + 2, 3, 2);
+  ctx.fillRect(x + 4, y + 2, 3, 2);
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 12, y - 11, 24, 17);
+    ctx.restore();
+  }
+}
+
+/** Caminhão de frete visto de lado: cabine, carroceria com a cor da carga (vazia na volta). */
+function drawPixelCaminhao(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  direita: boolean,
+  carga: string | null,
+  destaque: boolean,
+  corCabine = '#DC2626'
+) {
+  const x = Math.floor(cx);
+  const y = Math.floor(cy);
+  const s = direita ? 1 : -1;
+  // sombra
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.fillRect(x - 9, y + 3, 18, 2);
+  // carroceria (atrás da cabine)
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(direita ? x - 9 : x - 1, y - 5, 10, 7);
+  if (carga) {
+    ctx.fillStyle = COR_CARGA[carga] ?? '#E2E8F0';
+    ctx.fillRect(direita ? x - 8 : x, y - 7, 8, 4);
+  }
+  // cabine
+  ctx.fillStyle = corCabine;
+  ctx.fillRect(direita ? x + 1 : x - 7, y - 6, 6, 8);
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(direita ? x + 4 : x - 7, y - 5, 3, 3);
+  // rodas
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(x - 7 * s - 1, y + 2, 3, 2);
+  ctx.fillRect(x + 4 * s - 1, y + 2, 3, 2);
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 12, y - 11, 24, 17);
+    ctx.restore();
   }
 }
 
@@ -724,6 +868,108 @@ function drawPixelCompany(
     ctx.fillRect(x - 9, y - 3, 4, 4);
     ctx.fillRect(x - 2, y - 3, 4, 4);
     ctx.fillRect(x + 5, y - 3, 4, 4);
+  } else if (emp.setor === 'construtora') {
+    // Canteiro de obras: galpão, andaime e guindaste
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(x - 12, y - 6, 24, 13);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 13, y - 9, 26, 3);
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(x - 4, y + 1, 6, 6);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(x + 8, y - 22, 2, 16);
+    ctx.fillRect(x - 2, y - 22, 14, 2);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 1, y - 20, 1, 5);
+  } else if (emp.setor === 'restaurante') {
+    // Restaurante: fachada vermelha, toldo listrado, mesas e fumaça da cozinha
+    ctx.fillStyle = '#7F1D1D';
+    ctx.fillRect(x - 12, y - 8, 24, 15);
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#DC2626' : '#FEF2F2';
+      ctx.fillRect(x - 13 + i * 5.2, y - 12, 5.2, 4);
+    }
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(x - 9, y - 4, 5, 4);
+    ctx.fillRect(x + 4, y - 4, 5, 4);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(x - 2, y + 1, 4, 6);
+    ctx.fillStyle = 'rgba(226,232,240,0.5)';
+    const fum = Math.floor((time / 400 + x) % 3);
+    ctx.fillRect(x + 7, y - 17 - fum, 3, 3);
+  } else if (emp.setor === 'posto') {
+    // Posto: cobertura vermelha sobre duas bombas, lojinha atrás e placa de preço
+    ctx.fillStyle = '#E5E7EB';
+    ctx.fillRect(x - 13, y - 6, 12, 12);
+    ctx.fillStyle = '#93C5FD';
+    ctx.fillRect(x - 11, y - 3, 4, 3);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 6, y + 1, 2, 5);
+    ctx.fillStyle = '#B91C1C';
+    ctx.fillRect(x - 2, y - 14, 18, 3);
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillRect(x, y - 11, 1, 16);
+    ctx.fillRect(x + 13, y - 11, 1, 16);
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(x + 3, y - 2, 3, 6);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 8, y - 2, 3, 6);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x + 3, y - 1, 3, 1);
+    ctx.fillRect(x + 8, y - 1, 3, 1);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 16, y - 10, 1, 14);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x + 14, y - 13, 6, 4);
+  } else if (emp.setor === 'usina') {
+    // Usina termelétrica: galpão de concreto, duas chaminés soltando fumaça e um poste com fios
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillRect(x - 14, y - 8, 28, 15);
+    ctx.fillStyle = '#6B7280';
+    ctx.fillRect(x - 15, y - 11, 30, 4);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 10, y - 24, 4, 14);
+    ctx.fillRect(x - 3, y - 20, 4, 10);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(x - 10, y - 24, 4, 2);
+    ctx.fillRect(x - 3, y - 20, 4, 2);
+    const fum = Math.floor((time / 350 + x) % 4);
+    ctx.fillStyle = 'rgba(203,213,225,0.55)';
+    ctx.fillRect(x - 11 + fum, y - 29 - fum, 4, 3);
+    ctx.fillRect(x - 4 + ((fum + 2) % 4), y - 25 - ((fum + 2) % 4), 4, 3);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 4, y - 4, 7, 7);
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(x + 6, y - 3, 2, 3);
+    ctx.fillRect(x + 7, y - 1, 2, 3);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 13, y - 16, 1, 16);
+    ctx.fillRect(x + 11, y - 15, 5, 1);
+  } else if (emp.setor === 'transportadora') {
+    // Transportadora: galpão-garagem com portão de enrolar e um caminhão estacionado
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(x - 14, y - 8, 28, 15);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 15, y - 11, 30, 4);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(x - 11, y - 4, 10, 11);
+    ctx.fillStyle = '#94A3B8';
+    for (let i = 0; i < 4; i++) ctx.fillRect(x - 11, y - 3 + i * 3, 10, 1);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 1, y - 7, 11, 2);
+    drawPixelCaminhao(ctx, x + 7, y + 4, false, null, false);
+  } else if (emp.setor === 'servicos') {
+    // Prestadora: sobrado com placa e poste de barbearia
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(x - 12, y - 8, 24, 15);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 13, y - 12, 26, 5);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x - 6, y - 11, 12, 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 3, y, 6, 7);
+    ctx.fillStyle = (Math.floor(time / 300) % 2 === 0) ? '#DC2626' : '#2563EB';
+    ctx.fillRect(x + 8, y - 6, 2, 8);
   } else {
     // Luxury Guild / Corporation Hall (Purple & Gold)
     ctx.fillStyle = '#E2E8F0';
@@ -1429,6 +1675,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   congelamentoAtivo,
   precoTeto,
   investimentoInfraPct,
+  viagensCaminhao,
+  linhasOnibus,
   investimentoSaudePct,
   investimentoEducacaoPct,
   tamanhoClassePoliticaPct,
@@ -1491,7 +1739,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ruinasRef.current = ruinas;
   const trafegoRef = useRef<number[] | undefined>(trafego);
   trafegoRef.current = trafego;
-  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number }>({
+  // Trechos já pavimentados pelo Estado (persistem enquanto o mapa for o mesmo)
+  const pavimentoRef = useRef<Uint8Array | null>(null);
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number; infra?: number }>({
     canvas: null,
     ref: undefined,
     grade: null,
@@ -1647,6 +1897,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   const infraRef = useRef<number>(investimentoInfraPct);
   infraRef.current = investimentoInfraPct;
+  const viagensRef = useRef<ViagemCaminhao[]>([]);
+  viagensRef.current = viagensCaminhao ?? [];
+  const linhasRef = useRef<LinhaOnibus[]>([]);
+  linhasRef.current = linhasOnibus ?? [];
+  const rotasCaminhaoRef = useRef(new Map<string, { pts: { x: number; y: number }[]; ac: number[] }>());
 
   const saudeRef = useRef<number>(investimentoSaudePct);
   saudeRef.current = investimentoSaudePct;
@@ -1789,8 +2044,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         if (!tr) {
           er.canvas = null;
           er.ref = undefined;
-        } else if ((er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
-          er.canvas = construirEstradas(width, height, tr, terr);
+        } else if (
+          (er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height || er.infra !== infraRef.current) &&
+          time - er.t > 500
+        ) {
+          if (!pavimentoRef.current || pavimentoRef.current.length !== tr.length || er.grade !== terr) {
+            pavimentoRef.current = new Uint8Array(tr.length);
+          }
+          er.canvas = construirEstradas(width, height, tr, terr, infraRef.current, pavimentoRef.current);
+          er.infra = infraRef.current;
           er.ref = tr;
           er.grade = terr;
           er.w = width;
@@ -1824,7 +2086,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const list = cidadaosRef.current;
       const vivos = list.filter((c) => c.vivo);
 
-      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time, gradeRef.current);
+      // (as avenidas em cruz no centro saíram: o Estado pavimenta as trilhas que os mobs formaram)
 
       const temOficiais =
         politicaMetaRef.current.pol > 0 ||
@@ -2013,6 +2275,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         phase: number;
         /** Pescador no mar: desenhado dentro de um barco (0 = no cais) */
         barco: boolean;
+        /** Indo ou voltando do trabalho de carro: desenha o carro no lugar da pessoa. */
+        carro?: boolean;
       }
       const renderList: RenderAgent[] = [];
 
@@ -2265,6 +2529,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
 
         // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
+        if (c.onibusDia === diaRef.current && isMoving && !noBarco) escondidos.add(c.id);
         if (pontoRota?.dentro && !noBarco && (rtChegou ?? (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012))) escondidos.add(c.id);
 
         // Respiração leve, com frequência própria de cada um (só no desenho)
@@ -2279,10 +2544,85 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           cadencia: p.cadencia,
           phase: p.phase,
           barco: noBarco,
+          carro: c.carroDia === diaRef.current && isMoving && !noBarco,
         });
       }
 
       renderList.sort((a, b) => a.py - b.py);
+
+      // Lotação: vans levam os passageiros do bairro ao trabalho e voltam; motorista e passageiros vão dentro
+      {
+        const cacheRotas = rotasCaminhaoRef.current;
+        const g = gradeRef.current;
+        linhasRef.current.forEach((l, i) => {
+          escondidos.add(l.motoristaId);
+          const chave = `bus${l.ox.toFixed(3)},${l.oy.toFixed(3)}>${l.dx.toFixed(4)},${l.dy.toFixed(4)}`;
+          let r = cacheRotas.get(chave);
+          if (!r) {
+            const o = paraTerra(mapaTerra, l.ox, l.oy);
+            const d = paraTerra(mapaTerra, l.dx, l.dy);
+            const meio = g && !linhaLivre(g, o.x, o.y, d.x, d.y) ? acharCaminho(g, o.x, o.y, d.x, d.y) : null;
+            const pts = [o, ...(meio ?? []), d];
+            const ac: number[] = [0];
+            for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
+            r = { pts, ac };
+            cacheRotas.set(chave, r);
+          }
+          const total = r.ac[r.ac.length - 1];
+          const periodo = Math.max(8000, total * 80) + (i % 4) * 1500;
+          const fase = ((time / Math.max(0.25, velocidadeRef.current) + i * 2477) % periodo) / periodo;
+          // espera no ponto (0-0.08), vai (0.08-0.48), desembarque (0.48-0.56), volta (0.56-1)
+          const u = fase < 0.08 ? 0 : fase < 0.48 ? (fase - 0.08) / 0.4 : fase < 0.56 ? 1 : 1 - (fase - 0.56) / 0.44;
+          const alvo = total * u;
+          let k = 1;
+          while (k < r.ac.length - 1 && r.ac[k] < alvo) k++;
+          const seg = r.ac[k] - r.ac[k - 1];
+          const f = seg > 0 ? (alvo - r.ac[k - 1]) / seg : 0;
+          const x = (r.pts[k - 1].x + (r.pts[k].x - r.pts[k - 1].x) * f) * width;
+          const y = (r.pts[k - 1].y + (r.pts[k].y - r.pts[k - 1].y) * f) * height;
+          const dir = r.pts[k].x - r.pts[k - 1].x;
+          const indo = fase < 0.52;
+          drawPixelVan(ctx, x, y, indo ? dir >= 0 : dir < 0, indo ? Math.min(10, l.passageiros) : 0, selectedIdRef.current === l.motoristaId);
+        });
+      }
+
+      // Frete: caminhões indo do vendedor ao comprador e voltando; o motorista vai dentro
+      {
+        const viagens = viagensRef.current;
+        const cacheRotas = rotasCaminhaoRef.current;
+        if (cacheRotas.size > 300) cacheRotas.clear();
+        const g = gradeRef.current;
+        viagens.forEach((v, i) => {
+          escondidos.add(v.motoristaId);
+          const chave = `${v.ox.toFixed(4)},${v.oy.toFixed(4)}>${v.dx.toFixed(4)},${v.dy.toFixed(4)}`;
+          let r = cacheRotas.get(chave);
+          if (!r) {
+            const o = paraTerra(mapaTerra, v.ox, v.oy);
+            const d = paraTerra(mapaTerra, v.dx, v.dy);
+            const meio = g && !linhaLivre(g, o.x, o.y, d.x, d.y) ? acharCaminho(g, o.x, o.y, d.x, d.y) : null;
+            const pts = [o, ...(meio ?? []), d];
+            const ac: number[] = [0];
+            for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
+            r = { pts, ac };
+            cacheRotas.set(chave, r);
+          }
+          const total = r.ac[r.ac.length - 1];
+          const periodo = Math.max(9000, total * 90) + (i % 5) * 1700;
+          const fase = ((time / Math.max(0.25, velocidadeRef.current) + i * 3331) % periodo) / periodo;
+          // vai (0-0.45), descarrega (0.45-0.55), volta (0.55-1)
+          const u = fase < 0.45 ? fase / 0.45 : fase < 0.55 ? 1 : 1 - (fase - 0.55) / 0.45;
+          const alvo = total * u;
+          let k = 1;
+          while (k < r.ac.length - 1 && r.ac[k] < alvo) k++;
+          const seg = r.ac[k] - r.ac[k - 1];
+          const f = seg > 0 ? (alvo - r.ac[k - 1]) / seg : 0;
+          const x = (r.pts[k - 1].x + (r.pts[k].x - r.pts[k - 1].x) * f) * width;
+          const y = (r.pts[k - 1].y + (r.pts[k].y - r.pts[k - 1].y) * f) * height;
+          const dir = r.pts[k].x - r.pts[k - 1].x;
+          const indo = fase < 0.5;
+          drawPixelCaminhao(ctx, x, y, indo ? dir >= 0 : dir < 0, indo || fase < 0.55 ? v.bem : null, selectedIdRef.current === v.motoristaId, v.propria ? '#2563EB' : '#DC2626');
+        });
+      }
 
       for (const item of renderList) {
         const isHighlighted =
@@ -2309,6 +2649,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.restore();
         }
 
+        if (item.carro) {
+          drawPixelCarro(ctx, item.px, item.py, item.facingRight, item.c.aparencia.roupaCor, isHighlighted);
+          continue;
+        }
         if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);
         const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
         if (item.barco) {
@@ -2802,12 +3146,14 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
 
   const profLabel = (p: Profissao) =>
     p === 'fazendeiro'
-      ? 'Fazendeiro Autônomo (Elo 1)'
-      : p === 'garimpeiro'
-        ? 'Garimpeiro Autônomo (Elo 1)'
-        : p === 'comerciante'
-          ? 'Comerciante / Lojista (Elo 3)'
-          : 'Artesão Autônomo (Elo 2)';
+      ? 'Fazendeiro (Elo 1)'
+      : p === 'pescador'
+        ? 'Pescador (Elo 1)'
+        : p === 'garimpeiro'
+          ? 'Garimpeiro (Elo 1)'
+          : p === 'comerciante'
+            ? 'Comerciante / Lojista (Elo 3)'
+            : 'Artesão (Elo 2)';
 
   const selectedChainInfo = (() => {
     if (!selectedAgent) return null;
@@ -3062,7 +3408,20 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                 ) : (
                   <>
                     <div className="mt-1 text-xl font-semibold font-mono-tabular text-emerald-400">
-                      Autônomo
+                      {selectedAgent.profissao === 'comerciante'
+                        ? 'Empresário · Lojista'
+                        : selectedAgent.profissao === 'fazendeiro'
+                          ? 'Empresário · Fazendeiro'
+                          : selectedAgent.profissao === 'pescador'
+                            ? 'Empresário · Pescador'
+                            : selectedAgent.profissao === 'garimpeiro'
+                              ? 'Autônomo · Garimpeiro'
+                              : 'Autônomo · Artesão'}
+                    </div>
+                    <div className="text-[11px] text-emerald-300/80 font-mono-tabular">
+                      {selectedAgent.profissao === 'comerciante' || selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'pescador'
+                        ? 'Negócio próprio, ainda sem funcionários'
+                        : 'Vende o próprio serviço'}
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       Renda mês ant.: ${selectedAgent.rendaAutonomaUltimoMes.toFixed(0)} · Comida: {selectedAgent.comida.toFixed(1)} un.

@@ -12,6 +12,11 @@ import {
   alterarPrevidencia,
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
+  alterarTarifaImportacao,
+  alterarFreteFisico,
+  alterarTetoEnergia,
+  alterarImpostoCombustivel,
+  construirUsinaPublica,
   alterarPoliticaFiscal,
   darCalote,
   dividaPctPib,
@@ -48,6 +53,10 @@ import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
+import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
+import { FretePanel } from './components/FretePanel';
+import { EnergiaPanel } from './components/EnergiaPanel';
+import { CarrosPanel } from './components/CarrosPanel';
 import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
@@ -59,6 +68,7 @@ import { DividaPanel } from './components/DividaPanel';
 import { FichaMini } from './components/FichaMini';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
+import { Secao, SecoesProvider, TrilhoSecoes } from './components/Secoes';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
@@ -109,8 +119,9 @@ export default function App() {
   const [editandoMapa, setEditandoMapa] = useState(false);
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
   // Custo de deslocamento: a distância casa-trabalho tira horas do expediente (desligado = economia como sempre foi)
-  const [custoDesloc, setCustoDesloc] = useState(false);
-  const custoDeslocRef = useRef(false);
+  // Ligado por padrão desde os ônibus: a distância casa-trabalho custa horas (desligue no botão Deslocamento)
+  const [custoDesloc, setCustoDesloc] = useState(true);
+  const custoDeslocRef = useRef(true);
   custoDeslocRef.current = custoDesloc;
   const comFlag = (e: EstadoSimulacao): EstadoSimulacao =>
     e.custoDeslocamento === custoDeslocRef.current ? e : { ...e, custoDeslocamento: custoDeslocRef.current };
@@ -348,6 +359,26 @@ export default function App() {
 
   const handleEstatizar = useCallback((ids: number[], indenizacaoPct: number) => {
     setEstado((prev) => estatizarEmpresas(prev, ids, indenizacaoPct));
+  }, []);
+
+  const handleChangeTarifa = useCallback((pct: number) => {
+    setEstado((prev) => alterarTarifaImportacao(prev, pct));
+  }, []);
+
+  const handleConstruirUsina = useCallback(() => {
+    setEstado((prev) => construirUsinaPublica(prev));
+  }, []);
+
+  const handleTetoEnergia = useCallback((teto: number) => {
+    setEstado((prev) => alterarTetoEnergia(prev, teto));
+  }, []);
+
+  const handleImpostoCombustivel = useCallback((pct: number) => {
+    setEstado((prev) => alterarImpostoCombustivel(prev, pct));
+  }, []);
+
+  const handleToggleFrete = useCallback((ligado: boolean) => {
+    setEstado((prev) => alterarFreteFisico(prev, ligado));
   }, []);
 
   const handleChangePoliticaLazer = useCallback(
@@ -593,6 +624,8 @@ export default function App() {
           congelamentoAtivo={estado.congelamentoAtivo}
           precoTeto={estado.precoTeto}
           investimentoInfraPct={estado.investimentoInfraPct}
+          viagensCaminhao={estado.frete?.viagensHoje}
+          linhasOnibus={estado.frete?.linhasHoje}
           investimentoSaudePct={estado.investimentoSaudePct}
           investimentoEducacaoPct={estado.investimentoEducacaoPct}
           tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
@@ -876,10 +909,15 @@ export default function App() {
 
       {/* ================= Abaixo da dobra: controles ================= */}
       {!preparando && (
-        <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
+        <SecoesProvider>
+        <div className="mx-auto flex w-full max-w-[1640px] items-start gap-4 px-4 py-6 sm:px-6">
+        <main className="flex min-w-0 flex-1 flex-col gap-6">
+          <Secao id="indicadores">
           {painelIndicadores('')}
           <IndicadoresAvancados estado={estado} />
+          </Secao>
           <div id="ficha-cidadao" />
+          <Secao id="cidadao">
           <CitizenPanel
             cidadaos={estado.cidadaos}
             empresas={estado.empresas}
@@ -892,6 +930,7 @@ export default function App() {
             detalheSatisfacao={detalheSatisfacao}
             diaHoje={estado.dia}
           />
+          </Secao>
 
           <GovernmentPanel
             precoMedioComida={estado.precoMedioComida}
@@ -934,18 +973,44 @@ export default function App() {
             painelImpostos={
               <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
             }
-          >
-            <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
-            <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
-            <DividaPanel estado={estado} onCalote={handleCalote} />
-            <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
-            <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
-            <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
-            <CrimePanel estado={estado} onChange={handleChangeCrime} />
-            <SaudePanel estado={estado} onChange={handleChangeSaude} />
-            <CasaisPanel estado={estado} onChange={handleChangeCasais} />
-          </GovernmentPanel>
+            extras={{
+              fiscal: (
+                <>
+                  <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
+                  <DividaPanel estado={estado} onCalote={handleCalote} />
+                </>
+              ),
+              social: (
+                <>
+                  <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
+                  <SaudePanel estado={estado} onChange={handleChangeSaude} />
+                </>
+              ),
+              mercado: (
+                <>
+                  <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+                  <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
+                  <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+                </>
+              ),
+              infra: (
+                <>
+                  <FretePanel estado={estado} onToggle={handleToggleFrete} />
+                  <EnergiaPanel estado={estado} onConstruirUsina={handleConstruirUsina} onChangeTeto={handleTetoEnergia} />
+                  <CarrosPanel estado={estado} onChangeImposto={handleImpostoCombustivel} />
+                </>
+              ),
+              sociedade: (
+                <>
+                  <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
+                  <CrimePanel estado={estado} onChange={handleChangeCrime} />
+                  <CasaisPanel estado={estado} onChange={handleChangeCasais} />
+                </>
+              ),
+            }}
+          />
 
+          <Secao id="financas">
           <PublicFinancePanel
             orcamento={estado.ultimoOrcamento}
             dividaPublica={estado.dividaPublica}
@@ -959,15 +1024,23 @@ export default function App() {
             aposentadosVivos={resumo.aposentadosVivos}
             modoProgramaSocial={estado.modoProgramaSocial}
           />
+          </Secao>
 
+          <Secao id="graficos">
           <EconomicCharts
             historico={estado.historico}
             congelamentoAtivo={estado.congelamentoAtivo}
             precoTeto={estado.precoTeto}
           />
+          </Secao>
 
+          <Secao id="eventos">
           <EventLog logs={estado.logs} />
+          </Secao>
         </main>
+        <TrilhoSecoes />
+        </div>
+        </SecoesProvider>
       )}
 
       {mundosAberto && (

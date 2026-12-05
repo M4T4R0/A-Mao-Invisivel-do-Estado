@@ -71,6 +71,12 @@ const SETORES: { v: SetorEmpresa; l: string }[] = [
   { v: 'fabrica', l: 'Fábricas' },
   { v: 'luxo', l: 'Luxo' },
   { v: 'mercado', l: 'Mercados' },
+  { v: 'construtora', l: 'Construtoras' },
+  { v: 'servicos', l: 'Serviços' },
+  { v: 'restaurante', l: 'Restaurantes' },
+  { v: 'transportadora', l: 'Transportadoras' },
+  { v: 'usina', l: 'Usinas' },
+  { v: 'posto', l: 'Postos' },
 ];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');

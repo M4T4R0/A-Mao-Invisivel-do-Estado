@@ -77,10 +77,13 @@ function tratar(estado: EstadoSimulacao, c: Cidadao, vivos: Cidadao[], stats: { 
     c.ultimaAcao = `Tratado no posto de saúde (${d.nome})`;
     return;
   }
-  const preco = Math.max(1, (estado.precoMedioComida || 4) * 4);
+  const preco = Math.max(1, (estado.precoMedioComida || 1.76) * 2.5 * 4);
   if (c.dinheiro >= preco) {
     c.dinheiro -= preco;
     c.totalGasto += preco;
+    // Orçamento das famílias (sem importar a função, para não criar dependência circular)
+    if (!estado.gastoFamiliasCiclo) estado.gastoFamiliasCiclo = {};
+    estado.gastoFamiliasCiclo.saude = (estado.gastoFamiliasCiclo.saude ?? 0) + preco;
     const medicos = vivos.filter((x) => x.cargo === 'Servidor Público' && x.id !== c.id);
     const recebem = medicos.length > 0 ? medicos : vivos.filter((x) => x.id !== c.id);
     if (recebem.length > 0) {

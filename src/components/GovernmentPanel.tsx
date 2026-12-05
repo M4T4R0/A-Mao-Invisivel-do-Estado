@@ -18,6 +18,7 @@ import {
 } from '../engine/simulation';
 
 import { InfoTip } from './InfoTip';
+import { Secao, type IdSecao } from './Secoes';
 
 interface GovernmentPanelProps {
   precoMedioComida: number;
@@ -52,8 +53,10 @@ interface GovernmentPanelProps {
   investimentoInfraPct: number;
   /** Preço da comida no mercado negro (0 = não existe) */
   precoMercadoNegro?: number;
-  /** Seções extras renderizadas no fim da grade (ex.: painel dos bancos) */
+  /** Conteúdo extra no fim do painel */
   children?: React.ReactNode;
+  /** Painéis extras de cada seção (Banco Central, bancos, comércio exterior...) */
+  extras?: Partial<Record<IdSecao, React.ReactNode>>;
   /** Modo fiscal avançado ligado: a cascata é substituída pelo IVA. */
   modoFiscalAvancado?: boolean;
   /** Painel dos impostos avançados (fica ao lado do imposto em cascata). */
@@ -120,6 +123,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   servidoresVivos,
   precoMercadoNegro = 0,
   children,
+  extras = {},
   modoFiscalAvancado = false,
   painelImpostos,
   impressaoPendente = 0,
@@ -155,287 +159,8 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
         </p>
       </div>
 
-      <div className="p-5 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
-        {/* 1. Classe Política (Custo de Representação) */}
-        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Landmark className="w-4 h-4 text-rose-400 shrink-0" />
-              <h3 className="text-sm font-medium text-slate-100">
-                <InfoTip ajuda="classePolitica">Classe Política</InfoTip>
-              </h3>
-            </div>
-            <span className="font-mono-tabular text-xs text-slate-300">
-              {politicosVivos} eleito(s)
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="polTamanho" className="text-slate-300">
-                Tamanho (% da população)
-              </InfoTip>
-              <span className="font-mono-tabular text-rose-300 font-semibold">
-                {tamanhoClassePoliticaPct.toFixed(1)}%
-              </span>
-            </div>
-            <input
-              id="pol-size-slider"
-              type="range"
-              min={0}
-              max={5}
-              step={0.5}
-              value={tamanhoClassePoliticaPct}
-              onChange={(e) =>
-                onChangeClassePolitica(Number(e.target.value), salarioPoliticoRelativoPct)
-              }
-              className="econ-slider"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="polSalario" className="text-slate-300">
-                Salário Político vs. Privado
-              </InfoTip>
-              <span className="font-mono-tabular text-amber-300 font-semibold">
-                {salarioPoliticoRelativoPct >= 0
-                  ? `+${salarioPoliticoRelativoPct}%`
-                  : `${salarioPoliticoRelativoPct}%`}{' '}
-                <span className="text-slate-400 font-normal">(${salPoliticoEst}/mês)</span>
-              </span>
-            </div>
-            <input
-              id="pol-wage-slider"
-              type="range"
-              min={-50}
-              max={1000}
-              step={10}
-              value={salarioPoliticoRelativoPct}
-              onChange={(e) =>
-                onChangeClassePolitica(tamanhoClassePoliticaPct, Number(e.target.value))
-              }
-              className="econ-slider"
-            />
-            <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono-tabular">
-              <span>-50%</span>
-              <span>Base privada: ${salRefPrivado}/mês</span>
-              <span>+1000%</span>
-            </div>
-          </div>
-        </section>
-
-        {/* 2. Concurso Público Orgânico e Funcionalismo */}
-        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-sky-400 shrink-0" />
-              <h3 className="text-sm font-medium text-slate-100">
-                <InfoTip ajuda="funcionalismo">Concurso & Funcionalismo</InfoTip>
-              </h3>
-            </div>
-            <span className="font-mono-tabular text-xs text-slate-300">
-              {servidoresVivos} servidor(es)
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="servMeta" className="text-slate-300">
-                Meta de Servidores (% ativos)
-              </InfoTip>
-              <span className="font-mono-tabular text-sky-300 font-semibold">
-                {metaFuncionalismoPct}%
-              </span>
-            </div>
-            <input
-              id="serv-meta-slider"
-              type="range"
-              min={0}
-              max={40}
-              step={1}
-              value={metaFuncionalismoPct}
-              onChange={(e) =>
-                onChangeFuncionalismo(Number(e.target.value), premioSalarialPublicoPct)
-              }
-              className="econ-slider"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="servPremio" className="text-slate-300">
-                Prêmio Salarial Público
-              </InfoTip>
-              <span
-                className={`font-mono-tabular font-semibold ${
-                  premioSalarialPublicoPct > 0 ? 'text-emerald-300' : 'text-slate-300'
-                }`}
-              >
-                {premioSalarialPublicoPct >= 0
-                  ? `+${premioSalarialPublicoPct}%`
-                  : `${premioSalarialPublicoPct}%`}{' '}
-                <span className="text-slate-400 font-normal">(${salServidorEst}/mês)</span>
-              </span>
-            </div>
-            <input
-              id="serv-premio-slider"
-              type="range"
-              min={-30}
-              max={100}
-              step={5}
-              value={premioSalarialPublicoPct}
-              onChange={(e) =>
-                onChangeFuncionalismo(metaFuncionalismoPct, Number(e.target.value))
-              }
-              className="econ-slider"
-            />
-            <div className="text-[11px] text-slate-400">
-              {premioSalarialPublicoPct > 0
-                ? 'Prêmio positivo atrai talentos e ambiciosos do setor privado para a prova.'
-                : 'Sem prêmio positivo, apenas alto altruísmo ou desempregados prestam concurso.'}
-            </div>
-          </div>
-        </section>
-
-        {/* 3. Programas Sociais & Previdência */}
-        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <HandCoins className="w-4 h-4 text-amber-400 shrink-0" />
-              <h3 className="text-sm font-medium text-slate-100">
-                <InfoTip ajuda="programasSociais">Programas Sociais</InfoTip>
-              </h3>
-            </div>
-          </div>
-
-          <div className="text-xs text-slate-300">
-            <InfoTip ajuda="modoSocial">Modo do programa</InfoTip>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
-            {MODOS_PROGRAMA_SOCIAL.map((m) => (
-              <button
-                key={m.valor}
-                type="button"
-                onClick={() => onChangeProgramaSocialConfig(m.valor, valorBeneficioSocialPct)}
-                className={`py-1.5 px-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                  modoProgramaSocial === m.valor
-                    ? 'bg-amber-400 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800/70'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="beneficio" className="text-slate-300">
-                Valor do Benefício (% Sal. Privado)
-              </InfoTip>
-              <span className="font-mono-tabular text-amber-300 font-semibold">
-                {valorBeneficioSocialPct}%{' '}
-                <span className="text-slate-400 font-normal">(${valorBeneficioEst}/mês)</span>
-              </span>
-            </div>
-            <input
-              id="social-benefit-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={valorBeneficioSocialPct}
-              onChange={(e) =>
-                onChangeProgramaSocialConfig(modoProgramaSocial, Number(e.target.value))
-              }
-              className="econ-slider"
-            />
-          </div>
-        </section>
-
-        {/* 4. Serviços Públicos (Saúde, Educação, Infraestrutura) */}
-        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
-          <h3 className="text-sm font-medium text-slate-100">
-                <InfoTip ajuda="servicosPublicos">Investimento em Serviços Públicos</InfoTip>
-              </h3>
-
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="saude" className="flex items-center gap-1.5 text-slate-300">
-                <HeartPulse className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Saúde Pública (longevidade)</span>
-              </InfoTip>
-              <span className="font-mono-tabular text-emerald-300 font-semibold">
-                {investimentoSaudePct}%
-              </span>
-            </div>
-            <input
-              id="health-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={investimentoSaudePct}
-              onChange={(e) =>
-                onChangeServicosPublicos({ investimentoSaudePct: Number(e.target.value) })
-              }
-              className="econ-slider"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="educacao" className="flex items-center gap-1.5 text-slate-300">
-                <GraduationCap className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Educação (habilidade &lt;16a)</span>
-              </InfoTip>
-              <span className="font-mono-tabular text-cyan-300 font-semibold">
-                {investimentoEducacaoPct}%
-              </span>
-            </div>
-            <input
-              id="edu-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={investimentoEducacaoPct}
-              onChange={(e) =>
-                onChangeServicosPublicos({ investimentoEducacaoPct: Number(e.target.value) })
-              }
-              className="econ-slider"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between text-xs">
-              <InfoTip ajuda="infra" className="flex items-center gap-1.5 text-slate-300">
-                <Building2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Infraestrutura (produtividade)</span>
-              </InfoTip>
-              <span className="font-mono-tabular text-indigo-300 font-semibold">
-                {investimentoInfraPct}%{' '}
-                <span className="text-slate-400 font-normal">
-                  ({(1 + 0.45 * (investimentoInfraPct / 100)).toFixed(2)}x)
-                </span>
-              </span>
-            </div>
-            <input
-              id="infra-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={investimentoInfraPct}
-              onChange={(e) =>
-                onChangeServicosPublicos({ investimentoInfraPct: Number(e.target.value) })
-              }
-              className="econ-slider"
-            />
-          </div>
-        </section>
-
+      <div className="flex flex-col gap-6 p-5">
+        <Secao id="fiscal" grade>
         {/* 5. Tributação & Intervenção Monetária */}
         <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
           <div className="flex items-center justify-between">
@@ -604,6 +329,309 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
         </section>
 
         {painelImpostos}
+
+        {extras.fiscal}
+        </Secao>
+
+        <Secao id="estado" grade>
+        {/* 1. Classe Política (Custo de Representação) */}
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-rose-400 shrink-0" />
+              <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="classePolitica">Classe Política</InfoTip>
+              </h3>
+            </div>
+            <span className="font-mono-tabular text-xs text-slate-300">
+              {politicosVivos} eleito(s)
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="polTamanho" className="text-slate-300">
+                Tamanho (% da população)
+              </InfoTip>
+              <span className="font-mono-tabular text-rose-300 font-semibold">
+                {tamanhoClassePoliticaPct.toFixed(1)}%
+              </span>
+            </div>
+            <input
+              id="pol-size-slider"
+              type="range"
+              min={0}
+              max={5}
+              step={0.5}
+              value={tamanhoClassePoliticaPct}
+              onChange={(e) =>
+                onChangeClassePolitica(Number(e.target.value), salarioPoliticoRelativoPct)
+              }
+              className="econ-slider"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="polSalario" className="text-slate-300">
+                Salário Político vs. Privado
+              </InfoTip>
+              <span className="font-mono-tabular text-amber-300 font-semibold">
+                {salarioPoliticoRelativoPct >= 0
+                  ? `+${salarioPoliticoRelativoPct}%`
+                  : `${salarioPoliticoRelativoPct}%`}{' '}
+                <span className="text-slate-400 font-normal">(${salPoliticoEst}/mês)</span>
+              </span>
+            </div>
+            <input
+              id="pol-wage-slider"
+              type="range"
+              min={-50}
+              max={1000}
+              step={10}
+              value={salarioPoliticoRelativoPct}
+              onChange={(e) =>
+                onChangeClassePolitica(tamanhoClassePoliticaPct, Number(e.target.value))
+              }
+              className="econ-slider"
+            />
+            <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono-tabular">
+              <span>-50%</span>
+              <span>Base privada: ${salRefPrivado}/mês</span>
+              <span>+1000%</span>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Concurso Público Orgânico e Funcionalismo */}
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-sky-400 shrink-0" />
+              <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="funcionalismo">Concurso & Funcionalismo</InfoTip>
+              </h3>
+            </div>
+            <span className="font-mono-tabular text-xs text-slate-300">
+              {servidoresVivos} servidor(es)
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="servMeta" className="text-slate-300">
+                Meta de Servidores (% ativos)
+              </InfoTip>
+              <span className="font-mono-tabular text-sky-300 font-semibold">
+                {metaFuncionalismoPct}%
+              </span>
+            </div>
+            <input
+              id="serv-meta-slider"
+              type="range"
+              min={0}
+              max={40}
+              step={1}
+              value={metaFuncionalismoPct}
+              onChange={(e) =>
+                onChangeFuncionalismo(Number(e.target.value), premioSalarialPublicoPct)
+              }
+              className="econ-slider"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="servPremio" className="text-slate-300">
+                Prêmio Salarial Público
+              </InfoTip>
+              <span
+                className={`font-mono-tabular font-semibold ${
+                  premioSalarialPublicoPct > 0 ? 'text-emerald-300' : 'text-slate-300'
+                }`}
+              >
+                {premioSalarialPublicoPct >= 0
+                  ? `+${premioSalarialPublicoPct}%`
+                  : `${premioSalarialPublicoPct}%`}{' '}
+                <span className="text-slate-400 font-normal">(${salServidorEst}/mês)</span>
+              </span>
+            </div>
+            <input
+              id="serv-premio-slider"
+              type="range"
+              min={-30}
+              max={100}
+              step={5}
+              value={premioSalarialPublicoPct}
+              onChange={(e) =>
+                onChangeFuncionalismo(metaFuncionalismoPct, Number(e.target.value))
+              }
+              className="econ-slider"
+            />
+            <div className="text-[11px] text-slate-400">
+              {premioSalarialPublicoPct > 0
+                ? 'Prêmio positivo atrai talentos e ambiciosos do setor privado para a prova.'
+                : 'Sem prêmio positivo, apenas alto altruísmo ou desempregados prestam concurso.'}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Serviços Públicos (Saúde, Educação, Infraestrutura) */}
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
+          <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="servicosPublicos">Investimento em Serviços Públicos</InfoTip>
+              </h3>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="saude" className="flex items-center gap-1.5 text-slate-300">
+                <HeartPulse className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Saúde Pública (longevidade)</span>
+              </InfoTip>
+              <span className="font-mono-tabular text-emerald-300 font-semibold">
+                {investimentoSaudePct}%
+              </span>
+            </div>
+            <input
+              id="health-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={investimentoSaudePct}
+              onChange={(e) =>
+                onChangeServicosPublicos({ investimentoSaudePct: Number(e.target.value) })
+              }
+              className="econ-slider"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="educacao" className="flex items-center gap-1.5 text-slate-300">
+                <GraduationCap className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Educação (habilidade &lt;16a)</span>
+              </InfoTip>
+              <span className="font-mono-tabular text-cyan-300 font-semibold">
+                {investimentoEducacaoPct}%
+              </span>
+            </div>
+            <input
+              id="edu-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={investimentoEducacaoPct}
+              onChange={(e) =>
+                onChangeServicosPublicos({ investimentoEducacaoPct: Number(e.target.value) })
+              }
+              className="econ-slider"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="infra" className="flex items-center gap-1.5 text-slate-300">
+                <Building2 className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Infraestrutura (produtividade)</span>
+              </InfoTip>
+              <span className="font-mono-tabular text-indigo-300 font-semibold">
+                {investimentoInfraPct}%{' '}
+                <span className="text-slate-400 font-normal">
+                  ({(1 + 0.45 * (investimentoInfraPct / 100)).toFixed(2)}x)
+                </span>
+              </span>
+            </div>
+            <input
+              id="infra-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={investimentoInfraPct}
+              onChange={(e) =>
+                onChangeServicosPublicos({ investimentoInfraPct: Number(e.target.value) })
+              }
+              className="econ-slider"
+            />
+          </div>
+        </section>
+
+        {extras.estado}
+        </Secao>
+
+        <Secao id="social" grade>
+        {/* 3. Programas Sociais & Previdência */}
+        <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <HandCoins className="w-4 h-4 text-amber-400 shrink-0" />
+              <h3 className="text-sm font-medium text-slate-100">
+                <InfoTip ajuda="programasSociais">Programas Sociais</InfoTip>
+              </h3>
+            </div>
+          </div>
+
+          <div className="text-xs text-slate-300">
+            <InfoTip ajuda="modoSocial">Modo do programa</InfoTip>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0B0F17] border border-slate-800 rounded-lg">
+            {MODOS_PROGRAMA_SOCIAL.map((m) => (
+              <button
+                key={m.valor}
+                type="button"
+                onClick={() => onChangeProgramaSocialConfig(m.valor, valorBeneficioSocialPct)}
+                className={`py-1.5 px-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  modoProgramaSocial === m.valor
+                    ? 'bg-amber-400 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:bg-slate-800/70'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <InfoTip ajuda="beneficio" className="text-slate-300">
+                Valor do Benefício (% Sal. Privado)
+              </InfoTip>
+              <span className="font-mono-tabular text-amber-300 font-semibold">
+                {valorBeneficioSocialPct}%{' '}
+                <span className="text-slate-400 font-normal">(${valorBeneficioEst}/mês)</span>
+              </span>
+            </div>
+            <input
+              id="social-benefit-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={valorBeneficioSocialPct}
+              onChange={(e) =>
+                onChangeProgramaSocialConfig(modoProgramaSocial, Number(e.target.value))
+              }
+              className="econ-slider"
+            />
+          </div>
+        </section>
+
+        {extras.social}
+        </Secao>
+
+        <Secao id="mercado" grade>
+        {extras.mercado}
+        </Secao>
+
+        <Secao id="infra" grade>
+        {extras.infra}
+        </Secao>
+
+        <Secao id="sociedade" grade>
+        {extras.sociedade}
+        </Secao>
 
         {children}
       </div>
