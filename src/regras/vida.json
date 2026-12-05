@@ -102,5 +102,39 @@
     "ambicaoSorteio": 50,
     "altruismoBase": 30,
     "altruismoSorteio": 55
+  },
+  "fecundidade": {
+    "escassezCrisePct": 15,
+    "escassezCriseCongeladoPct": 10,
+    "precoRealAlto": 7.2,
+    "baseHabilidadeAlta": 65,
+    "baseAltaMinimo": 1.5,
+    "baseAltaVariacao": 0.5,
+    "baseHabilidadeMedia": 48,
+    "baseFaixaHabilidade": 17,
+    "baseMediaInicio": 4.5,
+    "baseMediaQueda": 2.7,
+    "baseMediaVariacao": 0.6,
+    "baseHabilidadeBaixa": 20,
+    "baseCriseMinimo": 7.0,
+    "baseCriseVariacao": 4.0,
+    "basePadraoMinimo": 4.0,
+    "basePadraoVariacao": 2.0,
+    "dinastiaMinimo": 4.0,
+    "dinastiaVariacao": 3.0,
+    "focadoSemFilhosAte": 0.45,
+    "classeMediaMinimo": 1.4,
+    "classeMediaEsforco": 0.4,
+    "classeMediaVariacao": 0.1
+  },
+  "congelamento": {
+    "razaoInicio": 0.7,
+    "razaoFaixa": 0.3
+  },
+  "salarioReferencia": {
+    "pisoComDados": 80,
+    "pisoSemDados": 120,
+    "padrao": 195,
+    "indiceMinimo": 0.85
   }
 }

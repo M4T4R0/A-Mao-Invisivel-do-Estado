@@ -719,6 +719,40 @@ export interface Regras {
     };
   };
   vida: {
+    fecundidade: {
+      escassezCrisePct: number;
+      escassezCriseCongeladoPct: number;
+      precoRealAlto: number;
+      baseHabilidadeAlta: number;
+      baseAltaMinimo: number;
+      baseAltaVariacao: number;
+      baseHabilidadeMedia: number;
+      baseFaixaHabilidade: number;
+      baseMediaInicio: number;
+      baseMediaQueda: number;
+      baseMediaVariacao: number;
+      baseHabilidadeBaixa: number;
+      baseCriseMinimo: number;
+      baseCriseVariacao: number;
+      basePadraoMinimo: number;
+      basePadraoVariacao: number;
+      dinastiaMinimo: number;
+      dinastiaVariacao: number;
+      focadoSemFilhosAte: number;
+      classeMediaMinimo: number;
+      classeMediaEsforco: number;
+      classeMediaVariacao: number;
+    };
+    congelamento: {
+      razaoInicio: number;
+      razaoFaixa: number;
+    };
+    salarioReferencia: {
+      pisoComDados: number;
+      pisoSemDados: number;
+      padrao: number;
+      indiceMinimo: number;
+    };
     casas: {
       folgaComidaRefeicoes: number;
     };
@@ -2111,6 +2145,40 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   vida: g('Vida: obra da casa, fome, herança, nascimentos e imigração', {
+    fecundidade: g('Quantos filhos cada mulher quer ter', {
+      escassezCrisePct: n('Escassez de comida (%) a partir da qual há crise.', 0, 100),
+      escassezCriseCongeladoPct: n('Escassez (%) que já é crise com preços congelados.', 0, 100),
+      precoRealAlto: n('Preço real da comida a partir do qual há crise.', 0, 1000),
+      baseHabilidadeAlta: n('Habilidade a partir da qual a mulher da base tem poucos filhos.', 0, 100),
+      baseAltaMinimo: n('Filhos desejados: mínimo.', 0, 20),
+      baseAltaVariacao: n('Filhos: variação individual.', 0, 20),
+      baseHabilidadeMedia: n('Habilidade a partir da qual a fecundidade começa a cair.', 0, 100),
+      baseFaixaHabilidade: n('Pontos de habilidade até a queda completa.', 1, 100),
+      baseMediaInicio: n('Filhos desejados no início da faixa.', 0, 20),
+      baseMediaQueda: n('Queda ao longo da faixa.', 0, 20),
+      baseMediaVariacao: n('Variação individual.', 0, 20),
+      baseHabilidadeBaixa: n('Habilidade abaixo da qual a base tem muitos filhos.', 0, 100),
+      baseCriseMinimo: n('Filhos desejados na crise ou com pouca instrução: mínimo.', 0, 20),
+      baseCriseVariacao: n('Variação individual.', 0, 20),
+      basePadraoMinimo: n('Filhos desejados padrão da base: mínimo.', 0, 20),
+      basePadraoVariacao: n('Variação individual.', 0, 20),
+      dinastiaMinimo: n('Filhos desejados nas dinastias da elite: mínimo.', 0, 20),
+      dinastiaVariacao: n('Variação individual.', 0, 20),
+      focadoSemFilhosAte: fracao('Elite focada: abaixo desta variação individual não tem filhos.'),
+      classeMediaMinimo: n('Filhos desejados da classe trabalhadora e média: mínimo.', 0, 20),
+      classeMediaEsforco: n('Redução por esforço no trabalho.', 0, 20),
+      classeMediaVariacao: n('Variação individual.', 0, 20),
+    }),
+    congelamento: g('Viabilidade do comércio sob congelamento', {
+      razaoInicio: n('Razão teto/custo abaixo da qual o comércio para de repor.', 0, 10),
+      razaoFaixa: n('Faixa da razão até a viabilidade total.', 0.01, 10),
+    }),
+    salarioReferencia: g('Salário de referência do setor privado', {
+      pisoComDados: n('Piso do salário de referência quando há assalariados.', 0, 100000),
+      pisoSemDados: n('Piso do salário de referência sem assalariados.', 0, 100000),
+      padrao: n('Salário de referência sem assalariados (antes do índice).', 0, 100000),
+      indiceMinimo: n('Índice monetário mínimo usado.', 0, 10),
+    }),
     casas: g('Obra da casa própria', {
       folgaComidaRefeicoes: n('Dinheiro de reserva para comida (em refeições) depois da obra.', 0, 1000),
     }),

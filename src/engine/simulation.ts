@@ -2336,36 +2336,36 @@ function calcularMetaFecundidadeMulher(
       Math.max(1, estado.cidadaos.filter((c) => c.vivo).length * estado.dinheiroPerCapitaBase)
   );
   const precoReal = precoAtual / Math.max(1, indiceMonetario);
-  const criseOuPrecoAlto = escassezPctAtual >= 15 || precoReal >= 7.2 || estado.congelamentoAtivo && escassezPctAtual >= 10;
+  const criseOuPrecoAlto = escassezPctAtual >= R.vida.fecundidade.escassezCrisePct || precoReal >= R.vida.fecundidade.precoRealAlto || estado.congelamentoAtivo && escassezPctAtual >= R.vida.fecundidade.escassezCriseCongeladoPct;
 
   if (mulher.tier === 'Base da Pirâmide') {
     // Education-driven Demographic Transition: as skill/education rises, Base fertility drops smoothly toward 1.5-2.0
-    if (mulher.habilidade >= 65) {
-      return Number((1.5 + variacaoIndividual * 0.5).toFixed(2));
+    if (mulher.habilidade >= R.vida.fecundidade.baseHabilidadeAlta) {
+      return Number((R.vida.fecundidade.baseAltaMinimo + variacaoIndividual * R.vida.fecundidade.baseAltaVariacao).toFixed(2));
     }
-    if (mulher.habilidade >= 48) {
-      const t = (mulher.habilidade - 48) / 17; // 0..1
-      const baseMedia = 4.5 - t * 2.7;
-      return Number((baseMedia + variacaoIndividual * 0.6).toFixed(2));
+    if (mulher.habilidade >= R.vida.fecundidade.baseHabilidadeMedia) {
+      const t = (mulher.habilidade - R.vida.fecundidade.baseHabilidadeMedia) / R.vida.fecundidade.baseFaixaHabilidade; // 0..1
+      const baseMedia = R.vida.fecundidade.baseMediaInicio - t * R.vida.fecundidade.baseMediaQueda;
+      return Number((baseMedia + variacaoIndividual * R.vida.fecundidade.baseMediaVariacao).toFixed(2));
     }
-    if (mulher.habilidade < 20 || criseOuPrecoAlto) {
+    if (mulher.habilidade < R.vida.fecundidade.baseHabilidadeBaixa || criseOuPrecoAlto) {
       // Very low education (<20) or crisis/high prices -> 7 to 11 children/woman survival strategy
-      return Number((7.0 + variacaoIndividual * 4.0).toFixed(2));
+      return Number((R.vida.fecundidade.baseCriseMinimo + variacaoIndividual * R.vida.fecundidade.baseCriseVariacao).toFixed(2));
     }
     // Standard Base da Pirâmide -> 4 to 6 children/woman
-    return Number((4.0 + variacaoIndividual * 2.0).toFixed(2));
+    return Number((R.vida.fecundidade.basePadraoMinimo + variacaoIndividual * R.vida.fecundidade.basePadraoVariacao).toFixed(2));
   }
 
   if (mulher.tier === 'Elite' || mulher.tier === 'Magnatas') {
     if (mulher.perfilFamiliar === 'Dinastia') {
-      return Number((4.0 + variacaoIndividual * 3.0).toFixed(2)); // 4 to 7
+      return Number((R.vida.fecundidade.dinastiaMinimo + variacaoIndividual * R.vida.fecundidade.dinastiaVariacao).toFixed(2)); // 4 to 7
     }
-    return Number((variacaoIndividual < 0.45 ? 0 : 1).toFixed(2)); // 0 to 1
+    return Number((variacaoIndividual < R.vida.fecundidade.focadoSemFilhosAte ? 0 : 1).toFixed(2)); // 0 to 1
   }
 
   // Classe Trabalhadora & Classe Média Alta -> 1.4 to 1.9, lower with higher effort at work
   const fatorEsforco = 1 - Math.max(0, Math.min(1, mulher.esforco / 100));
-  return Number((1.4 + fatorEsforco * 0.4 + variacaoIndividual * 0.1).toFixed(2));
+  return Number((R.vida.fecundidade.classeMediaMinimo + fatorEsforco * R.vida.fecundidade.classeMediaEsforco + variacaoIndividual * R.vida.fecundidade.classeMediaVariacao).toFixed(2));
 }
 
 function calcularTaxaFecundidadeTotal(
@@ -2404,7 +2404,7 @@ function calcularViabilidadeCongelamento(
 ): number {
   if (!estado.congelamentoAtivo) return 1;
   const razao = estado.precoTeto / Math.max(0.01, custoReposicaoComida);
-  return Math.max(0, Math.min(1, (razao - 0.7) / 0.3));
+  return Math.max(0, Math.min(1, (razao - R.vida.congelamento.razaoInicio) / R.vida.congelamento.razaoFaixa));
 }
 
 function adicionarLog(
@@ -2451,9 +2451,9 @@ function calcularSalarioReferenciaPrivado(
   );
   if (assPriv.length > 0) {
     const soma = assPriv.reduce((s, c) => s + c.salarioMensal, 0);
-    return Math.max(80, Math.round(soma / assPriv.length));
+    return Math.max(R.vida.salarioReferencia.pisoComDados, Math.round(soma / assPriv.length));
   }
-  return Math.max(120, Math.round(195 * Math.max(0.85, pressaoMonetaria)));
+  return Math.max(R.vida.salarioReferencia.pisoSemDados, Math.round(R.vida.salarioReferencia.padrao * Math.max(R.vida.salarioReferencia.indiceMinimo, pressaoMonetaria)));
 }
 
 function removerDeEmpresaSeAplicavel(
