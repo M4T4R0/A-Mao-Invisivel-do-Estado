@@ -17,7 +17,7 @@ import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRev
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante' | 'transportadora';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -168,6 +168,56 @@ export interface Empresa {
   diaUltimaGreve?: number;
   /** Quanto gastou comprando insumos e mercadoria no mês (para apurar o lucro de verdade). */
   custoInsumoCiclo?: number;
+  /** Transportadora: caminhões da frota (cada um precisa de um motorista). */
+  caminhoes?: number;
+  /** Mercadoria comprada que ainda está na estrada, por estoque de destino. */
+  emTransito?: Partial<Record<CampoCarga, number>>;
+}
+
+/** Estoque da empresa compradora onde a carga entra quando chega. */
+export type CampoCarga = 'estoqueInsumo' | 'estoqueProduto' | 'estoqueBens';
+export type BemCarga = 'graos' | 'peixe' | 'minerio' | 'comida' | 'bens';
+
+/** Mercadoria comprada a caminho do comprador (frete físico). */
+export interface Carga {
+  id: number;
+  bem: BemCarga;
+  qtd: number;
+  ox: number;
+  oy: number;
+  destEmpresaId: number;
+  campo: CampoCarga;
+  diaCriada: number;
+  /** aguardando caminhão, ou indo a pé (o vendedor ou o comprador carrega) */
+  modo: 'aguardando' | 'pe';
+  diasRestantes: number;
+}
+
+/** Viagem de caminhão feita hoje (o mapa desenha o caminhão; o motorista some dentro dele). */
+export interface ViagemCaminhao {
+  transportadoraId: number;
+  motoristaId: number;
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  qtd: number;
+  bem: BemCarga;
+}
+
+export interface EstatFrete {
+  unCaminhaoMes: number;
+  unPeMes: number;
+  receitaMes: number;
+  horasUsadasMes: number;
+  horasDisponiveisMes: number;
+  unCaminhaoUltimoMes: number;
+  unPeUltimoMes: number;
+  receitaUltimoMes: number;
+  ocupacaoUltimoMes: number;
+  /** Frete médio pago por unidade no último mês */
+  tarifaMediaUltimoMes: number;
+  viagensHoje: ViagemCaminhao[];
 }
 
 export type TipoCapitalId =
@@ -636,6 +686,11 @@ export interface EstadoSimulacao {
   tarifaImportacaoPct?: number;
   /** Comércio exterior: câmbio, preços do mercado mundial e balança comercial. */
   comercio?: ComercioExterior;
+  /** Frete físico ligado (padrão): mercadoria viaja de caminhão ou a pé em vez de se teletransportar. */
+  freteFisico?: boolean;
+  cargas?: Carga[];
+  nextCargaId?: number;
+  frete?: EstatFrete;
   /** Modo fiscal avançado (tributos separados) e quanto cada um já arrecadou. */
   fiscal?: PoliticaFiscal;
   arrecadacaoFiscal?: ArrecadacaoFiscal;
@@ -804,6 +859,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   construtora: ['Construtora', 'Obras', 'Alvenaria', 'Reformas', 'Mestre de Obras'],
   restaurante: ['Restaurante', 'Cantina', 'Casa de Pasto', 'Bistrô', 'Churrascaria'],
   servicos: ['Serviços', 'Ofícios', 'Barbearia e Costura', 'Atende Bem', 'Prestadora'],
+  transportadora: ['Transportes', 'Fretes', 'Rodoviária', 'Cargas', 'Expresso'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -862,6 +918,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   construtora: 'Construtora · obras e reformas (serviços)',
   restaurante: 'Restaurante · refeição pronta (serviços)',
   servicos: 'Prestadora de serviços pessoais (serviços)',
+  transportadora: 'Transportadora · frete de caminhão (serviços)',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -1579,7 +1636,7 @@ function criarEmpresaInicial(
           ? 200
           : setor === 'fabrica'
             ? 215
-            : setor === 'construtora'
+            : setor === 'construtora' || setor === 'transportadora'
               ? 205
               : setor === 'servicos' || setor === 'restaurante'
                 ? 195
@@ -1629,7 +1686,7 @@ function criarEmpresaInicial(
             ? 20
             : setor === 'fabrica'
               ? 10
-              : ehSetorServico(setor)
+              : ehSetorServico(setor) || setor === 'transportadora'
                 ? 0
                 : 6,
     custoUnitario:
@@ -1654,6 +1711,7 @@ function criarEmpresaInicial(
     vendasDia: 0,
     encalheDias: 0,
     ...(porto ? { porto: true } : {}),
+    ...(setor === 'transportadora' ? { caminhoes: 1 } : {}),
   };
 
   dono.empresaId = emp.id;
@@ -5399,6 +5457,291 @@ function podeImportar(estado: EstadoSimulacao, bem: BemComerciavel): boolean {
 }
 
 /** Fim do mês: câmbio, preços mundiais e fechamento da balança. */
+// ---------------------------------------------------------------------------------------------
+// Frete físico: a mercadoria comprada viaja até o comprador. Com transportadora, vai de caminhão
+// no mesmo dia (o comprador paga o frete, que vira salário de motorista). Sem caminhão, alguém
+// carrega a pé: chega dias depois. O asfalto do Estado deixa o caminhão mais rápido.
+// ---------------------------------------------------------------------------------------------
+
+export const CAPACIDADE_CAMINHAO = 40;
+const VEL_CAMINHAO_TRILHA = 110; // células por hora
+const VEL_CAMINHAO_ASFALTO = 220;
+const HORAS_MOTORISTA_DIA = 8;
+const HORAS_CARGA_DESCARGA = 0.5;
+/** Horas por dia que quem carrega a pé dedica ao transporte (ida e volta). */
+const HORAS_A_PE_DIA = 4;
+const FRETE_BASE_UN = 0.03;
+const FRETE_POR_CELULA_UN = 0.0025;
+export const CUSTO_CAMINHAO_REF = 420;
+/** A carga espera até 2 dias por um caminhão livre; depois alguém leva a pé. */
+const DIAS_ESPERA_CAMINHAO = 2;
+
+export function freteAtivo(estado: EstadoSimulacao): boolean {
+  return estado.freteFisico !== false;
+}
+
+export function statsFrete(estado: EstadoSimulacao): EstatFrete {
+  if (!estado.frete) {
+    estado.frete = {
+      unCaminhaoMes: 0,
+      unPeMes: 0,
+      receitaMes: 0,
+      horasUsadasMes: 0,
+      horasDisponiveisMes: 0,
+      unCaminhaoUltimoMes: 0,
+      unPeUltimoMes: 0,
+      receitaUltimoMes: 0,
+      ocupacaoUltimoMes: 0,
+      tarifaMediaUltimoMes: 0,
+      viagensHoje: [],
+    };
+  }
+  return estado.frete;
+}
+
+/** Fração da malha asfaltada (a mesma regra que o mapa usa para pintar o asfalto). */
+export function fracaoAsfalto(estado: EstadoSimulacao): number {
+  return limitar(((estado.investimentoInfraPct ?? 0) - 10) / 50, 0, 1);
+}
+
+export function velocidadeCaminhao(estado: EstadoSimulacao): number {
+  return VEL_CAMINHAO_TRILHA + (VEL_CAMINHAO_ASFALTO - VEL_CAMINHAO_TRILHA) * fracaoAsfalto(estado);
+}
+
+function celulasEntre(estado: EstadoSimulacao, ox: number, oy: number, dx: number, dy: number): number {
+  return tempoDeCaminho(lerGrade(estado.mapa), ox, oy, dx, dy);
+}
+
+/** Frete por unidade cobrado por uma transportadora para uma distância (em células). */
+export function tarifaFreteUn(emp: Empresa, celulas: number, indice: number): number {
+  return (FRETE_BASE_UN + FRETE_POR_CELULA_UN * celulas) * Math.max(0.85, indice) * emp.precoFator;
+}
+
+/** De onde sai a mercadoria importada: o porto mais perto, ou a borda do mapa se não há porto. */
+function origemImportacao(estado: EstadoSimulacao, dest: Empresa): { x: number; y: number } {
+  let melhor: { x: number; y: number } | null = null;
+  let dMin = Infinity;
+  for (const e of estado.empresas) {
+    if (!e.ativa || !e.porto) continue;
+    const d = Math.hypot(e.x - dest.x, e.y - dest.y);
+    if (d < dMin) {
+      dMin = d;
+      melhor = { x: e.x, y: e.y };
+    }
+  }
+  return melhor ?? { x: dest.x, y: dest.y < 0.5 ? 0.12 : 0.88 };
+}
+
+export function emTransitoDe(emp: Empresa, campo: CampoCarga): number {
+  return emp.emTransito?.[campo] ?? 0;
+}
+
+/** Registra a compra: com frete físico a mercadoria entra na estrada; sem ele, chega na hora. */
+function enviarCarga(
+  estado: EstadoSimulacao,
+  bem: BemCarga,
+  qtd: number,
+  ox: number,
+  oy: number,
+  dest: Empresa,
+  campo: CampoCarga
+): void {
+  if (!freteAtivo(estado)) {
+    dest[campo] += qtd;
+    return;
+  }
+  const cargas = (estado.cargas ??= []);
+  const mesma = cargas.find(
+    (c) =>
+      c.modo === 'aguardando' &&
+      c.diaCriada === estado.dia &&
+      c.destEmpresaId === dest.id &&
+      c.campo === campo &&
+      c.bem === bem &&
+      Math.abs(c.ox - ox) < 1e-6 &&
+      Math.abs(c.oy - oy) < 1e-6
+  );
+  if (mesma) mesma.qtd += qtd;
+  else {
+    estado.nextCargaId = (estado.nextCargaId ?? 1) + 1;
+    cargas.push({
+      id: estado.nextCargaId,
+      bem,
+      qtd,
+      ox,
+      oy,
+      destEmpresaId: dest.id,
+      campo,
+      diaCriada: estado.dia,
+      modo: 'aguardando',
+      diasRestantes: 0,
+    });
+  }
+  dest.emTransito = { ...(dest.emTransito ?? {}), [campo]: emTransitoDe(dest, campo) + qtd };
+}
+
+function entregarCarga(carga: Carga, dest: Empresa | undefined, custoFrete: number): void {
+  if (!dest) return;
+  dest.emTransito = { ...(dest.emTransito ?? {}), [carga.campo]: Math.max(0, emTransitoDe(dest, carga.campo) - carga.qtd) };
+  if (!dest.ativa) return;
+  const antes = dest[carga.campo];
+  dest[carga.campo] = antes + carga.qtd;
+  if (custoFrete > 0) {
+    // o frete entra no custo da mercadoria (e no preço que o comprador cobra depois)
+    const porUn = custoFrete / Math.max(1, dest[carga.campo]);
+    if (carga.campo === 'estoqueInsumo') dest.custoInsumoMedio += porUn;
+    else if (carga.campo === 'estoqueProduto') dest.custoUnitario += porUn;
+    else dest.custoUnitarioBens += porUn;
+    dest.custoInsumoCiclo = (dest.custoInsumoCiclo ?? 0) + custoFrete;
+  }
+}
+
+/** Começo do dia: chegam as cargas que vinham a pé; somem as de compradores que fecharam. */
+function chegarCargasAPe(estado: EstadoSimulacao, empresasById: Map<number, Empresa>): void {
+  const fr = statsFrete(estado);
+  fr.viagensHoje = [];
+  if (!estado.cargas || estado.cargas.length === 0) return;
+  const ficam: Carga[] = [];
+  for (const c of estado.cargas) {
+    const dest = empresasById.get(c.destEmpresaId) ?? estado.empresas.find((e) => e.id === c.destEmpresaId);
+    if (!dest || !dest.ativa) {
+      entregarCarga(c, dest, 0);
+      continue;
+    }
+    if (c.modo === 'pe') {
+      c.diasRestantes -= 1;
+      if (c.diasRestantes <= 0) {
+        entregarCarga(c, dest, 0);
+        continue;
+      }
+    }
+    ficam.push(c);
+  }
+  estado.cargas = ficam;
+}
+
+/**
+ * Fim das compras do dia: cada transportadora usa as horas dos motoristas (um por caminhão) para
+ * levar as cargas mais antigas primeiro. O que não cabe espera; depois de 2 dias vai a pé.
+ */
+function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao>, indice: number): void {
+  const fr = statsFrete(estado);
+  const transps = estado.empresas.filter((e) => e.ativa && e.setor === 'transportadora' && vivosById.has(e.donoId));
+  const horasLivres = new Map<number, number>();
+  const motoristas = new Map<number, number[]>();
+  const reprimidas = new Map<number, number>();
+  for (const t of transps) {
+    const equipe = [t.donoId, ...t.funcionariosIds].filter((id) => vivosById.has(id));
+    const n = Math.min(equipe.length, Math.max(1, t.caminhoes ?? 1));
+    motoristas.set(t.id, equipe.slice(0, n));
+    horasLivres.set(t.id, n * HORAS_MOTORISTA_DIA * (t.greveAteDia && t.greveAteDia >= estado.dia ? 0 : 1));
+    reprimidas.set(t.id, 0);
+    fr.horasDisponiveisMes += n * HORAS_MOTORISTA_DIA;
+  }
+  const porPreco = [...transps].sort((a, b) => a.precoFator - b.precoFator);
+  const cargas = estado.cargas ?? [];
+  const empById = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+  const vel = velocidadeCaminhao(estado);
+  const ficam: Carga[] = [];
+  cargas.sort((a, b) => a.diaCriada - b.diaCriada);
+  for (const c of cargas) {
+    if (c.modo !== 'aguardando') {
+      ficam.push(c);
+      continue;
+    }
+    const dest = empById.get(c.destEmpresaId);
+    if (!dest) continue;
+    const cel = celulasEntre(estado, c.ox, c.oy, dest.x, dest.y);
+    const viagens = Math.ceil(c.qtd / CAPACIDADE_CAMINHAO);
+    const horas = viagens * ((2 * cel) / vel + HORAS_CARGA_DESCARGA);
+    const t = porPreco.find((tt) => (horasLivres.get(tt.id) ?? 0) >= Math.min(horas, HORAS_MOTORISTA_DIA));
+    if (t) {
+      horasLivres.set(t.id, (horasLivres.get(t.id) ?? 0) - horas);
+      fr.horasUsadasMes += horas;
+      const frete = c.qtd * tarifaFreteUn(t, cel, indice);
+      const pago = Math.max(0, Math.min(frete, dest.caixa));
+      dest.caixa -= pago;
+      t.caixa += pago;
+      t.receitaCiclo += pago;
+      t.vendasDia += c.qtd;
+      fr.receitaMes += pago;
+      fr.unCaminhaoMes += c.qtd;
+      entregarCarga(c, dest, pago);
+      const lista = motoristas.get(t.id) ?? [];
+      const mot = lista[fr.viagensHoje.filter((v) => v.transportadoraId === t.id).length % Math.max(1, lista.length)];
+      if (fr.viagensHoje.length < 40 && mot !== undefined) {
+        fr.viagensHoje.push({ transportadoraId: t.id, motoristaId: mot, ox: c.ox, oy: c.oy, dx: dest.x, dy: dest.y, qtd: c.qtd, bem: c.bem });
+      }
+      continue;
+    }
+    if (porPreco.length > 0 && estado.dia - c.diaCriada < DIAS_ESPERA_CAMINHAO) {
+      // fila: a transportadora mais barata vê o cliente esperando (sinal para contratar)
+      reprimidas.set(porPreco[0].id, (reprimidas.get(porPreco[0].id) ?? 0) + horas);
+      ficam.push(c);
+      continue;
+    }
+    // ninguém tem caminhão livre: alguém carrega a pé, devagar e pouco por vez
+    const horasAPe = (2 * cel) / CELULAS_POR_HORA;
+    const viagensPe = Math.ceil(c.qtd / 6);
+    c.modo = 'pe';
+    c.diasRestantes = Math.max(1, Math.ceil((horasAPe * viagensPe) / HORAS_A_PE_DIA / 3));
+    fr.unPeMes += c.qtd;
+    ficam.push(c);
+  }
+  estado.cargas = ficam;
+  // agenda das transportadoras: ocupação e clientes à espera guiam contratação (como nos serviços)
+  for (const t of transps) {
+    const n = motoristas.get(t.id)?.length ?? 1;
+    const total = n * HORAS_MOTORISTA_DIA;
+    const usado = total - Math.max(0, horasLivres.get(t.id) ?? 0);
+    const ocup = total > 0 ? Math.min(1, usado / total) : 0;
+    t.ocupacaoServico = (t.ocupacaoServico ?? ocup) * 0.9 + ocup * 0.1;
+    const fila = (reprimidas.get(t.id) ?? 0) / HORAS_MOTORISTA_DIA;
+    t.demandaReprimidaServico = (t.demandaReprimidaServico ?? 0) * 0.9 + fila * 0.1;
+  }
+}
+
+/** Virada do mês do frete: estatísticas, preço da transportadora pela fila e compra de caminhão. */
+function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
+  const fr = statsFrete(estado);
+  fr.unCaminhaoUltimoMes = fr.unCaminhaoMes;
+  fr.unPeUltimoMes = fr.unPeMes;
+  fr.receitaUltimoMes = fr.receitaMes;
+  fr.ocupacaoUltimoMes = fr.horasDisponiveisMes > 0 ? fr.horasUsadasMes / fr.horasDisponiveisMes : 0;
+  fr.tarifaMediaUltimoMes = fr.unCaminhaoMes > 0 ? fr.receitaMes / fr.unCaminhaoMes : 0;
+  fr.unCaminhaoMes = 0;
+  fr.unPeMes = 0;
+  fr.receitaMes = 0;
+  fr.horasUsadasMes = 0;
+  fr.horasDisponiveisMes = 0;
+  const custoCaminhao = CUSTO_CAMINHAO_REF * Math.max(0.85, indice);
+  for (const t of estado.empresas) {
+    if (!t.ativa || t.setor !== 'transportadora') continue;
+    const ocup = t.ocupacaoServico ?? 0;
+    // agenda cheia: frete sobe; caminhão parado: frete cai
+    if (ocup > 0.85 || (t.demandaReprimidaServico ?? 0) > 0.3) t.precoFator = Math.min(2.5, t.precoFator * 1.05);
+    else if (ocup < 0.4) t.precoFator = Math.max(0.6, t.precoFator * 0.95);
+    // motorista sem caminhão: compra outro (da fábrica local, ou importado)
+    const equipe = t.funcionariosIds.length + 1;
+    const frota = t.caminhoes ?? 1;
+    if (equipe > frota && t.caixa >= custoCaminhao + t.salarioBase) {
+      t.caixa -= custoCaminhao;
+      t.custoInsumoCiclo = (t.custoInsumoCiclo ?? 0) + custoCaminhao;
+      t.caminhoes = frota + 1;
+      t.valorMercado += custoCaminhao * 0.8;
+      const fabricas = estado.empresas.filter((e) => e.ativa && e.setor === 'fabrica');
+      if (fabricas.length > 0) {
+        const f = fabricas[Math.floor(Math.random() * fabricas.length)];
+        f.caixa += custoCaminhao;
+        f.receitaCiclo += custoCaminhao;
+      } else {
+        registrarImportacao(estado, 'bens', custoCaminhao);
+      }
+      adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${t.nome} comprou mais um caminhão ($${custoCaminhao.toFixed(0)}); frota de ${t.caminhoes}.`);
+    }
+  }
+}
+
 function atualizarComercioMensal(estado: EstadoSimulacao): void {
   const c = comercioDe(estado);
   const inflMundialMes = 0.0017; // ~2% ao ano
@@ -5480,6 +5823,23 @@ function exportarSobras(estado: EstadoSimulacao, ofertas: OfertaExportavel[], bl
   }
 }
 
+export function alterarFreteFisico(estadoAtual: EstadoSimulacao, ligado: boolean): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  estado.freteFisico = ligado;
+  if (!ligado && estado.cargas && estado.cargas.length > 0) {
+    // desligou: tudo que estava na estrada chega na hora
+    estado.empresas = estado.empresas.map((e) => ({ ...e, emTransito: undefined }));
+    const porId = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+    for (const c of estado.cargas) {
+      const d = porId.get(c.destEmpresaId);
+      if (d && d.ativa) d[c.campo] += c.qtd;
+    }
+    estado.cargas = [];
+  }
+  adicionarLog(estado, 'politica', `Dia ${estado.dia}: frete físico ${ligado ? 'ligado' : 'desligado'}.`);
+  return estado;
+}
+
 export function alterarTarifaImportacao(estadoAtual: EstadoSimulacao, pct: number): EstadoSimulacao {
   const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
   const novo = limitar(Math.round(pct), 0, 200);
@@ -5540,6 +5900,8 @@ function executarUmDiaMutavel(
   const pressaoMonetaria = indiceMonetario;
   const salPrivRefDia = calcularSalarioReferenciaPrivado(estado, vivos, indiceMonetario);
   estado.salarioMedioPrivado = salPrivRefDia;
+  if (estado.dia % 30 === 0) atualizarFreteMensal(estado, indiceMonetario);
+  chegarCargasAPe(estado, new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa])));
 
   const fatorCascataAtual = fiscalAvancado(estado) ? 1 + Math.max(0, estado.aliquotaImposto) / 100 : Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
   const precoEquilibrioComida = PRECO_COMIDA_REF * indiceMonetario * fatorCascataAtual;
@@ -6248,7 +6610,7 @@ function executarUmDiaMutavel(
     }
 
     const alvoInsumo = emp.setor === 'padaria' ? Math.round(Math.max(20, membrosCount * 9) * FPC) : Math.max(8, membrosCount * 4);
-    const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo));
+    const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo - emTransitoDe(emp, 'estoqueInsumo') * 0.5));
     const listaOfertas = emp.porto
       ? ofertasPeixe
       : emp.setor === 'padaria'
@@ -6265,7 +6627,8 @@ function executarUmDiaMutavel(
           emp.caixa -= pImp;
           emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
           emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, pImp);
-          emp.estoqueInsumo += 1;
+          const portoImp = origemImportacao(estado, emp);
+          enviarCarga(estado, 'graos', 1, portoImp.x, portoImp.y, emp, 'estoqueInsumo');
           registrarImportacao(estado, 'graos', pImp);
           continue;
         }
@@ -6275,7 +6638,15 @@ function executarUmDiaMutavel(
       emp.caixa -= of.precoVenda;
       emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + of.precoVenda;
       emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, of.precoVenda);
-      emp.estoqueInsumo += 1;
+      enviarCarga(
+        estado,
+        of.tipo,
+        1,
+        of.empresa ? of.empresa.x : of.agente.homeX,
+        of.empresa ? of.empresa.y : of.agente.homeY,
+        emp,
+        'estoqueInsumo'
+      );
 
       if (of.empresa) {
         of.empresa.caixa += of.baseSemImposto;
@@ -6456,7 +6827,7 @@ function executarUmDiaMutavel(
   // Order Food from Padarias
   for (const loja of lojasEmpresas) {
     const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
-    const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto));
+    const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto - emTransitoDe(loja, 'estoqueProduto') * 0.5));
     // Sob congelamento, repor no prejuízo é uma decisão do dono: aceita hoje com chance = viabilidade
     const lojaAceitaPrejuizo = Math.random() < viabilidadeCongelamento;
     // If shelves are already backed up, merchant stops ordering from factories/bakeries!
@@ -6481,7 +6852,7 @@ function executarUmDiaMutavel(
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
         loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
-        loja.estoqueProduto += 1;
+        enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, loja, 'estoqueProduto');
 
         of.empresa.caixa += of.baseSemImposto;
         of.empresa.receitaCiclo += of.baseSemImposto;
@@ -6518,7 +6889,7 @@ function executarUmDiaMutavel(
 
     // Order Goods from Fábricas/Luxo
     const alvoBens = Math.max(4, (loja.funcionariosIds.length + 1) * 5);
-    const precisaBens = Math.max(0, Math.floor(alvoBens - loja.estoqueBens));
+    const precisaBens = Math.max(0, Math.floor(alvoBens - loja.estoqueBens - emTransitoDe(loja, 'estoqueBens') * 0.5));
     const listaBens = [...ofertasFabricas, ...ofertasLuxo].sort((a, b) => a.precoVenda - b.precoVenda);
     if (precisaBens > 0) {
       for (let k = 0; k < precisaBens; k++) {
@@ -6530,7 +6901,8 @@ function executarUmDiaMutavel(
             loja.caixa -= pImp;
             loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + pImp;
             loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, pImp);
-            loja.estoqueBens += 1;
+            const portoImp = origemImportacao(estado, loja);
+            enviarCarga(estado, 'bens', 1, portoImp.x, portoImp.y, loja, 'estoqueBens');
             registrarImportacao(estado, 'bens', pImp);
             continue;
           }
@@ -6539,7 +6911,7 @@ function executarUmDiaMutavel(
         loja.caixa -= of.precoVenda;
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
         loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, of.precoVenda);
-        loja.estoqueBens += 1;
+        enviarCarga(estado, 'bens', 1, of.empresa.x, of.empresa.y, loja, 'estoqueBens');
 
         of.empresa.caixa += of.baseSemImposto;
         of.empresa.receitaCiclo += of.baseSemImposto;
@@ -6624,6 +6996,9 @@ function executarUmDiaMutavel(
       }
     }
   }
+
+  // Caminhões levam o que foi comprado hoje (ou fica para ir a pé)
+  if (freteAtivo(estado)) despacharCargas(estado, vivosById, indiceMonetario);
 
   // Exportação de bens manufaturados que sobraram nas fábricas e ateliês
   exportarSobras(
@@ -8076,12 +8451,14 @@ function executarUmDiaMutavel(
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
       // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
       // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
+      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora';
+      const porMembroAgenda = emp.setor === 'transportadora' ? 1 : ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] ?? 1;
       const filaServico =
-        ehSetorServico(emp.setor) &&
+        agenda &&
         (emp.ocupacaoServico ?? 0) >= 0.8 &&
         (emp.demandaReprimidaServico ?? 0) >= 1;
       const estoqueZerado =
-        !ehSetorServico(emp.setor) &&
+        !agenda &&
         emp.encalheDias === 0 &&
         emp.receitaUltimoCiclo > 0 &&
         emp.estoqueProduto <= (emp.funcionariosIds.length + 1) * 2;
@@ -8093,11 +8470,16 @@ function executarUmDiaMutavel(
       const vagasPorDemanda = !demandaReal
         ? 0
         : filaServico
-          ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] * 1.3))))
+          ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
           : 1;
       if (demandaReal && Math.random() < limitar(1.3 - estado.jurosEmprestimoMes * 20, 0.1, 0.95)) {
         // pede o suficiente para pagar 3 meses das vagas novas, descontado o caixa que já sobra
-        const precisa = Math.round(emp.salarioBase * 1.35 * (emp.funcionariosIds.length + vagasPorDemanda) - emp.caixa + emp.salarioBase * vagasPorDemanda * 2);
+        const precisa = Math.round(
+          emp.salarioBase * 1.35 * (emp.funcionariosIds.length + vagasPorDemanda) -
+            emp.caixa +
+            emp.salarioBase * vagasPorDemanda * 2 +
+            (emp.setor === 'transportadora' ? CUSTO_CAMINHAO_REF * indiceMonetario * vagasPorDemanda : 0)
+        );
         if (precisa > 10) {
           const tomado = emprestarParaEmpresa(estado, emp, precisa);
           if (tomado > 0) {
@@ -8134,10 +8516,10 @@ function executarUmDiaMutavel(
           Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
           Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
           // serviço não tem estoque: só contrata com a agenda cheia
-          ehSetorServico(emp.setor)
+          agenda
             ? emp.funcionariosIds.length +
                 ((emp.ocupacaoServico ?? 0.7) >= 0.8
-                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] * 1.3))))
+                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
                   : 0)
             : TETO_EQUIPE_EMPRESA
         );
@@ -8389,6 +8771,11 @@ function executarUmDiaMutavel(
           construtora: Math.max(1, Math.round(vivos.length / 30)),
           servicos: Math.max(1, Math.round(vivos.length / 25)),
           restaurante: Math.max(1, Math.round(vivos.length / 30)),
+          // só abre transportadora quando há carga de sobra indo a pé
+          transportadora:
+            (estado.frete?.unPeUltimoMes ?? 0) >= 120 || (estado.frete?.ocupacaoUltimoMes ?? 0) > 0.9
+              ? Math.max(1, Math.round(vivos.length / 50))
+              : 0,
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
@@ -8402,10 +8789,10 @@ function executarUmDiaMutavel(
           dono.profissao === 'pescador'
             ? ['padaria']
             : dono.profissao === 'comerciante'
-            ? ['mercado', 'restaurante', 'padaria', 'fabrica', 'servicos']
+            ? ['mercado', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
             : dono.profissao === 'fazendeiro'
               ? ['fazenda_avancada', 'padaria', 'mercado']
-              : ['construtora', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
+              : ['construtora', 'transportadora', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         const abrirPorto = dono.profissao === 'pescador';
@@ -8414,7 +8801,7 @@ function executarUmDiaMutavel(
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
-        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : setor === 'restaurante' ? 130 : 200;
+        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : setor === 'restaurante' ? 130 : setor === 'transportadora' ? 260 : 200;
 
         let capProprio = 0;
         let emprestimo = 0;
@@ -9404,7 +9791,10 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     empresas: estadoAtual.empresas.map((e) => ({
       ...e,
       funcionariosIds: [...e.funcionariosIds],
+      ...(e.emTransito ? { emTransito: { ...e.emTransito } } : {}),
     })),
+    cargas: estadoAtual.cargas?.map((c) => ({ ...c })),
+    frete: estadoAtual.frete ? { ...estadoAtual.frete, viagensHoje: [...estadoAtual.frete.viagensHoje] } : undefined,
     diasNascimentos: [...estadoAtual.diasNascimentos],
     rotasComerciais: [...estadoAtual.rotasComerciais],
     historico: [...estadoAtual.historico],

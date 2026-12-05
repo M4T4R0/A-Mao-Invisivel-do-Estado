@@ -13,6 +13,7 @@ import {
   alterarPoliticaMonetaria,
   alterarPoliticaLazer,
   alterarTarifaImportacao,
+  alterarFreteFisico,
   alterarPoliticaFiscal,
   darCalote,
   dividaPctPib,
@@ -50,6 +51,7 @@ import { BankPanel } from './components/BankPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
 import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
+import { FretePanel } from './components/FretePanel';
 import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
@@ -357,6 +359,10 @@ export default function App() {
     setEstado((prev) => alterarTarifaImportacao(prev, pct));
   }, []);
 
+  const handleToggleFrete = useCallback((ligado: boolean) => {
+    setEstado((prev) => alterarFreteFisico(prev, ligado));
+  }, []);
+
   const handleChangePoliticaLazer = useCallback(
     (campos: { politicaLazer?: PoliticaLazer; impostoLazerPct?: number }) => {
       setEstado((prev) => alterarPoliticaLazer(prev, campos));
@@ -600,6 +606,7 @@ export default function App() {
           congelamentoAtivo={estado.congelamentoAtivo}
           precoTeto={estado.precoTeto}
           investimentoInfraPct={estado.investimentoInfraPct}
+          viagensCaminhao={estado.frete?.viagensHoje}
           investimentoSaudePct={estado.investimentoSaudePct}
           investimentoEducacaoPct={estado.investimentoEducacaoPct}
           tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
@@ -964,6 +971,7 @@ export default function App() {
                 <>
                   <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
                   <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
+                  <FretePanel estado={estado} onToggle={handleToggleFrete} />
                   <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
                 </>
               ),

@@ -22,6 +22,7 @@ import {
   Profissao,
   RotaComercial,
   TierSocial,
+  ViagemCaminhao,
 } from '../engine/simulation';
 import {
   alturaMundoPx,
@@ -57,6 +58,8 @@ interface SocietyCanvasProps {
   congelamentoAtivo: boolean;
   precoTeto: number;
   investimentoInfraPct: number;
+  /** Viagens de caminhão do dia (frete): o mapa desenha os caminhões e esconde os motoristas. */
+  viagensCaminhao?: ViagemCaminhao[];
   investimentoSaudePct: number;
   investimentoEducacaoPct: number;
   tamanhoClassePoliticaPct: number;
@@ -586,6 +589,55 @@ function drawPixelBarco(
   }
 }
 
+const COR_CARGA: Record<string, string> = {
+  graos: '#FACC15',
+  peixe: '#38BDF8',
+  minerio: '#78716C',
+  comida: '#F97316',
+  bens: '#A78BFA',
+};
+
+/** Caminhão de frete visto de lado: cabine, carroceria com a cor da carga (vazia na volta). */
+function drawPixelCaminhao(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  direita: boolean,
+  carga: string | null,
+  destaque: boolean
+) {
+  const x = Math.floor(cx);
+  const y = Math.floor(cy);
+  const s = direita ? 1 : -1;
+  // sombra
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.fillRect(x - 9, y + 3, 18, 2);
+  // carroceria (atrás da cabine)
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(direita ? x - 9 : x - 1, y - 5, 10, 7);
+  if (carga) {
+    ctx.fillStyle = COR_CARGA[carga] ?? '#E2E8F0';
+    ctx.fillRect(direita ? x - 8 : x, y - 7, 8, 4);
+  }
+  // cabine
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(direita ? x + 1 : x - 7, y - 6, 6, 8);
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(direita ? x + 4 : x - 7, y - 5, 3, 3);
+  // rodas
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(x - 7 * s - 1, y + 2, 3, 2);
+  ctx.fillRect(x + 4 * s - 1, y + 2, 3, 2);
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 12, y - 11, 24, 17);
+    ctx.restore();
+  }
+}
+
 /** Porto: cais de madeira entrando no mar, armazém, caixas de peixe e um barco atracado. */
 function drawPixelPorto(
   ctx: CanvasRenderingContext2D,
@@ -777,6 +829,19 @@ function drawPixelCompany(
     ctx.fillStyle = 'rgba(226,232,240,0.5)';
     const fum = Math.floor((time / 400 + x) % 3);
     ctx.fillRect(x + 7, y - 17 - fum, 3, 3);
+  } else if (emp.setor === 'transportadora') {
+    // Transportadora: galpão-garagem com portão de enrolar e um caminhão estacionado
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(x - 14, y - 8, 28, 15);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 15, y - 11, 30, 4);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(x - 11, y - 4, 10, 11);
+    ctx.fillStyle = '#94A3B8';
+    for (let i = 0; i < 4; i++) ctx.fillRect(x - 11, y - 3 + i * 3, 10, 1);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 1, y - 7, 11, 2);
+    drawPixelCaminhao(ctx, x + 7, y + 4, false, null, false);
   } else if (emp.setor === 'servicos') {
     // Prestadora: sobrado com placa e poste de barbearia
     ctx.fillStyle = '#E2E8F0';
@@ -1494,6 +1559,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   congelamentoAtivo,
   precoTeto,
   investimentoInfraPct,
+  viagensCaminhao,
   investimentoSaudePct,
   investimentoEducacaoPct,
   tamanhoClassePoliticaPct,
@@ -1714,6 +1780,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
 
   const infraRef = useRef<number>(investimentoInfraPct);
   infraRef.current = investimentoInfraPct;
+  const viagensRef = useRef<ViagemCaminhao[]>([]);
+  viagensRef.current = viagensCaminhao ?? [];
+  const rotasCaminhaoRef = useRef(new Map<string, { pts: { x: number; y: number }[]; ac: number[] }>());
 
   const saudeRef = useRef<number>(investimentoSaudePct);
   saudeRef.current = investimentoSaudePct;
@@ -2357,6 +2426,44 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       }
 
       renderList.sort((a, b) => a.py - b.py);
+
+      // Frete: caminhões indo do vendedor ao comprador e voltando; o motorista vai dentro
+      {
+        const viagens = viagensRef.current;
+        const cacheRotas = rotasCaminhaoRef.current;
+        if (cacheRotas.size > 300) cacheRotas.clear();
+        const g = gradeRef.current;
+        viagens.forEach((v, i) => {
+          escondidos.add(v.motoristaId);
+          const chave = `${v.ox.toFixed(4)},${v.oy.toFixed(4)}>${v.dx.toFixed(4)},${v.dy.toFixed(4)}`;
+          let r = cacheRotas.get(chave);
+          if (!r) {
+            const o = paraTerra(mapaTerra, v.ox, v.oy);
+            const d = paraTerra(mapaTerra, v.dx, v.dy);
+            const meio = g && !linhaLivre(g, o.x, o.y, d.x, d.y) ? acharCaminho(g, o.x, o.y, d.x, d.y) : null;
+            const pts = [o, ...(meio ?? []), d];
+            const ac: number[] = [0];
+            for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
+            r = { pts, ac };
+            cacheRotas.set(chave, r);
+          }
+          const total = r.ac[r.ac.length - 1];
+          const periodo = Math.max(9000, total * 90) + (i % 5) * 1700;
+          const fase = ((time / Math.max(0.25, velocidadeRef.current) + i * 3331) % periodo) / periodo;
+          // vai (0-0.45), descarrega (0.45-0.55), volta (0.55-1)
+          const u = fase < 0.45 ? fase / 0.45 : fase < 0.55 ? 1 : 1 - (fase - 0.55) / 0.45;
+          const alvo = total * u;
+          let k = 1;
+          while (k < r.ac.length - 1 && r.ac[k] < alvo) k++;
+          const seg = r.ac[k] - r.ac[k - 1];
+          const f = seg > 0 ? (alvo - r.ac[k - 1]) / seg : 0;
+          const x = (r.pts[k - 1].x + (r.pts[k].x - r.pts[k - 1].x) * f) * width;
+          const y = (r.pts[k - 1].y + (r.pts[k].y - r.pts[k - 1].y) * f) * height;
+          const dir = r.pts[k].x - r.pts[k - 1].x;
+          const indo = fase < 0.5;
+          drawPixelCaminhao(ctx, x, y, indo ? dir >= 0 : dir < 0, indo || fase < 0.55 ? v.bem : null, selectedIdRef.current === v.motoristaId);
+        });
+      }
 
       for (const item of renderList) {
         const isHighlighted =
