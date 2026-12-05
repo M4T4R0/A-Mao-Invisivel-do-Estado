@@ -452,6 +452,33 @@ export interface Regras {
     };
   };
   setores: {
+    servicoEmpresa: {
+      produtividadeBase: number;
+      esforcoPorPonto: number;
+      habilidadePorPonto: number;
+      capacidadeMinimaRateio: number;
+      ocupacaoDeReferencia: number;
+      materialServicoRef: number;
+      estoqueMinimoFornecedor: number;
+      filaMaximaContada: number;
+      obraFolgaMoradia: number;
+      obraOrcamentoMinimo: number;
+      obraVantagemMinima: number;
+      restaurantePaoSobreInsumo: number;
+      restauranteLazerSatisfeito: number;
+      restauranteComidaEmCasa: number;
+      graosMinimoAgricultor: number;
+      memoriaOcupacaoAntiga: number;
+      memoriaOcupacaoNova: number;
+      memoriaFilaAntiga: number;
+      memoriaFilaNova: number;
+      ocupacaoParaSubirMargem: number;
+      ocupacaoParaBaixarMargem: number;
+      margemMaxima: number;
+      margemMinima: number;
+      passoMargem: number;
+      ocupacaoEncalhe: number;
+    };
     transformacao: {
       produtividadeBase: number;
       esforcoPorPonto: number;
@@ -1242,6 +1269,33 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   setores: g('Setores de empresa', {
+    servicoEmpresa: g('Empresas de serviço: construtora, prestadora e restaurante', {
+      produtividadeBase: n('Produtividade mínima de cada membro.', 0, 10),
+      esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),
+      habilidadePorPonto: n('Pontos de habilidade para +1 de produtividade.', 1, 10000),
+      capacidadeMinimaRateio: n('Atendimentos mínimos usados para dividir a folha.', 0.01, 10000),
+      ocupacaoDeReferencia: n('Ocupação da agenda usada para calcular o custo de um atendimento.', 0.01, 1),
+      materialServicoRef: n('Material de um serviço pessoal sobre o preço de referência.', 0, 100),
+      estoqueMinimoFornecedor: n('Estoque mínimo da padaria para fornecer ao restaurante.', 0, 10000),
+      filaMaximaContada: n('Clientes à espera contados por dia, no máximo.', 0, 10000),
+      obraFolgaMoradia: n('Pontos abaixo do teto de moradia para querer obra.', 0, 100),
+      obraOrcamentoMinimo: n('Orçamento do mês mínimo, como parte do preço da obra.', 0, 10),
+      obraVantagemMinima: n('A obra precisa render, por dinheiro, pelo menos isso sobre o conserto do artesão.', 0, 10),
+      restaurantePaoSobreInsumo: n('Parte da refeição paga com o dinheiro da comida, sobre o preço do insumo.', 0, 10),
+      restauranteLazerSatisfeito: n('Lazer acima do qual quem tem comida em casa não come fora.', 0, 100),
+      restauranteComidaEmCasa: n('Comida em casa que dispensa comer fora (com lazer alto).', 0, 100),
+      graosMinimoAgricultor: n('Grãos mínimos do agricultor para vender ao restaurante.', 0, 1000),
+      memoriaOcupacaoAntiga: fracao('Peso da ocupação antiga na média.'),
+      memoriaOcupacaoNova: fracao('Peso da ocupação do dia na média.'),
+      memoriaFilaAntiga: fracao('Peso da fila antiga na média.'),
+      memoriaFilaNova: fracao('Peso da fila do dia na média.'),
+      ocupacaoParaSubirMargem: fracao('Ocupação a partir da qual sobe a margem.'),
+      ocupacaoParaBaixarMargem: fracao('Ocupação abaixo da qual baixa a margem.'),
+      margemMaxima: n('Margem máxima.', 0, 10),
+      margemMinima: n('Margem mínima.', -1, 10),
+      passoMargem: fracao('Passo diário da margem.'),
+      ocupacaoEncalhe: fracao('Ocupação média abaixo da qual conta dia de encalhe.'),
+    }),
     transformacao: g('Transformação: padaria, fábrica, luxo e porto', {
       produtividadeBase: n('Produtividade mínima de cada membro (sem esforço nem habilidade).', 0, 10),
       esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),

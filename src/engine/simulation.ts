@@ -5360,7 +5360,7 @@ function executarServicosEmpresas(
       ...emp.funcionariosIds.filter((id) => !ehMotoristaProprio(emp, id)).map((id) => vivosById.get(id)),
     ].filter((m): m is Cidadao => Boolean(m));
     let prod = 0;
-    for (const m of membros) prod += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
+    for (const m of membros) prod += (R.setores.servicoEmpresa.produtividadeBase + m.esforco / R.setores.servicoEmpresa.esforcoPorPonto) * (R.setores.servicoEmpresa.produtividadeBase + m.habilidade / R.setores.servicoEmpresa.habilidadePorPonto) * fDesloc(m, emp);
     prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
     const tipo = emp.setor as SetorServico;
     const capF = prod * R.setores.atendimentosPorMembro[tipo];
@@ -5371,10 +5371,10 @@ function executarServicosEmpresas(
     // custo de um atendimento com a casa a 70% de ocupação
     const precoInsumo = estado.precoMedioComida || avgPriceTemp;
     const custoAtend =
-      folhaDia / Math.max(0.5, capF * 0.7) +
-      (tipo === 'construtora' ? ref * R.setores.materialObraRef : tipo === 'restaurante' ? precoInsumo : ref * 0.1);
+      folhaDia / Math.max(R.setores.servicoEmpresa.capacidadeMinimaRateio, capF * R.setores.servicoEmpresa.ocupacaoDeReferencia) +
+      (tipo === 'construtora' ? ref * R.setores.materialObraRef : tipo === 'restaurante' ? precoInsumo : ref * R.setores.servicoEmpresa.materialServicoRef);
     // Fornecedor do restaurante: padaria com estoque (senão, agricultor com grão)
-    const fornecedorPad = tipo === 'restaurante' ? empresasAtivas.find((e) => e.ativa && e.setor === 'padaria' && e.estoqueProduto >= 5) : undefined;
+    const fornecedorPad = tipo === 'restaurante' ? empresasAtivas.find((e) => e.ativa && e.setor === 'padaria' && e.estoqueProduto >= R.setores.servicoEmpresa.estoqueMinimoFornecedor) : undefined;
     emp.custoUnitario = Number(custoAtend.toFixed(2));
     const base = Math.max(1, custoAtend * (1 + emp.margemLucro));
     const total = base * (1 + taxaImposto);
@@ -5382,20 +5382,20 @@ function executarServicosEmpresas(
     // Quem queria o serviço mas a agenda já estava cheia: sinal para contratar
     let reprimidos = 0;
     for (const cli of fila) {
-      if (reprimidos >= 30) break;
+      if (reprimidos >= R.setores.servicoEmpresa.filaMaximaContada) break;
       if (cli.empresaId === emp.id && cli.id !== emp.donoId) continue;
-      const dRes = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 2.8;
+      const dRes = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(R.autonomos.artesao.reservaDiasMaxAssalariado, diasAtePagamento + R.varejo.bens.reservaDiasFolga) : R.autonomos.artesao.reservaDiasAutonomoAoContratar;
       if (cli.dinheiro - total < avgPriceTemp * dRes) continue;
       if (tipo === 'construtora') {
         const nec = cli.necMoradia ?? 60;
         const teto = cli.tetoMoradia ?? 60;
-        if (nec >= teto - 10) continue;
+        if (nec >= teto - R.setores.servicoEmpresa.obraFolgaMoradia) continue;
         const orc = (cli.orcServMes ?? 0) - (cli.gastoServMes ?? 0);
         // obra é cara: pode passar um pouco do orçamento do mês
-        if (orc < total * 0.5) continue;
+        if (orc < total * R.setores.servicoEmpresa.obraOrcamentoMinimo) continue;
         // compara ganho por dinheiro com o conserto do artesão
         const ganho = Math.min(R.setores.ganhoObraConstrutora, teto - nec);
-        if (ganho / total < (R.setores.ganhoConsertoArtesao / (precoArt * (1 + taxaImposto))) * 0.9) continue;
+        if (ganho / total < (R.setores.ganhoConsertoArtesao / (precoArt * (1 + taxaImposto))) * R.setores.servicoEmpresa.obraVantagemMinima) continue;
         if (atendidos >= capacidade) {
           reprimidos += 1;
           continue;
@@ -5406,10 +5406,10 @@ function executarServicosEmpresas(
       } else if (tipo === 'restaurante') {
         // Come fora quem tem orçamento de lazer/serviços sobrando e está sem ânimo ou sem comida em casa
         // A parte "pão" da refeição sai do dinheiro da comida; só o extra sai do orçamento de lazer/serviços
-        const extra = Math.max(0, total - precoInsumo * 1.1);
+        const extra = Math.max(0, total - precoInsumo * R.setores.servicoEmpresa.restaurantePaoSobreInsumo);
         const orc = (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
         if (orc < extra) continue;
-        if ((cli.lazer ?? 100) >= 75 && cli.comida >= 2) continue;
+        if ((cli.lazer ?? 100) >= R.setores.servicoEmpresa.restauranteLazerSatisfeito && cli.comida >= R.setores.servicoEmpresa.restauranteComidaEmCasa) continue;
         if (atendidos >= capacidade) {
           reprimidos += 1;
           continue;
@@ -5428,7 +5428,7 @@ function executarServicosEmpresas(
           fornecedorPad.receitaCiclo += precoInsumo;
           emp.caixa -= precoInsumo;
         } else {
-          const agr = fila.find((x) => x.profissao === 'fazendeiro' && x.empresaId === null && x.graos >= 3);
+          const agr = fila.find((x) => x.profissao === 'fazendeiro' && x.empresaId === null && x.graos >= R.setores.servicoEmpresa.graosMinimoAgricultor);
           if (agr) {
             agr.graos -= 1;
             agr.dinheiro += precoInsumo;
@@ -5461,11 +5461,11 @@ function executarServicosEmpresas(
     emp.vendasDia = atendidos;
     // Agenda cheia: sobe a margem; agenda vazia: baixa a margem e conta como "encalhe" (capacidade parada)
     const ocupacao = capF > 0 ? Math.min(1, atendidos / capF) : 1;
-    emp.ocupacaoServico = (emp.ocupacaoServico ?? 0.7) * 0.93 + ocupacao * 0.07;
-    emp.demandaReprimidaServico = (emp.demandaReprimidaServico ?? 0) * 0.9 + reprimidos * 0.1;
-    if (ocupacao >= 0.95) emp.margemLucro = Math.min(0.3, emp.margemLucro + 0.01);
-    else if (ocupacao < 0.5) emp.margemLucro = Math.max(0.03, emp.margemLucro - 0.01);
-    if (emp.ocupacaoServico < 0.2) emp.encalheDias += 1;
+    emp.ocupacaoServico = (emp.ocupacaoServico ?? 0.7) * R.setores.servicoEmpresa.memoriaOcupacaoAntiga + ocupacao * R.setores.servicoEmpresa.memoriaOcupacaoNova;
+    emp.demandaReprimidaServico = (emp.demandaReprimidaServico ?? 0) * R.setores.servicoEmpresa.memoriaFilaAntiga + reprimidos * R.setores.servicoEmpresa.memoriaFilaNova;
+    if (ocupacao >= R.setores.servicoEmpresa.ocupacaoParaSubirMargem) emp.margemLucro = Math.min(R.setores.servicoEmpresa.margemMaxima, emp.margemLucro + R.setores.servicoEmpresa.passoMargem);
+    else if (ocupacao < R.setores.servicoEmpresa.ocupacaoParaBaixarMargem) emp.margemLucro = Math.max(R.setores.servicoEmpresa.margemMinima, emp.margemLucro - R.setores.servicoEmpresa.passoMargem);
+    if (emp.ocupacaoServico < R.setores.servicoEmpresa.ocupacaoEncalhe) emp.encalheDias += 1;
     else emp.encalheDias = Math.max(0, emp.encalheDias - 1);
   }
 }
