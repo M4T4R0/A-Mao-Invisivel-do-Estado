@@ -587,13 +587,15 @@ export function pontoNoMar(g: GradeMundo, m: Margem, id: number): { x: number; y
 }
 
 // ---------------------------------------------------------------------------------------------
-// Prédios cívicos (palácio, posto de saúde, escola): ficam em terra válida, perto do centro do mundo
+// Prédios cívicos (palácio, posto de saúde, escola, banco): ficam em terra válida, perto do centro do mundo
 // ---------------------------------------------------------------------------------------------
 
 export interface LocaisCivicos {
   palacio: { x: number; y: number };
   saude: { x: number; y: number };
   escola: { x: number; y: number };
+  /** Agência do banco: onde fica o cofre com as reservas e os depósitos. */
+  banco: { x: number; y: number };
 }
 
 export function locaisCivicos(g: GradeMundo): LocaisCivicos {
@@ -601,5 +603,6 @@ export function locaisCivicos(g: GradeMundo): LocaisCivicos {
     palacio: ajustarAoTerreno(g, 0.5, 0.36),
     saude: ajustarAoTerreno(g, 0.38, 0.44),
     escola: ajustarAoTerreno(g, 0.62, 0.44),
+    banco: ajustarAoTerreno(g, 0.5, 0.53),
   };
 }

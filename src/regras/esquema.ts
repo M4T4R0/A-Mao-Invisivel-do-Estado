@@ -143,6 +143,8 @@ export interface Regras {
     valorDeMercadoSobreCusto: number;
   };
   moradia: {
+    mansaoPatrimonioMinimo: number;
+    mansaoChanceDia: number;
     valorBaseCasa: Mapa<NivelCasa>;
     valorBasePredio: number;
     capacidadePredio: number;
@@ -579,6 +581,8 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     valorDeMercadoSobreCusto: n('Quanto do custo da obra pronta vira valor de mercado da empresa.', 0, 10),
   }),
   moradia: g('Casas, prédios e construção', {
+    mansaoPatrimonioMinimo: n('Patrimônio (dinheiro + poupança, corrigido pela inflação) para reformar a casa de alvenaria em mansão.', 0, 1000000),
+    mansaoChanceDia: fracao('Chance por dia de quem pode pagar fazer a reforma para mansão.'),
     valorBaseCasa: mapa('Valor base de uma casa por nível.', n('Valor', 0, 100000)),
     valorBasePredio: n('Valor base de um prédio de apartamentos.', 0, 100000),
     capacidadePredio: int('Famílias por prédio.', 1, 100),

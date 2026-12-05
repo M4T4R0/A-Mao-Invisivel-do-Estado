@@ -1,10 +1,11 @@
 import React from 'react';
 import { Home, X } from 'lucide-react';
-import { Casa, Cidadao, nomeDaCasa } from '../engine/simulation';
+import { Casa, Cidadao, Empresa, nomeDaCasa } from '../engine/simulation';
 
 interface CasaPanelProps {
   casa: Casa | null;
   cidadaos: Cidadao[];
+  empresas?: Empresa[];
   onFechar: () => void;
   onSelectCidadao: (id: number) => void;
 }
@@ -20,10 +21,11 @@ const Linha: React.FC<{ rotulo: string; valor: React.ReactNode; cor?: string }> 
 );
 
 /** Ficha da casa ou prédio clicado no mapa: dono, moradores, valor e situação de venda/aluguel. */
-export const CasaPanel: React.FC<CasaPanelProps> = ({ casa, cidadaos, onFechar, onSelectCidadao }) => {
+export const CasaPanel: React.FC<CasaPanelProps> = ({ casa, cidadaos, empresas, onFechar, onSelectCidadao }) => {
   if (!casa) return null;
   const porId = new Map(cidadaos.map((c) => [c.id, c]));
   const dono = casa.donoId !== null ? porId.get(casa.donoId) : undefined;
+  const construtora = casa.empresaId != null ? empresas?.find((e) => e.id === casa.empresaId && e.ativa) : undefined;
   const moradores = casa.moradoresIds.map((id) => porId.get(id)).filter((c): c is Cidadao => !!c && c.vivo);
   const construtor = casa.construtorId !== null ? porId.get(casa.construtorId) : undefined;
   const idade = (c: Cidadao) => Math.floor(c.idadeDias / 365);
@@ -62,6 +64,8 @@ export const CasaPanel: React.FC<CasaPanelProps> = ({ casa, cidadaos, onFechar, 
           >
             {dono.nome}
           </button>
+        ) : construtora ? (
+          <span className="font-medium text-amber-300">Construtora {construtora.nome}</span>
         ) : (
           <span className="text-slate-500">{casa.donoId === null ? 'Estado (herança vacante)' : 'falecido'}</span>
         )}
