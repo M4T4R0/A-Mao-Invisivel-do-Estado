@@ -917,6 +917,102 @@ export interface Regras {
       contratadosDiariasPorEscala: number;
     };
   };
+  iniciais: {
+    cidadao: {
+      precoFazendeiroBase: number;
+      precoFazendeiroFaixa: number;
+      precoOutrosBase: number;
+      precoOutrosFaixa: number;
+      dinheiroComercianteBase: number;
+      dinheiroComercianteFaixa: number;
+      dinheiroOutrosBase: number;
+      dinheiroOutrosFaixa: number;
+      comida: number;
+      graosFazendeiro: number;
+      peixePescador: number;
+      minerioGarimpeiro: number;
+      estoqueLojaComida: number;
+      custoLojaComida: number;
+      estoqueLojaBens: number;
+      custoLojaBens: number;
+      custoUnitarioFazendeiro: number;
+      custoUnitarioPescador: number;
+      custoUnitarioGarimpeiro: number;
+      custoUnitarioOutros: number;
+      margemLucro: number;
+      precoServicoBase: number;
+      precoServicoFaixa: number;
+      esforcoBase: number;
+      esforcoFaixa: number;
+      habilidadeBase: number;
+      habilidadeFaixa: number;
+      preferenciaTemporalBase: number;
+      preferenciaTemporalFaixa: number;
+    };
+    empresa: {
+      proLaboreSobreSalario: number;
+      valorMercadoMinimo: number;
+      valorMercadoSobreCaixa: number;
+      receitaInicialSobreSalario: number;
+      custoInsumoPadaria: number;
+      custoInsumoOutros: number;
+      estoqueBensMercado: number;
+      custoUnitarioBens: number;
+      margemInicial: number;
+    };
+    empresaSalario: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaEstoqueInsumo: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaEstoqueProduto: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaCustoUnitario: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -2211,6 +2307,102 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       obrasDiariasImpostoFaixaPct: n('Pontos de alíquota até as obras diárias cessarem.', 1, 100),
       obrasDiariasFracao: fracao('Parte do caixa gasta por dia em obras (sem imposto).'),
       contratadosDiariasPorEscala: n('Pessoas contratadas pelas obras diárias, por escala do mundo.', 0, 100000),
+    }),
+  }),
+  iniciais: g('Valores iniciais: cidadãos e empresas novas', {
+    cidadao: g('Cidadão novo', {
+      precoFazendeiroBase: n('Preço aceitável inicial do fazendeiro (mínimo).', 0, 1000),
+      precoFazendeiroFaixa: n('Preço aceitável do fazendeiro: faixa sorteada.', 0, 1000),
+      precoOutrosBase: n('Preço aceitável inicial dos outros (mínimo).', 0, 1000),
+      precoOutrosFaixa: n('Preço aceitável dos outros: faixa sorteada.', 0, 1000),
+      dinheiroComercianteBase: n('Dinheiro inicial do comerciante (mínimo).', 0, 100000),
+      dinheiroComercianteFaixa: n('Dinheiro do comerciante: faixa sorteada.', 0, 100000),
+      dinheiroOutrosBase: n('Dinheiro inicial dos outros (mínimo).', 0, 100000),
+      dinheiroOutrosFaixa: n('Dinheiro dos outros: faixa sorteada.', 0, 100000),
+      comida: n('Comida inicial.', 0, 1000),
+      graosFazendeiro: n('Grãos iniciais do fazendeiro.', 0, 10000),
+      peixePescador: n('Peixe inicial do pescador.', 0, 10000),
+      minerioGarimpeiro: n('Minério inicial do garimpeiro.', 0, 10000),
+      estoqueLojaComida: n('Comida na banca do comerciante.', 0, 10000),
+      custoLojaComida: n('Custo da comida na banca.', 0, 1000),
+      estoqueLojaBens: n('Bens na banca do comerciante.', 0, 10000),
+      custoLojaBens: n('Custo dos bens na banca.', 0, 1000),
+      custoUnitarioFazendeiro: n('Custo de produção do fazendeiro.', 0, 1000),
+      custoUnitarioPescador: n('Custo de produção do pescador.', 0, 1000),
+      custoUnitarioGarimpeiro: n('Custo de produção do garimpeiro.', 0, 1000),
+      custoUnitarioOutros: n('Custo de produção dos outros.', 0, 1000),
+      margemLucro: n('Margem de lucro inicial.', 0, 10),
+      precoServicoBase: n('Preço inicial do serviço do artesão (mínimo).', 0, 1000),
+      precoServicoFaixa: n('Preço do serviço: faixa sorteada.', 0, 1000),
+      esforcoBase: n('Esforço mínimo ao nascer ou chegar.', 0, 100),
+      esforcoFaixa: n('Esforço: faixa sorteada.', 0, 100),
+      habilidadeBase: n('Habilidade mínima.', 0, 100),
+      habilidadeFaixa: n('Habilidade: faixa sorteada.', 0, 100),
+      preferenciaTemporalBase: n('Preferência temporal mínima (impaciência).', 0, 100),
+      preferenciaTemporalFaixa: n('Preferência temporal: faixa sorteada.', 0, 100),
+    }),
+    empresa: g('Empresa nova', {
+      proLaboreSobreSalario: n('Pró-labore inicial sobre o salário-base.', 0, 100),
+      valorMercadoMinimo: n('Valor de mercado inicial mínimo.', 0, 1000000),
+      valorMercadoSobreCaixa: n('Valor de mercado sobre o caixa inicial.', 0, 100),
+      receitaInicialSobreSalario: n('Receita do último mês assumida, em salários-base.', 0, 100),
+      custoInsumoPadaria: n('Custo inicial do insumo da padaria.', 0, 1000),
+      custoInsumoOutros: n('Custo inicial do insumo dos outros setores.', 0, 1000),
+      estoqueBensMercado: n('Bens iniciais do mercado.', 0, 10000),
+      custoUnitarioBens: n('Custo dos bens iniciais.', 0, 1000),
+      margemInicial: n('Margem de lucro inicial.', 0, 10),
+    }),
+    empresaSalario: g('Salário-base inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaEstoqueInsumo: g('Insumo inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaEstoqueProduto: g('Produto pronto inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaCustoUnitario: g('Custo unitário inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 1000),
+      padaria: n('Padaria.', 0, 1000),
+      fabrica: n('Fábrica.', 0, 1000),
+      luxo: n('Ateliê de luxo.', 0, 1000),
+      mercado: n('Mercado.', 0, 1000),
+      construtora: n('Construtora.', 0, 1000),
+      servicos: n('Prestadora de serviços.', 0, 1000),
+      restaurante: n('Restaurante.', 0, 1000),
+      transportadora: n('Transportadora.', 0, 1000),
+      usina: n('Usina.', 0, 1000),
+      posto: n('Posto.', 0, 1000),
     }),
   }),
   setores: g('Setores de empresa', {

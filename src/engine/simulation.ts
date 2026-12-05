@@ -1626,13 +1626,13 @@ function criarCidadao(
 ): Cidadao {
   const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mundo);
   const precoInicial =
-    precoBase ?? (profissao === 'fazendeiro' ? 4.2 + aleatorio() * 1.3 : 4.5 + aleatorio() * 1.5);
+    precoBase ?? (profissao === 'fazendeiro' ? R.iniciais.cidadao.precoFazendeiroBase + aleatorio() * R.iniciais.cidadao.precoFazendeiroFaixa : R.iniciais.cidadao.precoOutrosBase + aleatorio() * R.iniciais.cidadao.precoOutrosFaixa);
 
   const exp = gerarExpectativaIndividual();
   const anos = idadeInicialAnos ?? 18 + Math.floor(aleatorio() * 19);
   const dinheiro =
     dinheiroInicial ??
-    (profissao === 'comerciante' ? 120 + aleatorio() * 50 : 85 + aleatorio() * 50);
+    (profissao === 'comerciante' ? R.iniciais.cidadao.dinheiroComercianteBase + aleatorio() * R.iniciais.cidadao.dinheiroComercianteFaixa : R.iniciais.cidadao.dinheiroOutrosBase + aleatorio() * R.iniciais.cidadao.dinheiroOutrosFaixa);
   const sexo: 'F' | 'M' = genetica?.sexo ?? (id % 2 === 0 ? 'F' : 'M');
 
   return {
@@ -1646,31 +1646,31 @@ function criarCidadao(
     poupanca: 0,
     fundoPrevidencia: 0,
     aposentadoriaPrivadaMes: 0,
-    comida: comidaInicial ?? 2.5,
-    graos: profissao === 'fazendeiro' ? 5 : 0,
-    peixe: profissao === 'pescador' ? 4 : 0,
-    minerio: profissao === 'garimpeiro' ? 3 : 0,
-    estoqueLojaComida: profissao === 'comerciante' ? 6 : 0,
-    custoLojaComida: 3.2,
-    estoqueLojaBens: profissao === 'comerciante' ? 2 : 0,
-    custoLojaBens: 4.8,
+    comida: comidaInicial ?? R.iniciais.cidadao.comida,
+    graos: profissao === 'fazendeiro' ? R.iniciais.cidadao.graosFazendeiro : 0,
+    peixe: profissao === 'pescador' ? R.iniciais.cidadao.peixePescador : 0,
+    minerio: profissao === 'garimpeiro' ? R.iniciais.cidadao.minerioGarimpeiro : 0,
+    estoqueLojaComida: profissao === 'comerciante' ? R.iniciais.cidadao.estoqueLojaComida : 0,
+    custoLojaComida: R.iniciais.cidadao.custoLojaComida,
+    estoqueLojaBens: profissao === 'comerciante' ? R.iniciais.cidadao.estoqueLojaBens : 0,
+    custoLojaBens: R.iniciais.cidadao.custoLojaBens,
     custoUnitario:
-      profissao === 'fazendeiro' ? 1.35 : profissao === 'pescador' ? 1.45 : profissao === 'garimpeiro' ? 1.8 : 3.2,
-    margemLucro: 0.16,
+      profissao === 'fazendeiro' ? R.iniciais.cidadao.custoUnitarioFazendeiro : profissao === 'pescador' ? R.iniciais.cidadao.custoUnitarioPescador : profissao === 'garimpeiro' ? R.iniciais.cidadao.custoUnitarioGarimpeiro : R.iniciais.cidadao.custoUnitarioOutros,
+    margemLucro: R.iniciais.cidadao.margemLucro,
     preco_aceitavel: Number(precoInicial.toFixed(2)),
-    preco_servico: Number((6.0 + aleatorio() * 3.0).toFixed(2)),
+    preco_servico: Number((R.iniciais.cidadao.precoServicoBase + aleatorio() * R.iniciais.cidadao.precoServicoFaixa).toFixed(2)),
     diasSemComer: 0,
     idadeDias: anos * 365 + (idadeInicialAnos === 0 ? 0 : Math.floor(aleatorio() * 365)),
     expectativaBaseAnos: exp.anos,
     expectativaVidaAnos: exp.anos,
     desvioExpectativaPct: exp.desvioPct,
-    esforco: genetica ? genetica.esforco : 15 + Math.floor(aleatorio() * 85),
-    habilidade: genetica ? genetica.habilidade : 15 + Math.floor(aleatorio() * 85),
+    esforco: genetica ? genetica.esforco : R.iniciais.cidadao.esforcoBase + Math.floor(aleatorio() * R.iniciais.cidadao.esforcoFaixa),
+    habilidade: genetica ? genetica.habilidade : R.iniciais.cidadao.habilidadeBase + Math.floor(aleatorio() * R.iniciais.cidadao.habilidadeFaixa),
     sorte: Math.floor(aleatorio() * 101),
     ambicao: genetica ? genetica.ambicao : Math.floor(aleatorio() * 101),
     altruismo: genetica ? genetica.altruismo : Math.floor(aleatorio() * 101),
     perfilFamiliar: aleatorio() < 0.5 ? 'Dinastia' : 'Focado',
-    preferenciaTemporal: 12 + Math.floor(aleatorio() * 76),
+    preferenciaTemporal: R.iniciais.cidadao.preferenciaTemporalBase + Math.floor(aleatorio() * R.iniciais.cidadao.preferenciaTemporalFaixa),
     paiId: genetica ? genetica.paiId : null,
     maeId: genetica ? genetica.maeId : null,
     filhosIds: [],
@@ -1726,22 +1726,8 @@ function criarEmpresaInicial(
   salarioBaseOverride?: number,
   porto = false
 ): Empresa {
-  const salarioBase =
-    salarioBaseOverride ??
-    (setor === 'fazenda_avancada'
-      ? 185
-      : setor === 'padaria'
-        ? 195
-        : setor === 'mercado'
-          ? 200
-          : setor === 'fabrica'
-            ? 215
-            : setor === 'construtora' || setor === 'transportadora' || setor === 'posto'
-              ? 205
-              : setor === 'servicos' || setor === 'restaurante'
-                ? 195
-                : 255);
-  const proLabore = Math.round(salarioBase * 1.55);
+  const salarioBase = salarioBaseOverride ?? R.iniciais.empresaSalario[setor];
+  const proLabore = Math.round(salarioBase * R.iniciais.empresa.proLaboreSobreSalario);
   const caixaInicial = capitalProprio + emprestimo;
 
   const pos =
@@ -1765,9 +1751,9 @@ function criarEmpresaInicial(
     proLabore,
     precoFator: precoFatorInicial,
     custoAdminMensal: 0,
-    valorMercado: Math.max(120, caixaInicial * 1.35),
+    valorMercado: Math.max(R.iniciais.empresa.valorMercadoMinimo, caixaInicial * R.iniciais.empresa.valorMercadoSobreCaixa),
     receitaCiclo: 0,
-    receitaUltimoCiclo: salarioBase * 2.5,
+    receitaUltimoCiclo: salarioBase * R.iniciais.empresa.receitaInicialSobreSalario,
     lucroUltimoCiclo: 0,
     ciclosPrejuizo: 0,
     vagasAbertas: 0,
@@ -1775,39 +1761,13 @@ function criarEmpresaInicial(
     x: pos.x,
     y: pos.y,
     ativa: true,
-    estoqueInsumo: setor === 'padaria' ? 28 : setor === 'fabrica' ? 14 : setor === 'luxo' ? 10 : 0,
-    custoInsumoMedio: setor === 'padaria' ? 1.55 : 2.1,
-    estoqueProduto:
-      setor === 'fazenda_avancada'
-        ? 26
-        : setor === 'padaria'
-          ? 20
-          : setor === 'mercado'
-            ? 20
-            : setor === 'fabrica'
-              ? 10
-              : ehSetorServico(setor) || setor === 'transportadora' || setor === 'usina' || setor === 'posto'
-                ? 0
-                : 6,
-    custoUnitario:
-      setor === 'fazenda_avancada'
-        ? 1.35
-        : setor === 'padaria'
-          ? 2.65
-          : setor === 'mercado'
-            ? 3.25
-            : setor === 'fabrica'
-              ? 4.2
-              : setor === 'construtora'
-                ? 6
-                : setor === 'servicos'
-                  ? 3
-                  : setor === 'restaurante'
-                    ? 3.5
-                    : 7.4,
-    estoqueBens: setor === 'mercado' ? 8 : 0,
-    custoUnitarioBens: 4.8,
-    margemLucro: 0.16,
+    estoqueInsumo: R.iniciais.empresaEstoqueInsumo[setor],
+    custoInsumoMedio: setor === 'padaria' ? R.iniciais.empresa.custoInsumoPadaria : R.iniciais.empresa.custoInsumoOutros,
+    estoqueProduto: R.iniciais.empresaEstoqueProduto[setor],
+    custoUnitario: R.iniciais.empresaCustoUnitario[setor],
+    estoqueBens: setor === 'mercado' ? R.iniciais.empresa.estoqueBensMercado : 0,
+    custoUnitarioBens: R.iniciais.empresa.custoUnitarioBens,
+    margemLucro: R.iniciais.empresa.margemInicial,
     vendasDia: 0,
     encalheDias: 0,
     ...(porto ? { porto: true } : {}),

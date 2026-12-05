@@ -29,6 +29,7 @@ import casais from './casais.json';
 import social from './social.json';
 import vida from './vida.json';
 import mundo from './mundo.json';
+import iniciais from './iniciais.json';
 import { ESQUEMA, type AjustesRegras, type No, type Regras } from './esquema';
 
 export type { AjustesRegras, ParametrosRitmo, Regras } from './esquema';
@@ -48,6 +49,7 @@ export const REGRAS_PADRAO: Regras = Object.freeze({
   social,
   vida,
   mundo,
+  iniciais,
   setores,
   capital,
   investimento,
