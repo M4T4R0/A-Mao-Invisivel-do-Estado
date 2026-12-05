@@ -1,0 +1,22 @@
+{
+  "precoTetoCongelamento": 6.0,
+  "percentualImpressaoMoeda": 0.3,
+  "valorProgramaSocial": 1500,
+  "pesosCanaisImpressao": { "politica": 0.3, "social": 0.3, "contratos": 0.2, "credito": 0.2 },
+  "limitesFiscal": {
+    "igfPct": [0, 10],
+    "igfTetoAnos": [2, 60],
+    "lucroEmpresaPct": [0, 90],
+    "dividendosPct": [0, 90],
+    "herancaPct": [0, 90],
+    "folhaPct": [0, 80],
+    "irIsencaoPct": [0, 200],
+    "irMediaPct": [0, 60],
+    "irAltaPct": [0, 80],
+    "ivaPct": [0, 150],
+    "cpmfPct": [0, 3],
+    "salarioMinimoPct": [0, 400],
+    "subsidioComidaPct": [0, 90],
+    "indenizacaoPct": [0, 200]
+  }
+}

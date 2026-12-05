@@ -1,0 +1,29 @@
+{
+  "rendimentoFazendaPorMembro": 6.5,
+  "atendimentosPorMembro": { "construtora": 1.0, "servicos": 2.2, "restaurante": 6 },
+  "ganhoLazerRefeicao": 12,
+  "ganhoObraConstrutora": 22,
+  "ganhoConsertoArtesao": 7,
+  "materialObraRef": 0.5,
+  "consumoEnergia": {
+    "fabrica": 2,
+    "luxo": 1.5,
+    "padaria": 0.6,
+    "restaurante": 0.5,
+    "mercado": 0.4,
+    "servicos": 0.3,
+    "construtora": 0.4,
+    "transportadora": 0.2,
+    "fazenda_avancada": 0.2,
+    "posto": 0.3
+  },
+  "ganhoEnergia": {
+    "fabrica": 0.4,
+    "luxo": 0.3,
+    "padaria": 0.15,
+    "restaurante": 0.1,
+    "servicos": 0.1,
+    "construtora": 0.1,
+    "fazenda_avancada": 0.05
+  }
+}

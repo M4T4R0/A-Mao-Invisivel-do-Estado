@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { calcularCustoDeVida, CATEGORIAS_GASTO, NOMES_CATEGORIA_GASTO, creditoPublicoBloqueado, dinheiroTotalEconomia, dividaPctPib, impressoAcumulado, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, TIPOS_CAPITAL, totalImpostometro } from '../engine/simulation';
+import { calcularCustoDeVida, CATEGORIAS_GASTO, NOMES_CATEGORIA_GASTO, creditoPublicoBloqueado, dinheiroTotalEconomia, dividaPctPib, impressoAcumulado, jurosDividaAnualPct, anualizarMes, EstadoSimulacao, inflacaoDoCopom, lazerAtivos, NOMES_TRIBUTO, TipoTributo, totalImpostometro } from '../engine/simulation';
 import { moedaCurta, pctCurto } from '../utils/formato';
+import { R } from '../regras';
 
 const pct = (v: number, casas = 1) => pctCurto(v, casas);
 const sinal = (v: number, casas = 1) => `${v > 0 ? '+' : ''}${pct(v, casas)}`;
@@ -64,13 +65,13 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     let cap3 = 0, cap4 = 0, emObra = 0, obrasAndando = 0, obrasLongas = 0;
     for (const e of ativas) {
       for (const b of e.capital ?? []) {
-        if (TIPOS_CAPITAL[b.tipo].ordem === 4) cap4 += b.valor;
+        if (R.capital[b.tipo].ordem === 4) cap4 += b.valor;
         else cap3 += b.valor;
       }
       if (e.obra) {
         obrasAndando++;
         emObra += e.obra.pago;
-        if (TIPOS_CAPITAL[e.obra.tipo].ordem === 4) obrasLongas++;
+        if (R.capital[e.obra.tipo].ordem === 4) obrasLongas++;
       }
     }
     const bensSuperiores = ativas.reduce((s, e) => s + e.estoqueBens + e.estoqueInsumo, 0);

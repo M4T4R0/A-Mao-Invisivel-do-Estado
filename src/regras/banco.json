@@ -1,0 +1,12 @@
+{
+  "alavancagemPadrao": 10,
+  "alavancagemMin": 1,
+  "alavancagemMax": 50,
+  "jurosEmprestimoInicialMes": 0.02,
+  "selicInicialPct": 7.5,
+  "selicMinPct": 0,
+  "selicMaxPct": 1000,
+  "metaInflacaoPadraoPct": 3,
+  "juroRealNeutroPct": 4.5,
+  "mesesSemPagarJurosFalencia": 6
+}

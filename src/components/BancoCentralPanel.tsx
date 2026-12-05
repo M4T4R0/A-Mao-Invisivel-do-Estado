@@ -6,10 +6,9 @@ import {
   inflacaoDoCopom,
   ModoCopom,
   RitmoMonetario,
-  SELIC_MAX_PCT,
-  SELIC_MIN_PCT,
 } from '../engine/simulation';
 import { InfoTip } from './InfoTip';
+import { R } from '../regras';
 
 interface BancoCentralPanelProps {
   estado: EstadoSimulacao;
@@ -44,14 +43,14 @@ const JOELHO = 600;
 const SELIC_JOELHO = 40;
 function selicDaPosicao(pos: number): number {
   if (pos <= JOELHO) return Math.round(((pos / JOELHO) * SELIC_JOELHO) * 4) / 4;
-  const v = SELIC_JOELHO * Math.pow(SELIC_MAX_PCT / SELIC_JOELHO, (pos - JOELHO) / (CURSO - JOELHO));
-  return Math.min(SELIC_MAX_PCT, v < 100 ? Math.round(v) : Math.round(v / 5) * 5);
+  const v = SELIC_JOELHO * Math.pow(R.banco.selicMaxPct / SELIC_JOELHO, (pos - JOELHO) / (CURSO - JOELHO));
+  return Math.min(R.banco.selicMaxPct, v < 100 ? Math.round(v) : Math.round(v / 5) * 5);
 }
 function posicaoDaSelic(selic: number): number {
   if (selic <= SELIC_JOELHO) return (selic / SELIC_JOELHO) * JOELHO;
   return (
     JOELHO +
-    ((CURSO - JOELHO) * Math.log(selic / SELIC_JOELHO)) / Math.log(SELIC_MAX_PCT / SELIC_JOELHO)
+    ((CURSO - JOELHO) * Math.log(selic / SELIC_JOELHO)) / Math.log(R.banco.selicMaxPct / SELIC_JOELHO)
   );
 }
 
@@ -177,11 +176,11 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
             className="econ-slider"
           />
           <div className="relative h-4 text-[11px] text-slate-500 font-mono-tabular">
-            <span className="absolute left-0">{SELIC_MIN_PCT}%</span>
+            <span className="absolute left-0">{R.banco.selicMinPct}%</span>
             <span className="absolute -translate-x-1/2" style={{ left: `${(JOELHO / CURSO) * 100}%` }}>
               {SELIC_JOELHO}%
             </span>
-            <span className="absolute right-0">{SELIC_MAX_PCT}%</span>
+            <span className="absolute right-0">{R.banco.selicMaxPct}%</span>
           </div>
         </div>
       ) : (

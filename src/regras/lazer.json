@@ -1,0 +1,5 @@
+{
+  "capacidade": { "taverna": 14, "teatro": 40 },
+  "custoObra": { "taverna": 45, "teatro": 150 },
+  "equipe": { "taverna": 2, "teatro": 5 }
+}

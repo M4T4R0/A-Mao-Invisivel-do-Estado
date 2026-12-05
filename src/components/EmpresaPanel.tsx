@@ -1,6 +1,7 @@
 import React from 'react';
 import { Building2, X } from 'lucide-react';
-import { anualizarMes, Cidadao, Empresa, multiplicadorCapital, NOMES_SETOR_EMPRESA, TIPOS_CAPITAL } from '../engine/simulation';
+import { anualizarMes, Cidadao, Empresa, multiplicadorCapital, NOMES_SETOR_EMPRESA } from '../engine/simulation';
+import { R } from '../regras';
 
 interface EmpresaPanelProps {
   empresa: Empresa | null;
@@ -127,7 +128,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
           {(empresa.capital ?? []).map((b) => (
             <Linha
               key={b.tipo}
-              rotulo={`${TIPOS_CAPITAL[b.tipo].nome} (ordem ${TIPOS_CAPITAL[b.tipo].ordem})`}
+              rotulo={`${R.capital[b.tipo].nome} (ordem ${R.capital[b.tipo].ordem})`}
               valor={`+${Math.round(b.ganho * 100)}% · ${b.mesesRestantes} meses`}
               cor="text-sky-300"
             />
@@ -138,7 +139,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, o
           {empresa.obra && (
             <div className="mt-1 flex flex-col gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 p-2">
               <div className="flex items-baseline justify-between text-xs">
-                <span className="font-medium text-amber-200">Obra: {TIPOS_CAPITAL[empresa.obra.tipo].nome}</span>
+                <span className="font-medium text-amber-200">Obra: {R.capital[empresa.obra.tipo].nome}</span>
                 <span className="font-mono-tabular text-amber-300">
                   {Math.round((empresa.obra.diasFeitos / empresa.obra.diasPrazo) * 100)}%
                 </span>

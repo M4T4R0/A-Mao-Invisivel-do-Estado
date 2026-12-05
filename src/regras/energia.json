@@ -1,0 +1,9 @@
+{
+  "porGerador": 30,
+  "porOperador": 30,
+  "porMinerio": 12,
+  "precoRef": 0.7,
+  "custoGeradorRef": 600,
+  "custoUsinaRef": 1500,
+  "consumoCasaDia": 0.15
+}
