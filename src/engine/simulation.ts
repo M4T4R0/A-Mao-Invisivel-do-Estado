@@ -2949,7 +2949,7 @@ export function nomeDaCasa(casa: Casa): string {
 
 /** Aluguel mensal de uma casa avulsa: ~8% do valor ao mês. */
 function aluguelDaCasa(casa: Casa): number {
-  return Math.max(1, Math.round(casa.valor * 0.08));
+  return Math.max(1, Math.round(casa.valor * R.moradia.aluguelSobreValorMes));
 }
 /** Na sobrevivência a tenda sai em poucos dias (cada um no seu ritmo); no mundo pronto, só no último caso. */
 function diasAteTenda(estado: EstadoSimulacao, c: Cidadao): number {
@@ -3195,7 +3195,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   const porId = new Map<number, Casa>(casas.map((h) => [h.id, h]));
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   const vivosPorId = new Map<number, Cidadao>(vivos.map((c) => [c.id, c]));
-  const folga = avgPrice * 5;
+  const folga = avgPrice * R.moradia.diasComidaDeFolga;
   const escala = escalaPrecoMoradia(estado);
 
   // 1. Moradores mortos saem; casas cujo dono morreu vão para os herdeiros
@@ -3214,13 +3214,13 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         if (!casa.predio && sucessor.casaId == null && sucessor.idadeDias >= 16 * 365) mudarPara(sucessor, casa, porId);
         if (!casa.predio && casa.moradoresIds.length === 0) {
           casa.aVenda = true; // herdeiro já tem casa: coloca a herdada à venda
-          casa.preco = Math.round(casa.valor * 1.05);
+          casa.preco = Math.round(casa.valor * R.moradia.precoVendaSobreValor);
         }
       } else {
         casa.donoId = null;
         if (!casa.predio && casa.moradoresIds.length === 0) {
           casa.aVenda = true;
-          casa.preco = Math.round(casa.valor * 0.9);
+          casa.preco = Math.round(casa.valor * R.moradia.precoHerancaVacanteSobreValor);
         }
       }
     }
@@ -3238,16 +3238,16 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     casa.diasAVenda = (casa.diasAVenda ?? 0) + 1;
     if (casa.diasAVenda % 30 !== 0) continue;
     if (casa.aVenda) {
-      const piso = casa.valor * (casa.donoId === null ? 0.3 : 0.4);
-      casa.preco = Math.max(Math.round(piso), Math.round(casa.preco * 0.92));
+      const piso = casa.valor * (casa.donoId === null ? R.moradia.pisoPrecoSemDono : R.moradia.pisoPrecoComDono);
+      casa.preco = Math.max(Math.round(piso), Math.round(casa.preco * R.moradia.descontoMensalSemComprador));
     }
-    if (!casa.paraAlugar && casa.diasAVenda >= 60 && casa.nivel > 0) {
+    if (!casa.paraAlugar && casa.diasAVenda >= R.moradia.diasAVendaAteAlugar && casa.nivel > 0) {
       casa.paraAlugar = true;
       casa.aluguel = aluguelDaCasa(casa);
       const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
       if (dono) dono.ultimaAcao = `Sem comprador há ${casa.diasAVenda} dias: pôs ${nomeDaCasa(casa)} também para alugar ($${casa.aluguel}/mês)`;
-    } else if (casa.paraAlugar && casa.diasAVenda >= 90) {
-      casa.aluguel = Math.max(Math.round(aluguelDaCasa(casa) * 0.4), Math.round(casa.aluguel * 0.9));
+    } else if (casa.paraAlugar && casa.diasAVenda >= R.moradia.diasAteBaixarAluguel) {
+      casa.aluguel = Math.max(Math.round(aluguelDaCasa(casa) * R.moradia.pisoAluguelSobreNormal), Math.round(casa.aluguel * R.moradia.descontoMensalAluguelVago));
     }
   }
 
@@ -3325,7 +3325,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       c.nivelCasa = atual.nivel;
       if (atual.autoconstruida && atual.nivel === 0 && aleatorio() < 0.15) {
         const dispB = c.dinheiro + (c.poupanca || 0);
-        const orcB = dispB * 0.8 - folga;
+        const orcB = dispB * R.moradia.fracaoPatrimonioNaCompra - folga;
         const compra = aVenda()
           .filter((h) => h.donoId !== c.id && h.preco <= orcB)
           .sort((a, b) => b.preco - a.preco)[0];
@@ -3354,7 +3354,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     // Mora de favor (pais) / aluguel / sem teto: procura imóvel à venda
     const disp = c.dinheiro + (c.poupanca || 0);
     const deAluguel = !!atual && (atual.predio || !!atual.paraAlugar) && atual.donoId !== c.id;
-    const querMudar = !atual || (deAluguel ? disp > 5 * atual!.aluguel + 1.2 * R.moradia.valorBaseCasa[1] * escala : true);
+    const querMudar = !atual || (deAluguel ? disp > R.moradia.compraSeSobramAlugueis * atual!.aluguel + R.moradia.compraSeSobramCasas * R.moradia.valorBaseCasa[1] * escala : true);
     if (atual) {
       c.homeX = atual.x;
       c.homeY = atual.y;
@@ -3398,7 +3398,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       }
       continue;
     }
-    const orcamento = disp * 0.8 - folga;
+    const orcamento = disp * R.moradia.fracaoPatrimonioNaCompra - folga;
     const opcoes = aVenda().filter((h) => h.donoId !== c.id && h.preco <= orcamento);
     if (opcoes.length > 0) {
       const alvo = opcoes.sort((a, b) => b.preco - a.preco)[0];
@@ -3455,8 +3455,8 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   const casasAVenda = aVenda().length;
   const vagasPredio = casas.filter((h) => h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
   const querCasa = demandaRica.length > casasAVenda;
-  const querPredio = demandaPobre - vagasPredio >= 3;
-  if ((querCasa || querPredio) && aleatorio() < 0.3) {
+  const querPredio = demandaPobre - vagasPredio >= R.moradia.filaMinimaParaPredio;
+  if ((querCasa || querPredio) && aleatorio() < R.moradia.chanceObraPorDia) {
     const candidatos = vivos.filter(
       (c) => c.profissao === 'artesao' && c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.comida >= 1
     );
@@ -3475,7 +3475,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       const valor = (ehPredio ? R.moradia.valorBasePredio : R.moradia.valorBaseCasa[nivel]) * escala;
       const custo = Math.round(valor * R.moradia.custoObraSobreValor);
       const dispB = b.dinheiro + (b.poupanca || 0);
-      if (construiu < 2 && dispB >= custo + folga * 2) {
+      if (construiu < R.moradia.maxCasasAVendaPorConstrutor && dispB >= custo + folga * 2) {
         if (b.dinheiro < custo + folga) sacarPoupanca(estado, b, custo + folga - b.dinheiro);
         if (b.dinheiro >= custo) {
           b.dinheiro -= custo;

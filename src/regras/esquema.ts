@@ -69,6 +69,23 @@ export interface Regras {
     margemConstrutor: number;
     custoObraSobreValor: number;
     diasAteTenda: number;
+    aluguelSobreValorMes: number;
+    diasComidaDeFolga: number;
+    fracaoPatrimonioNaCompra: number;
+    precoVendaSobreValor: number;
+    precoHerancaVacanteSobreValor: number;
+    pisoPrecoComDono: number;
+    pisoPrecoSemDono: number;
+    descontoMensalSemComprador: number;
+    diasAVendaAteAlugar: number;
+    diasAteBaixarAluguel: number;
+    descontoMensalAluguelVago: number;
+    pisoAluguelSobreNormal: number;
+    compraSeSobramAlugueis: number;
+    compraSeSobramCasas: number;
+    filaMinimaParaPredio: number;
+    chanceObraPorDia: number;
+    maxCasasAVendaPorConstrutor: number;
   };
   lazer: {
     capacidade: Mapa<TipoLazer>;
@@ -270,6 +287,23 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     margemConstrutor: n('Preço da casa nova sobre o custo da obra (1,3 = +30%).', 1, 5),
     custoObraSobreValor: n('Custo da obra como fração do valor da casa.', 0, 5),
     diasAteTenda: int('Dias sem casa até a pessoa montar uma tenda.', 0, 365, { unidade: 'dias' }),
+    aluguelSobreValorMes: fracao('Aluguel mensal de uma casa avulsa como fração do valor dela (0,08 = 8% ao mês).'),
+    diasComidaDeFolga: n('Dias de comida que a pessoa guarda além do preço do imóvel ao comprar ou construir.', 0, 365, { unidade: 'dias' }),
+    fracaoPatrimonioNaCompra: fracao('Fração do patrimônio que a pessoa aceita gastar numa casa.'),
+    precoVendaSobreValor: n('Preço pedido por uma casa herdada ou deixada para trás, sobre o valor.', 0, 5),
+    precoHerancaVacanteSobreValor: n('Preço de uma casa sem herdeiro (vai a leilão), sobre o valor.', 0, 5),
+    pisoPrecoComDono: fracao('Menor preço que o dono aceita, como fração do valor.'),
+    pisoPrecoSemDono: fracao('Menor preço de uma casa sem dono, como fração do valor.'),
+    descontoMensalSemComprador: fracao('Fator aplicado ao preço a cada mês sem comprador (0,92 = cai 8%).'),
+    diasAVendaAteAlugar: int('Dias sem comprador até o dono também oferecer a casa para alugar.', 0, 3650, { unidade: 'dias' }),
+    diasAteBaixarAluguel: int('Dias sem inquilino até o aluguel começar a cair.', 0, 3650, { unidade: 'dias' }),
+    descontoMensalAluguelVago: fracao('Fator aplicado ao aluguel a cada mês sem inquilino.'),
+    pisoAluguelSobreNormal: fracao('Menor aluguel, como fração do aluguel normal da casa.'),
+    compraSeSobramAlugueis: n('Quem aluga só pensa em comprar se tem este número de aluguéis guardados, mais o valor abaixo.', 0, 1000),
+    compraSeSobramCasas: n('... e este número de casas simples (nível 1).', 0, 100),
+    filaMinimaParaPredio: int('Famílias pobres sem vaga necessárias para um construtor fazer um prédio.', 1, 1000),
+    chanceObraPorDia: fracao('Chance por dia de um construtor começar uma obra quando há procura.'),
+    maxCasasAVendaPorConstrutor: int('Casas encalhadas que um construtor aceita ter antes de construir outra.', 1, 100),
   }),
   lazer: g('Tavernas e teatros', {
     capacidade: mapa('Pessoas atendidas por dia.', int('Pessoas', 1, 1000)),
