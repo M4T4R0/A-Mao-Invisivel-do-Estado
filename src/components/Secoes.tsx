@@ -11,6 +11,7 @@ import {
   LineChart,
   Maximize2,
   Receipt,
+  SlidersHorizontal,
   ScrollText,
   Ship,
   ShieldPlus,
@@ -33,6 +34,7 @@ export type IdSecao =
   | 'social'
   | 'mercado'
   | 'infra'
+  | 'regras'
   | 'sociedade'
   | 'financas'
   | 'graficos'
@@ -105,6 +107,14 @@ export const SECOES: InfoSecao[] = [
     controle: true,
   },
   {
+    id: 'regras',
+    titulo: 'Regras do mundo',
+    descricao: 'Editor dos números da economia deste mundo',
+    icone: SlidersHorizontal,
+    cor: { faixa: 'border-l-fuchsia-400', texto: 'text-fuchsia-300', fundo: 'bg-fuchsia-500/10' },
+    controle: true,
+  },
+  {
     id: 'sociedade',
     titulo: 'Sociedade',
     descricao: 'Dinâmica social, crime e segurança, casais',
@@ -139,7 +149,7 @@ const CHAVE_LS = 'brasil-sim:secoes-abertas';
 
 type Abertas = Record<IdSecao, boolean>;
 
-const TODAS_ABERTAS = Object.fromEntries(SECOES.map((s) => [s.id, true])) as Abertas;
+const TODAS_ABERTAS = Object.fromEntries(SECOES.map((s) => [s.id, s.id !== 'regras'])) as Abertas;
 
 interface Ctx {
   abertas: Abertas;
