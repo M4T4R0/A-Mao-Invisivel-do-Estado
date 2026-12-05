@@ -2827,12 +2827,14 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
 
   const profLabel = (p: Profissao) =>
     p === 'fazendeiro'
-      ? 'Fazendeiro Autônomo (Elo 1)'
-      : p === 'garimpeiro'
-        ? 'Garimpeiro Autônomo (Elo 1)'
-        : p === 'comerciante'
-          ? 'Comerciante / Lojista (Elo 3)'
-          : 'Artesão Autônomo (Elo 2)';
+      ? 'Agricultor familiar (Elo 1)'
+      : p === 'pescador'
+        ? 'Pescador de barco próprio (Elo 1)'
+        : p === 'garimpeiro'
+          ? 'Garimpeiro (Elo 1)'
+          : p === 'comerciante'
+            ? 'Comerciante / Lojista (Elo 3)'
+            : 'Artesão (Elo 2)';
 
   const selectedChainInfo = (() => {
     if (!selectedAgent) return null;
@@ -3087,7 +3089,18 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                 ) : (
                   <>
                     <div className="mt-1 text-xl font-semibold font-mono-tabular text-emerald-400">
-                      Autônomo
+                      {selectedAgent.profissao === 'comerciante'
+                        ? 'Lojista (banca própria)'
+                        : selectedAgent.profissao === 'fazendeiro'
+                          ? 'Agricultor familiar'
+                          : selectedAgent.profissao === 'pescador'
+                            ? 'Pescador (barco próprio)'
+                            : selectedAgent.profissao === 'garimpeiro'
+                              ? 'Garimpeiro'
+                              : 'Artesão'}
+                    </div>
+                    <div className="text-[11px] text-emerald-300/80 font-mono-tabular">
+                      Conta própria · trabalha sozinho, sem funcionários
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       Renda mês ant.: ${selectedAgent.rendaAutonomaUltimoMes.toFixed(0)} · Comida: {selectedAgent.comida.toFixed(1)} un.

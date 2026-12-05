@@ -116,7 +116,13 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const nDonos = cont((c) => c.cargo === 'Dono / CEO');
     const nEstado = cont((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
     const nDesemp = cont((c) => c.cargo === 'Desempregado');
-    const nAutonomos = cont((c) => c.cargo === 'Autônomo' && c.empresaId === null);
+    const ehContaPropria = (c: (typeof pea)[number]) => c.cargo === 'Autônomo' && c.empresaId === null;
+    const nAutonomos = cont(ehContaPropria);
+    // Conta própria por ofício (como no IBGE: trabalha por conta, sem funcionários)
+    const nCpRoca = cont((c) => ehContaPropria(c) && (c.profissao === 'fazendeiro' || c.profissao === 'pescador'));
+    const nCpLoja = cont((c) => ehContaPropria(c) && c.profissao === 'comerciante');
+    const nCpOficio = cont((c) => ehContaPropria(c) && c.profissao === 'artesao');
+    const nCpGarimpo = cont((c) => ehContaPropria(c) && c.profissao === 'garimpeiro');
     const nEmpregados = Math.max(0, pea.length - nDonos - nEstado - nDesemp - nAutonomos);
     const pc = (n: number) => (n / nPea) * 100;
     const adultosL = vivos.filter((c) => c.idadeDias >= 16 * 365);
@@ -139,7 +145,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       cap3, cap4, emObra, obrasAndando, obrasLongas,
       animoMedio, lazerAbertos, gastoLazerMes, gastoLazerPct: (gastoLazerMes / Math.max(1, pibMes)) * 100,
       pibMes, pibPerCapita: pibMes / Math.max(1, vivos.length), pibEstadoPct: (massaEstatal / Math.max(1, pibMes)) * 100,
-      pAut: pc(nAutonomos), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
+      pAut: pc(nAutonomos), pCpRoca: pc(nCpRoca), pCpLoja: pc(nCpLoja), pCpOficio: pc(nCpOficio), pCpGarimpo: pc(nCpGarimpo), pEmp: pc(nEmpregados), pDono: pc(nDonos), pDes: pc(nDesemp), pEst: pc(nEstado),
       inflMensal, infl, outrasFontes, cestasHoje, poderCompraIdx, cv, custosVidaHoje, pesoComidaCesta, custoVidaIdx, inflCustoVida12m, orcamento, gastoTotalMes, liquido, poupado, riqueza, capitalProd, bensSuperiores,
       massaEstatal, transferencias, pesoEstado, estatais: estatais.length, razaoProdutivos,
       expansao12m, impresso, impressoPct, donos, autonomos, selfMade, empreend, empreendTotal,
@@ -322,13 +328,17 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
       />
       <div
         className="px-3 py-2.5"
-        title="Como a força de trabalho (16 a 64 anos) se divide: autônomos (sem empresa), empregados (com carteira numa empresa), empresários (donos), funcionários públicos (servidores e políticos) e desempregados. A soma dá 100%."
+        title="Como a força de trabalho (16 a 64 anos) se divide: conta própria (trabalham sozinhos, sem funcionários: agricultor familiar, pescador, lojista de banca, artesão, garimpeiro), empregados (com carteira numa empresa), empresários (donos de empresa com CNPJ, que podem contratar), funcionários públicos (servidores e políticos) e desempregados. A soma dá 100%."
       >
         <div className="text-[11px] text-slate-400">Ocupação (16 a 64 anos)</div>
         {(
           [
             ['Empregados', ind.pEmp, 'text-sky-300'],
-            ['Autônomos', ind.pAut, 'text-emerald-300'],
+            ['Conta própria', ind.pAut, 'text-emerald-300'],
+            ['· roça e pesca', ind.pCpRoca, 'text-emerald-300/70'],
+            ['· loja e banca', ind.pCpLoja, 'text-emerald-300/70'],
+            ['· artesãos', ind.pCpOficio, 'text-emerald-300/70'],
+            ['· garimpo', ind.pCpGarimpo, 'text-emerald-300/70'],
             ['Empresários', ind.pDono, 'text-violet-300'],
             ['Func. públicos', ind.pEst, 'text-amber-300'],
             ['Desempregados', ind.pDes, ind.pDes > 10 ? 'text-rose-400' : 'text-slate-200'],
