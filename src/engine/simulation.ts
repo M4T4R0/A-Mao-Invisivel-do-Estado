@@ -8764,8 +8764,8 @@ function executarUmDiaMutavel(
     for (const fid of emp.funcionariosIds) {
       const func = vivosById.get(fid);
       if (!func) continue;
-      if (func.diasSemComer >= 1 && func.dinheiro < avgPriceTemp * 1.6) {
-        const vale = Math.min(avgPriceTemp * 3.0, func.salarioMensal * 0.25, emp.caixa * 0.45);
+      if (func.diasSemComer >= 1 && func.dinheiro < avgPriceTemp * R.empresas.vale.dinheiroCriticoRefeicoes) {
+        const vale = Math.min(avgPriceTemp * R.empresas.vale.refeicoesFuncionario, func.salarioMensal * R.empresas.vale.maximoSobreSalario, emp.caixa * R.empresas.vale.maximoSobreCaixa);
         if (vale >= avgPriceTemp && emp.caixa >= vale) {
           emp.caixa -= vale;
           func.dinheiro += vale;
@@ -8800,21 +8800,21 @@ function executarUmDiaMutavel(
       emp.funcionariosIds = emp.funcionariosIds.filter((id) => !setS.has(id));
     }
 
-    if (dono.diasSemComer >= 1 && dono.dinheiro < avgPriceTemp * 1.6) {
+    if (dono.diasSemComer >= 1 && dono.dinheiro < avgPriceTemp * R.empresas.vale.dinheiroCriticoRefeicoes) {
       if (emp.estoqueProduto >= 1 && (emp.setor === 'padaria' || emp.setor === 'mercado')) {
         // Bakery/store owners eat 1 unit from their own inventory rather than shutting down while holding stock
         emp.estoqueProduto -= 1;
         dono.comida += 1;
-      } else if (emp.caixa >= avgPriceTemp * 1.0 && (emp.caixa >= avgPriceTemp * 2.0 || dono.diasSemComer >= 2)) {
+      } else if (emp.caixa >= avgPriceTemp * R.empresas.vale.caixaMinimoDonoRefeicoes && (emp.caixa >= avgPriceTemp * R.empresas.vale.caixaFolgadoRefeicoes || dono.diasSemComer >= 2)) {
         // O dono nunca passa fome enquanto a empresa tem caixa: saca o suficiente para comer (mais do que metade, se preciso)
-        const proVale = Math.min(avgPriceTemp * 3.0, emp.caixa * (emp.caixa >= avgPriceTemp * 2.0 ? 0.5 : 0.9));
+        const proVale = Math.min(avgPriceTemp * R.empresas.vale.refeicoesDono, emp.caixa * (emp.caixa >= avgPriceTemp * R.empresas.vale.caixaFolgadoRefeicoes ? R.empresas.vale.saqueCaixaFolgado : R.empresas.vale.saqueCaixaApertado));
         emp.caixa -= proVale;
         dono.dinheiro += proVale;
         dono.totalGanho += proVale;
         dono.adiantamentoCiclo += proVale;
-      } else if (emp.estatal && resgatarTesouro(estado, avgPriceTemp * 3.0)) {
+      } else if (emp.estatal && resgatarTesouro(estado, avgPriceTemp * R.empresas.vale.refeicoesDono)) {
         // empresa pública sem receita (linha de ônibus de graça): o Tesouro adianta o pró-labore do gestor
-        const proVale = avgPriceTemp * 3.0;
+        const proVale = avgPriceTemp * R.empresas.vale.refeicoesDono;
         estado.caixaGoverno -= proVale;
         registrarFiscal(estado, 'aportesEstatais', proVale, false);
         dono.dinheiro += proVale;
@@ -9185,16 +9185,16 @@ function executarUmDiaMutavel(
     planejarOrcamentoFamilias(estado, vivos, avgPriceTemp);
 
     const fisc = fiscalAvancado(estado);
-    const pisoLegalSM = fisc && fisc.salarioMinimoPct > 0 ? Math.round((115 * pressaoMonetaria * fisc.salarioMinimoPct) / 100) : 0;
-    const pisoSobrevivencia = Math.max(55, Math.round(115 * pressaoMonetaria), pisoLegalSM);
+    const pisoLegalSM = fisc && fisc.salarioMinimoPct > 0 ? Math.round((R.empresas.salario.referencia * pressaoMonetaria * fisc.salarioMinimoPct) / 100) : 0;
+    const pisoSobrevivencia = Math.max(R.empresas.salario.pisoAbsoluto, Math.round(R.empresas.salario.referencia * pressaoMonetaria), pisoLegalSM);
     const encargoFolha = fisc ? fisc.folhaPct / 100 : 0;
     const cargaLucro = cargaSobreLucro(estado);
     // Peso do imposto nas decisões das empresas: cresce suavemente de 50% (0) a 90% (1) de alíquota.
     // No modo avançado também pesam a carga sobre o lucro (acima de 45%) e os encargos da folha (acima de 35%).
     const pressaoFiscal = Math.max(
-      limitar((estado.aliquotaImposto - 50) / 40, 0, 1),
-      limitar((cargaLucro - 0.45) / 0.4, 0, 1),
-      limitar((encargoFolha * 100 - 35) / 50, 0, 1)
+      limitar((estado.aliquotaImposto - R.governo.pressaoFiscal.aliquotaInicio) / R.governo.pressaoFiscal.aliquotaFaixa, 0, 1),
+      limitar((cargaLucro - R.governo.pressaoFiscal.cargaLucroInicio) / R.governo.pressaoFiscal.cargaLucroFaixa, 0, 1),
+      limitar((encargoFolha * 100 - R.governo.pressaoFiscal.encargoFolhaInicio) / R.governo.pressaoFiscal.encargoFolhaFaixa, 0, 1)
     );
 
     for (const c of vivos) {
@@ -9221,8 +9221,8 @@ function executarUmDiaMutavel(
         // Juro de mercado (definido mensalmente pela oferta e procura de crédito)
         const juros = emp.dividaBanco * estado.jurosEmprestimoMes;
         emp.dividaBanco += juros;
-        if (emp.caixa >= juros * 1.2) {
-          const amort = Math.min(emp.dividaBanco, Math.max(juros, emp.caixa * 0.22));
+        if (emp.caixa >= juros * R.empresas.dividas.caixaSobreJuroParaPagar) {
+          const amort = Math.min(emp.dividaBanco, Math.max(juros, emp.caixa * R.empresas.dividas.amortizacaoSobreCaixa));
           emp.caixa -= amort;
           emp.dividaBanco = Math.max(0, emp.dividaBanco - amort);
           estado.reservaBanco += amort;
@@ -9238,15 +9238,15 @@ function executarUmDiaMutavel(
       // Crédito do governo: juro de meia Selic, parcela pequena e cobrança frouxa (se não der, rola a dívida)
       if ((emp.dividaGoverno ?? 0) > 0) {
         const dividaGov = emp.dividaGoverno ?? 0;
-        const jurosGov = dividaGov * selicMensal(estado.selicAnualPct) * 0.5;
-        const parcela = Math.min(dividaGov + jurosGov, jurosGov + dividaGov * 0.05);
-        const pagoGov = emp.caixa >= parcela * 2 ? parcela : 0;
+        const jurosGov = dividaGov * selicMensal(estado.selicAnualPct) * R.empresas.dividas.governoJuroSobreSelic;
+        const parcela = Math.min(dividaGov + jurosGov, jurosGov + dividaGov * R.empresas.dividas.governoAmortizacaoMes);
+        const pagoGov = emp.caixa >= parcela * R.empresas.dividas.governoCaixaSobreParcela ? parcela : 0;
         emp.dividaGoverno = Math.max(0, dividaGov + jurosGov - pagoGov);
         if (pagoGov > 0) {
           emp.caixa -= pagoGov;
           estado.caixaGoverno += pagoGov;
         }
-        if (emp.dividaGoverno < 0.5) emp.dividaGoverno = 0;
+        if (emp.dividaGoverno < R.empresas.dividas.governoSaldoDesprezivel) emp.dividaGoverno = 0;
       }
 
       const folhaPre = emp.funcionariosIds.reduce((acc, fid) => {
@@ -9262,7 +9262,7 @@ function executarUmDiaMutavel(
       if (fisc && !emp.estatal) {
         // Imposto sobre o lucro da empresa
         if (emp.lucroUltimoCiclo > 0 && fisc.lucroEmpresaPct > 0) {
-          const impLucro = Math.min(emp.lucroUltimoCiclo * (fisc.lucroEmpresaPct / 100), Math.max(0, emp.caixa) * 0.6);
+          const impLucro = Math.min(emp.lucroUltimoCiclo * (fisc.lucroEmpresaPct / 100), Math.max(0, emp.caixa) * R.empresas.impostos.lucroMaximoSobreCaixa);
           emp.caixa -= impLucro;
           registrarFiscal(estado, 'lucros', impLucro);
         }
@@ -9271,14 +9271,14 @@ function executarUmDiaMutavel(
         // CPMF: micro-taxa sobre o dinheiro que entra (vendas) e sai (folha) da empresa
         const cpmf = Math.min(
           (emp.receitaUltimoCiclo + folhaPre + emp.proLabore) * (fisc.cpmfPct / 100),
-          Math.max(0, emp.caixa) * 0.5
+          Math.max(0, emp.caixa) * R.empresas.impostos.cpmfMaximoSobreCaixa
         );
         emp.caixa -= cpmf;
         registrarFiscal(estado, 'cpmf', cpmf);
       }
       emp.valorMercado = Math.max(
-        60,
-        emp.caixa + Math.max(0, emp.receitaCiclo * 2.0) + emp.funcionariosIds.length * 40
+        R.empresas.valorMercado.minimo,
+        emp.caixa + Math.max(0, emp.receitaCiclo * R.empresas.valorMercado.mesesDeReceita) + emp.funcionariosIds.length * R.empresas.valorMercado.porFuncionario
       );
       emp.receitaCiclo = 0;
 
@@ -9311,12 +9311,12 @@ function executarUmDiaMutavel(
       if (
         funcsAtivos.length > 0 &&
         !emp.estatal &&
-        ((emp.encalheDias >= 3 &&
-          (emp.receitaUltimoCiclo < somaSalarios * 1.65 || aleatorio() < pressaoFiscal)) ||
+        ((emp.encalheDias >= R.empresas.demissao.diasEncalhe &&
+          (emp.receitaUltimoCiclo < somaSalarios * R.empresas.demissao.receitaSobreFolha || aleatorio() < pressaoFiscal)) ||
           (aleatorio() < pressaoFiscal * pressaoFiscal &&
-            emp.estoqueProduto >= (funcsAtivos.length + 1) * 5))
+            emp.estoqueProduto >= (funcsAtivos.length + 1) * R.empresas.demissao.estoquePorMembro))
       ) {
-        const cortados = Math.max(1, Math.ceil(funcsAtivos.length * 0.50));
+        const cortados = Math.max(1, Math.ceil(funcsAtivos.length * R.empresas.demissao.fracaoCortada));
         funcsAtivos.sort((a, b) => a.esforco + a.habilidade - (b.esforco + b.habilidade));
         for (let k = 0; k < cortados && funcsAtivos.length > 0; k++) {
           const dm = funcsAtivos.shift()!;
@@ -9341,13 +9341,13 @@ function executarUmDiaMutavel(
       if (emp.caixa < somaSalarios) {
         const falta = somaSalarios - emp.caixa;
         if (
-          emp.ciclosPrejuizo < 2 &&
+          emp.ciclosPrejuizo < R.empresas.emprestimoFolha.mesesPrejuizoMaximo &&
           emp.valorMercado > emp.dividaBanco &&
-          capacidadeEmprestimo(estado) >= falta * 0.6
+          capacidadeEmprestimo(estado) >= falta * R.empresas.emprestimoFolha.capacidadeBancoSobreFalta
         ) {
-          const emprestimoEmergencial = emprestarParaEmpresa(estado, emp, Math.round(falta * 1.15));
+          const emprestimoEmergencial = emprestarParaEmpresa(estado, emp, Math.round(falta * R.empresas.emprestimoFolha.pedidoSobreFalta));
           if (emprestimoEmergencial > 0) {
-            emp.ciclosPrejuizo += 0.5;
+            emp.ciclosPrejuizo += R.empresas.emprestimoFolha.prejuizoContado;
             adicionarLog(
               estado,
               'empresa',
@@ -9388,7 +9388,7 @@ function executarUmDiaMutavel(
       const dividaImpagavel = emp.dividaBanco > 0 && (emp.mesesSemPagarJuros ?? 0) >= R.banco.mesesSemPagarJurosFalencia;
       if (
         !emp.estatal &&
-        ((emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) || dividaImpagavel)
+        ((emp.caixa < R.empresas.falencia.caixaMinimo && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= R.empresas.falencia.mesesPrejuizo && emp.estoqueProduto < R.empresas.falencia.estoqueMinimo) || dividaImpagavel)
       ) {
         contarFechamento(estado, 'falencia_divida', emp);
         emp.ativa = false;
@@ -9400,7 +9400,7 @@ function executarUmDiaMutavel(
         const saldoDevedor = Math.max(0, emp.dividaBanco - caixaParaBanco);
         dono.dinheiro += Math.max(0, emp.caixa - caixaParaBanco);
         emp.caixa = 0;
-        const cobradoDono = Math.min(saldoDevedor, Math.max(0, dono.dinheiro - 20));
+        const cobradoDono = Math.min(saldoDevedor, Math.max(0, dono.dinheiro - R.empresas.falencia.dinheiroDeixadoAoDono));
         if (cobradoDono > 0) {
           estado.reservaBanco += cobradoDono;
           dono.dinheiro -= cobradoDono;
@@ -9445,8 +9445,8 @@ function executarUmDiaMutavel(
       if (
         !emp.estatal &&
         funcsAtivos.length === 0 &&
-        emp.encalheDias >= 45 &&
-        emp.receitaUltimoCiclo < emp.proLabore * 0.5
+        emp.encalheDias >= R.empresas.zumbi.diasEncalhe &&
+        emp.receitaUltimoCiclo < emp.proLabore * R.empresas.zumbi.receitaSobreProLabore
       ) {
         contarFechamento(estado, 'zumbi_sem_clientes', emp);
         emp.ativa = false;
@@ -9492,17 +9492,17 @@ function executarUmDiaMutavel(
       }
 
       const maxFuncSal = funcsAtivos.reduce((mx, f) => Math.max(mx, f.salarioMensal), emp.salarioBase);
-      emp.proLabore = Math.max(Math.round(maxFuncSal * 1.40), Math.round(emp.salarioBase * 1.50));
+      emp.proLabore = Math.max(Math.round(maxFuncSal * R.empresas.proLabore.sobreMaiorSalario), Math.round(emp.salarioBase * R.empresas.proLabore.sobreSalarioBase));
       dono.salarioMensal = emp.proLabore;
       const proLiquido = Math.max(0, emp.proLabore - dono.adiantamentoCiclo);
       dono.adiantamentoCiclo = 0;
       const reservaMinimaCrescimento =
         funcsAtivos.length === 0
-          ? Math.min(emp.caixa * 0.48, emp.salarioBase * 1.15)
-          : Math.min(emp.caixa * 0.30, somaSalarios * 0.35);
+          ? Math.min(emp.caixa * R.empresas.proLabore.reservaSozinhoSobreCaixa, emp.salarioBase * R.empresas.proLabore.reservaSozinhoSobreSalario)
+          : Math.min(emp.caixa * R.empresas.proLabore.reservaEquipeSobreCaixa, somaSalarios * R.empresas.proLabore.reservaEquipeSobreFolha);
       const caixaDisponivelPro = Math.max(0, emp.caixa - reservaMinimaCrescimento);
-      if (caixaDisponivelPro >= 4 && proLiquido > 0) {
-        const proPago = Math.min(proLiquido, caixaDisponivelPro * 0.78);
+      if (caixaDisponivelPro >= R.empresas.proLabore.caixaMinimoParaPagar && proLiquido > 0) {
+        const proPago = Math.min(proLiquido, caixaDisponivelPro * R.empresas.proLabore.maximoSobreCaixaLivre);
         emp.caixa -= proPago;
         const descontosPro = descontarPrevidencia(estado, dono, proPago);
         dono.dinheiro += proPago - descontosPro;
@@ -9511,16 +9511,16 @@ function executarUmDiaMutavel(
 
       const capitalGiro =
         emp.setor === 'mercado' || emp.setor === 'padaria'
-          ? Math.max(85, Math.round(18 * avgPriceTemp))
-          : 60;
+          ? Math.max(R.empresas.reserva.giroComercioMinimo, Math.round(R.empresas.reserva.giroComercioRefeicoes * avgPriceTemp))
+          : R.empresas.reserva.giroOutros;
       const reservaOperacional = Math.max(
         capitalGiro,
-        somaSalarios * 0.85 + Math.min(90, emp.salarioBase * 0.25)
+        somaSalarios * R.empresas.reserva.sobreFolha + Math.min(R.empresas.reserva.extraMaximo, emp.salarioBase * R.empresas.reserva.extraSobreSalario)
       );
-      if (emp.caixa > reservaOperacional + 15) {
+      if (emp.caixa > reservaOperacional + R.empresas.reserva.folgaParaDistribuir) {
         const excedente = emp.caixa - reservaOperacional;
         // O dono reinveste parte do lucro (antes levava 78% para casa e a empresa nunca tinha caixa para contratar)
-        const lucroDono = excedente * 0.5;
+        const lucroDono = excedente * R.empresas.reserva.lucroDistribuido;
         emp.caixa -= lucroDono;
         if (emp.estatal) {
           // Empresa pública: o lucro vai para o cofre do Estado, não para o dono
@@ -9540,9 +9540,9 @@ function executarUmDiaMutavel(
           const melhor = porMerito[0];
           const capMerito = Math.max(
             pisoSobrevivencia,
-            Math.round((emp.receitaUltimoCiclo / Math.max(1, funcsAtivos.length + 1)) * 0.85)
+            Math.round((emp.receitaUltimoCiclo / Math.max(1, funcsAtivos.length + 1)) * R.empresas.promocao.tetoSobreReceitaPorPessoa)
           );
-          if (melhor.esforco + melhor.habilidade >= 115 && melhor.cargo !== 'Gerente' && melhor.salarioMensal < capMerito) {
+          if (melhor.esforco + melhor.habilidade >= R.empresas.promocao.meritoMinimo && melhor.cargo !== 'Gerente' && melhor.salarioMensal < capMerito) {
             const proximoCargo: CargoCidadao =
               melhor.cargo === 'Aprendiz'
                 ? 'Operário'
@@ -9552,9 +9552,9 @@ function executarUmDiaMutavel(
             melhor.cargo = proximoCargo;
             melhor.salarioMensal = Math.min(
               capMerito,
-              Math.round(Math.max(emp.salarioBase, melhor.salarioMensal * 1.12))
+              Math.round(Math.max(emp.salarioBase, melhor.salarioMensal * R.empresas.promocao.aumento))
             );
-            emp.proLabore = Math.max(emp.proLabore, Math.round(melhor.salarioMensal * 1.35));
+            emp.proLabore = Math.max(emp.proLabore, Math.round(melhor.salarioMensal * R.empresas.promocao.proLaboreSobrePromovido));
             dono.salarioMensal = emp.proLabore;
             melhor.ultimaAcao = `Promovido a ${proximoCargo} por mérito ($${melhor.salarioMensal}/mês)`;
           }
@@ -9562,20 +9562,20 @@ function executarUmDiaMutavel(
       }
 
       const nFunc = emp.funcionariosIds.length;
-      if (nFunc >= 4) {
-        emp.custoAdminMensal = Math.round(Math.pow(nFunc - 3, 1.75) * Math.max(6, precoRefNaoComida(avgPriceTemp) * 0.9));
-        emp.precoFator = Number(Math.min(1.36, emp.precoFator + 0.04).toFixed(2));
+      if (nFunc >= R.empresas.administracao.funcionariosParaBurocracia) {
+        emp.custoAdminMensal = Math.round(Math.pow(nFunc - (R.empresas.administracao.funcionariosParaBurocracia - 1), R.empresas.administracao.expoente) * Math.max(R.empresas.administracao.custoMinimoPorUnidade, precoRefNaoComida(avgPriceTemp) * R.empresas.administracao.custoSobrePrecoRef));
+        emp.precoFator = Number(Math.min(R.empresas.administracao.precoFatorMaximo, emp.precoFator + R.empresas.administracao.precoFatorAlta).toFixed(2));
       } else {
-        emp.custoAdminMensal = nFunc >= 2 ? nFunc * 4 : 0;
-        emp.precoFator = Number(Math.max(0.86, emp.precoFator - 0.02).toFixed(2));
+        emp.custoAdminMensal = nFunc >= 2 ? nFunc * R.empresas.administracao.custoPequenaPorFuncionario : 0;
+        emp.precoFator = Number(Math.max(R.empresas.administracao.precoFatorMinimo, emp.precoFator - R.empresas.administracao.precoFatorQueda).toFixed(2));
       }
 
-      if (emp.custoAdminMensal > 0 && emp.caixa > emp.salarioBase * 0.65) {
-        const pagoAdmin = Math.min(emp.custoAdminMensal, emp.caixa * 0.22);
+      if (emp.custoAdminMensal > 0 && emp.caixa > emp.salarioBase * R.empresas.administracao.caixaMinimoSobreSalario) {
+        const pagoAdmin = Math.min(emp.custoAdminMensal, emp.caixa * R.empresas.administracao.maximoSobreCaixa);
         emp.caixa -= pagoAdmin;
         const prestadores = vivos.filter((x) => x.id !== emp.donoId && x.idadeDias >= 16 * 365);
         if (prestadores.length > 0) {
-          const amostra = Math.min(6, prestadores.length);
+          const amostra = Math.min(R.empresas.administracao.prestadoresPagos, prestadores.length);
           const cotaAdm = pagoAdmin / amostra;
           for (let a = 0; a < amostra; a++) {
             const rec = prestadores[Math.floor(aleatorio() * prestadores.length)];
@@ -9595,7 +9595,7 @@ function executarUmDiaMutavel(
         c.idadeDias >= 65 * 365 &&
         c.beneficioPrevidenciaMes > 0 &&
         // Aposenta quando a pensão repõe ao menos 60% do que ganha trabalhando (sem degrau fixo)
-        c.beneficioPrevidenciaMes >= 0.6 * Math.max(1, rendaMensalCidadao(c) - c.beneficioPrevidenciaMes) &&
+        c.beneficioPrevidenciaMes >= R.empresas.mercadoTrabalho.aposentaSePensaoRepoe * Math.max(1, rendaMensalCidadao(c) - c.beneficioPrevidenciaMes) &&
         c.cargo !== 'Autônomo'
       ) {
         if (c.empresaId !== null) {
@@ -9612,8 +9612,8 @@ function executarUmDiaMutavel(
       if (
         c.empresaId !== null &&
         beneficioReserva > 0 &&
-        beneficioReserva >= c.salarioMensal * 1.02 &&
-        aleatorio() < 0.65
+        beneficioReserva >= c.salarioMensal * R.empresas.mercadoTrabalho.beneficioSobreSalarioParaSair &&
+        aleatorio() < R.empresas.mercadoTrabalho.chanceSairPorBeneficio
       ) {
         const empAnt = empresasById.get(c.empresaId);
         if (empAnt) empAnt.funcionariosIds = empAnt.funcionariosIds.filter((id) => id !== c.id);
@@ -9631,9 +9631,9 @@ function executarUmDiaMutavel(
         c.cargo === 'Autônomo' &&
         c.profissao === 'artesao' &&
         c.idadeDias >= 16 * 365 &&
-        c.beneficioSocialMes + c.beneficioPrevidenciaMes < pisoSobrevivencia * 0.7 &&
-        c.rendaAutonomaUltimoMes < pisoSobrevivencia * 0.55 &&
-        aleatorio() < 0.22
+        c.beneficioSocialMes + c.beneficioPrevidenciaMes < pisoSobrevivencia * R.empresas.mercadoTrabalho.artesaoBeneficioSobrePiso &&
+        c.rendaAutonomaUltimoMes < pisoSobrevivencia * R.empresas.mercadoTrabalho.artesaoRendaSobrePiso &&
+        aleatorio() < R.empresas.mercadoTrabalho.artesaoChanceBuscarEmprego
       ) {
         c.cargo = 'Desempregado';
         c.diasDesempregado = 0;
@@ -9651,25 +9651,25 @@ function executarUmDiaMutavel(
     let totalVagasMercado = 0;
     for (const emp of ativasMercado) {
       const receitaPorMembro = emp.receitaUltimoCiclo / Math.max(1, emp.funcionariosIds.length + 1);
-      const tetoEconomico = Math.max(pisoSobrevivencia, Math.round(receitaPorMembro * 0.78));
+      const tetoEconomico = Math.max(pisoSobrevivencia, Math.round(receitaPorMembro * R.empresas.salario.tetoSobreReceitaPorPessoa));
 
       if (
-        emp.salarioBase > tetoEconomico * 1.10 ||
+        emp.salarioBase > tetoEconomico * R.empresas.salario.toleranciaAcimaDoTeto ||
         emp.ciclosPrejuizo > 0 ||
-        emp.encalheDias >= 5 ||
-        (emp.funcionariosIds.length === 0 && emp.caixa < emp.salarioBase * 1.25)
+        emp.encalheDias >= R.empresas.salario.diasEncalheParaCortar ||
+        (emp.funcionariosIds.length === 0 && emp.caixa < emp.salarioBase * R.empresas.salario.caixaSozinhoSobreSalario)
       ) {
-        emp.salarioBase = Math.max(pisoSobrevivencia, Math.round(emp.salarioBase * 0.88));
+        emp.salarioBase = Math.max(pisoSobrevivencia, Math.round(emp.salarioBase * R.empresas.salario.corte));
       } else {
         emp.salarioBase = Math.max(pisoSobrevivencia, emp.salarioBase);
       }
 
       const empresaSaudavelParaCrescer =
         aleatorio() >= pressaoFiscal &&
-        cargaLucro < 0.6 &&
+        cargaLucro < R.empresas.contratacao.cargaLucroMaxima &&
         emp.ciclosPrejuizo < 1 &&
-        emp.encalheDias < 3 &&
-        emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
+        emp.encalheDias < R.empresas.contratacao.diasEncalheMaximo &&
+        emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(R.empresas.contratacao.receitaMinimaSobreSalario, emp.funcionariosIds.length * R.empresas.contratacao.receitaPorFuncionarioSobreSalario);
       // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
       // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
       const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora' || emp.setor === 'usina' || emp.setor === 'posto';
@@ -9677,32 +9677,32 @@ function executarUmDiaMutavel(
         emp.setor === 'transportadora' || emp.setor === 'usina' ? 1 : emp.setor === 'posto' ? R.transporte.posto.atendimentosFrentistaDia : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
       const filaServico =
         agenda &&
-        (emp.ocupacaoServico ?? 0) >= 0.8 &&
+        (emp.ocupacaoServico ?? 0) >= R.empresas.contratacao.ocupacaoParaContratar &&
         (emp.demandaReprimidaServico ?? 0) >= 1;
       const estoqueZerado =
         !agenda &&
         emp.encalheDias === 0 &&
         emp.receitaUltimoCiclo > 0 &&
-        emp.estoqueProduto <= (emp.funcionariosIds.length + 1) * 2;
+        emp.estoqueProduto <= (emp.funcionariosIds.length + 1) * R.empresas.contratacao.estoqueZeradoPorMembro;
       const creditoEmDia =
         (emp.mesesSemPagarJuros ?? 0) === 0 &&
-        emp.ciclosPrejuizo < 2 &&
-        emp.dividaBanco < Math.max(emp.salarioBase * 2, emp.receitaUltimoCiclo * 3);
+        emp.ciclosPrejuizo < R.empresas.contratacao.mesesPrejuizoMaximoCredito &&
+        emp.dividaBanco < Math.max(emp.salarioBase * R.empresas.contratacao.dividaMaximaSalarios, emp.receitaUltimoCiclo * R.empresas.contratacao.dividaMaximaReceitas);
       const demandaReal = !emp.estatal && (filaServico || estoqueZerado) && creditoEmDia;
       const vagasPorDemanda = !demandaReal
         ? 0
         : filaServico
-          ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
+          ? Math.min(R.empresas.contratacao.vagasMaximasPorMes, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * R.empresas.contratacao.folgaPorFuncionarioNovo))))
           : 1;
-      if (demandaReal && aleatorio() < limitar(1.3 - estado.jurosEmprestimoMes * 20, 0.1, 0.95)) {
+      if (demandaReal && aleatorio() < limitar(R.empresas.contratacao.creditoDemandaBase - estado.jurosEmprestimoMes * R.empresas.contratacao.sensibilidadeJuro, R.empresas.contratacao.creditoDemandaMinimo, R.empresas.contratacao.creditoDemandaMaximo)) {
         // pede o suficiente para pagar 3 meses das vagas novas, descontado o caixa que já sobra
         const precisa = Math.round(
-          emp.salarioBase * 1.35 * (emp.funcionariosIds.length + vagasPorDemanda) -
+          emp.salarioBase * R.empresas.contratacao.custoPorPessoaSobreSalario * (emp.funcionariosIds.length + vagasPorDemanda) -
             emp.caixa +
-            emp.salarioBase * vagasPorDemanda * 2 +
+            emp.salarioBase * vagasPorDemanda * R.empresas.contratacao.mesesExtrasPorVaga +
             (emp.setor === 'transportadora' ? R.transporte.caminhao.custoRef * indiceMonetario * vagasPorDemanda : 0)
         );
-        if (precisa > 10) {
+        if (precisa > R.empresas.contratacao.pedidoMinimo) {
           const tomado = emprestarParaEmpresa(estado, emp, precisa);
           if (tomado > 0) {
             estado.creditoDemandaMes = (estado.creditoDemandaMes ?? 0) + tomado;
@@ -9719,11 +9719,11 @@ function executarUmDiaMutavel(
       if (
         empresaSaudavelParaCrescer &&
         !emp.estatal &&
-        emp.caixa < emp.salarioBase * 2.6 &&
-        emp.dividaBanco < emp.valorMercado * 0.6 &&
-        aleatorio() < limitar(1.2 - estado.jurosEmprestimoMes * 20, 0, 0.8)
+        emp.caixa < emp.salarioBase * R.empresas.contratacao.expansaoCaixaMaximoSalarios &&
+        emp.dividaBanco < emp.valorMercado * R.empresas.contratacao.expansaoDividaSobreValor &&
+        aleatorio() < limitar(R.empresas.contratacao.expansaoBase - estado.jurosEmprestimoMes * R.empresas.contratacao.sensibilidadeJuro, 0, R.empresas.contratacao.expansaoMaximo)
       ) {
-        const tomado = emprestarParaEmpresa(estado, emp, Math.round(emp.salarioBase * 2));
+        const tomado = emprestarParaEmpresa(estado, emp, Math.round(emp.salarioBase * R.empresas.contratacao.expansaoPedidoSalarios));
         if (tomado > 0) {
           adicionarLog(
             estado,
@@ -9732,17 +9732,17 @@ function executarUmDiaMutavel(
           );
         }
       }
-      if ((empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * 1.25) {
+      if ((empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * R.empresas.contratacao.caixaParaContratarSalarios) {
         // A equipe cresce com o caixa e com a receita (o que o mercado compra), até 25 pessoas
         const alvoEquipe = Math.min(
           R.economia.tetoEquipeEmpresa,
-          Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
-          Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
+          Math.floor(emp.caixa / Math.max(R.empresas.contratacao.custoMinimoPorPessoa, emp.salarioBase * R.empresas.contratacao.custoPorPessoaSobreSalario)),
+          Math.max(R.empresas.contratacao.equipeMinimaPelaReceita, Math.floor(emp.receitaUltimoCiclo / Math.max(R.empresas.contratacao.custoMinimoPorPessoa, emp.salarioBase * R.empresas.contratacao.receitaPorPessoaSobreSalario))),
           // serviço não tem estoque: só contrata com a agenda cheia
           agenda
             ? emp.funcionariosIds.length +
-                ((emp.ocupacaoServico ?? 0.7) >= 0.8
-                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
+                ((emp.ocupacaoServico ?? 0.7) >= R.empresas.contratacao.ocupacaoParaContratar
+                  ? Math.min(R.empresas.contratacao.vagasMaximasPorMes, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * R.empresas.contratacao.folgaPorFuncionarioNovo))))
                   : 0)
             : R.economia.tetoEquipeEmpresa
         );
@@ -9751,7 +9751,7 @@ function executarUmDiaMutavel(
         emp.vagasAbertas = 0;
         if (
           emp.funcionariosIds.length > 0 &&
-          emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * 0.65
+          emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * R.empresas.contratacao.dispensaReceitaSobreFolha
         ) {
           const dispId = emp.funcionariosIds.pop()!;
           const disp = vivosById.get(dispId);

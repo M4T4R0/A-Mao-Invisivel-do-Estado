@@ -220,6 +220,145 @@ export interface Regras {
       folgaSobrePreco: number;
     };
   };
+  empresas: {
+    vale: {
+      dinheiroCriticoRefeicoes: number;
+      refeicoesFuncionario: number;
+      maximoSobreSalario: number;
+      maximoSobreCaixa: number;
+      caixaMinimoDonoRefeicoes: number;
+      caixaFolgadoRefeicoes: number;
+      refeicoesDono: number;
+      saqueCaixaFolgado: number;
+      saqueCaixaApertado: number;
+    };
+    salario: {
+      referencia: number;
+      pisoAbsoluto: number;
+      tetoSobreReceitaPorPessoa: number;
+      toleranciaAcimaDoTeto: number;
+      diasEncalheParaCortar: number;
+      caixaSozinhoSobreSalario: number;
+      corte: number;
+    };
+    dividas: {
+      caixaSobreJuroParaPagar: number;
+      amortizacaoSobreCaixa: number;
+      governoJuroSobreSelic: number;
+      governoAmortizacaoMes: number;
+      governoCaixaSobreParcela: number;
+      governoSaldoDesprezivel: number;
+    };
+    impostos: {
+      lucroMaximoSobreCaixa: number;
+      cpmfMaximoSobreCaixa: number;
+    };
+    valorMercado: {
+      minimo: number;
+      mesesDeReceita: number;
+      porFuncionario: number;
+    };
+    demissao: {
+      diasEncalhe: number;
+      receitaSobreFolha: number;
+      estoquePorMembro: number;
+      fracaoCortada: number;
+    };
+    emprestimoFolha: {
+      mesesPrejuizoMaximo: number;
+      capacidadeBancoSobreFalta: number;
+      pedidoSobreFalta: number;
+      prejuizoContado: number;
+    };
+    falencia: {
+      caixaMinimo: number;
+      mesesPrejuizo: number;
+      estoqueMinimo: number;
+      dinheiroDeixadoAoDono: number;
+    };
+    zumbi: {
+      diasEncalhe: number;
+      receitaSobreProLabore: number;
+    };
+    proLabore: {
+      sobreMaiorSalario: number;
+      sobreSalarioBase: number;
+      reservaSozinhoSobreCaixa: number;
+      reservaSozinhoSobreSalario: number;
+      reservaEquipeSobreCaixa: number;
+      reservaEquipeSobreFolha: number;
+      caixaMinimoParaPagar: number;
+      maximoSobreCaixaLivre: number;
+    };
+    reserva: {
+      giroComercioMinimo: number;
+      giroComercioRefeicoes: number;
+      giroOutros: number;
+      sobreFolha: number;
+      extraMaximo: number;
+      extraSobreSalario: number;
+      folgaParaDistribuir: number;
+      lucroDistribuido: number;
+    };
+    promocao: {
+      tetoSobreReceitaPorPessoa: number;
+      meritoMinimo: number;
+      aumento: number;
+      proLaboreSobrePromovido: number;
+    };
+    administracao: {
+      funcionariosParaBurocracia: number;
+      expoente: number;
+      custoMinimoPorUnidade: number;
+      custoSobrePrecoRef: number;
+      precoFatorMaximo: number;
+      precoFatorAlta: number;
+      custoPequenaPorFuncionario: number;
+      precoFatorMinimo: number;
+      precoFatorQueda: number;
+      caixaMinimoSobreSalario: number;
+      maximoSobreCaixa: number;
+      prestadoresPagos: number;
+    };
+    mercadoTrabalho: {
+      aposentaSePensaoRepoe: number;
+      beneficioSobreSalarioParaSair: number;
+      chanceSairPorBeneficio: number;
+      artesaoBeneficioSobrePiso: number;
+      artesaoRendaSobrePiso: number;
+      artesaoChanceBuscarEmprego: number;
+    };
+    contratacao: {
+      cargaLucroMaxima: number;
+      diasEncalheMaximo: number;
+      receitaMinimaSobreSalario: number;
+      receitaPorFuncionarioSobreSalario: number;
+      ocupacaoParaContratar: number;
+      estoqueZeradoPorMembro: number;
+      mesesPrejuizoMaximoCredito: number;
+      dividaMaximaSalarios: number;
+      dividaMaximaReceitas: number;
+      vagasMaximasPorMes: number;
+      folgaPorFuncionarioNovo: number;
+      creditoDemandaBase: number;
+      sensibilidadeJuro: number;
+      creditoDemandaMinimo: number;
+      creditoDemandaMaximo: number;
+      custoPorPessoaSobreSalario: number;
+      mesesExtrasPorVaga: number;
+      pedidoMinimo: number;
+      expansaoCaixaMaximoSalarios: number;
+      expansaoDividaSobreValor: number;
+      expansaoBase: number;
+      expansaoMaximo: number;
+      expansaoPedidoSalarios: number;
+      caixaParaContratarSalarios: number;
+      custoMinimoPorPessoa: number;
+      equipeMinimaPelaReceita: number;
+      receitaPorPessoaSobreSalario: number;
+      dispensaReceitaSobreFolha: number;
+    };
+  };
   setores: {
     transformacao: {
       produtividadeBase: number;
@@ -376,6 +515,14 @@ export interface Regras {
     };
   };
   governo: {
+    pressaoFiscal: {
+      aliquotaInicio: number;
+      aliquotaFaixa: number;
+      cargaLucroInicio: number;
+      cargaLucroFaixa: number;
+      encargoFolhaInicio: number;
+      encargoFolhaFaixa: number;
+    };
     precoTetoCongelamento: number;
     percentualImpressaoMoeda: number;
     valorProgramaSocial: number;
@@ -771,6 +918,145 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       folgaSobrePreco: n('Dinheiro sobre o preço do bem, além da reserva.', 1, 10),
     }),
   }),
+  empresas: g('Empresas: ciclo do mês (salário, folha, dívidas, contratação)', {
+    vale: g('Vale de emergência quando falta comida (funcionário e dono)', {
+      dinheiroCriticoRefeicoes: n('Recebe vale quem está sem comer e tem menos dinheiro que tantas refeições.', 0, 100),
+      refeicoesFuncionario: n('Vale do funcionário, em refeições.', 0, 100),
+      maximoSobreSalario: fracao('Vale máximo como parte do salário.'),
+      maximoSobreCaixa: fracao('Vale máximo como parte do caixa da empresa.'),
+      caixaMinimoDonoRefeicoes: n('Caixa mínimo (em refeições) para o dono sacar.', 0, 100),
+      caixaFolgadoRefeicoes: n('Caixa (em refeições) a partir do qual o dono saca sem esperar o 2º dia de fome.', 0, 100),
+      refeicoesDono: n('Saque do dono (ou aporte do Tesouro na estatal), em refeições.', 0, 100),
+      saqueCaixaFolgado: fracao('Parte máxima do caixa que o dono saca com caixa folgado.'),
+      saqueCaixaApertado: fracao('Parte máxima do caixa que o dono saca com caixa apertado.'),
+    }),
+    salario: g('Salários: piso e ajuste mensal', {
+      referencia: n('Salário de referência (antes da pressão monetária); o salário mínimo do modo fiscal é uma % dele.', 0, 100000),
+      pisoAbsoluto: n('Salário mínimo de sobrevivência que nenhuma empresa paga abaixo.', 0, 100000),
+      tetoSobreReceitaPorPessoa: n('Teto do salário-base como parte da receita por pessoa.', 0, 10),
+      toleranciaAcimaDoTeto: n('Quanto o salário-base pode passar do teto antes de cortar.', 1, 10),
+      diasEncalheParaCortar: n('Dias de encalhe que levam a cortar o salário-base.', 0, 365),
+      caixaSozinhoSobreSalario: n('Empresa sem funcionários corta o salário-base se o caixa é menor que tantos salários.', 0, 100),
+      corte: fracao('Salário-base depois do corte, sobre o anterior.'),
+    }),
+    dividas: g('Pagamento de dívidas da empresa', {
+      caixaSobreJuroParaPagar: n('Caixa mínimo sobre o juro do mês para pagar o banco.', 0, 100),
+      amortizacaoSobreCaixa: fracao('Parte do caixa usada para amortizar a dívida do banco.'),
+      governoJuroSobreSelic: n('Juro do crédito do governo sobre a Selic.', 0, 10),
+      governoAmortizacaoMes: fracao('Parte da dívida com o governo amortizada por mês.'),
+      governoCaixaSobreParcela: n('Caixa mínimo sobre a parcela para pagar o governo.', 0, 100),
+      governoSaldoDesprezivel: n('Dívida com o governo abaixo disso é perdoada.', 0, 1000),
+    }),
+    impostos: g('Limites dos impostos mensais da empresa', {
+      lucroMaximoSobreCaixa: fracao('Imposto sobre o lucro, no máximo esta parte do caixa.'),
+      cpmfMaximoSobreCaixa: fracao('CPMF, no máximo esta parte do caixa.'),
+    }),
+    valorMercado: g('Valor de mercado da empresa', {
+      minimo: n('Valor mínimo.', 0, 1000000),
+      mesesDeReceita: n('Meses de receita somados ao valor.', 0, 100),
+      porFuncionario: n('Valor por funcionário.', 0, 100000),
+    }),
+    demissao: g('Demissão por encalhe ou carga de impostos', {
+      diasEncalhe: n('Dias de encalhe a partir dos quais pode demitir.', 0, 365),
+      receitaSobreFolha: n('Demite se a receita é menor que a folha vezes isso.', 0, 100),
+      estoquePorMembro: n('Estoque por membro que, com imposto alto, leva a demitir.', 0, 1000),
+      fracaoCortada: fracao('Parte da equipe demitida.'),
+    }),
+    emprestimoFolha: g('Empréstimo de emergência para pagar a folha', {
+      mesesPrejuizoMaximo: n('Só pega quem teve menos meses de prejuízo que isso.', 0, 100),
+      capacidadeBancoSobreFalta: n('O banco precisa poder emprestar esta parte do que falta.', 0, 10),
+      pedidoSobreFalta: n('Pedido sobre o que falta para a folha.', 0, 10),
+      prejuizoContado: n('Meses de prejuízo somados ao pegar o empréstimo.', 0, 10),
+    }),
+    falencia: g('Falência por dívida', {
+      caixaMinimo: n('Caixa abaixo do qual a empresa endividada pode falir.', 0, 100000),
+      mesesPrejuizo: n('Meses de prejuízo para falir.', 0, 100),
+      estoqueMinimo: n('Estoque abaixo do qual pode falir.', 0, 100000),
+      dinheiroDeixadoAoDono: n('Dinheiro que o banco deixa ao dono ao cobrar a dívida.', 0, 100000),
+    }),
+    zumbi: g('Fechamento da empresa zumbi (sem clientes)', {
+      diasEncalhe: n('Dias de estoque parado para fechar.', 0, 3650),
+      receitaSobreProLabore: n('Fecha se a receita é menor que o pró-labore vezes isso.', 0, 10),
+    }),
+    proLabore: g('Pró-labore do dono e reserva', {
+      sobreMaiorSalario: n('Pró-labore sobre o maior salário da empresa.', 0, 10),
+      sobreSalarioBase: n('Pró-labore mínimo sobre o salário-base.', 0, 10),
+      reservaSozinhoSobreCaixa: fracao('Sem funcionários: reserva antes do pró-labore, parte do caixa.'),
+      reservaSozinhoSobreSalario: n('Sem funcionários: reserva máxima em salários-base.', 0, 100),
+      reservaEquipeSobreCaixa: fracao('Com equipe: reserva antes do pró-labore, parte do caixa.'),
+      reservaEquipeSobreFolha: n('Com equipe: reserva máxima como parte da folha.', 0, 10),
+      caixaMinimoParaPagar: n('Caixa livre mínimo para pagar o pró-labore.', 0, 100000),
+      maximoSobreCaixaLivre: fracao('Pró-labore máximo como parte do caixa livre.'),
+    }),
+    reserva: g('Capital de giro e distribuição de lucro', {
+      giroComercioMinimo: n('Capital de giro mínimo de mercado e padaria.', 0, 1000000),
+      giroComercioRefeicoes: n('Capital de giro de mercado e padaria, em refeições.', 0, 10000),
+      giroOutros: n('Capital de giro dos outros setores.', 0, 1000000),
+      sobreFolha: n('Reserva operacional como parte da folha.', 0, 10),
+      extraMaximo: n('Reserva extra máxima.', 0, 1000000),
+      extraSobreSalario: n('Reserva extra como parte do salário-base.', 0, 10),
+      folgaParaDistribuir: n('Caixa acima da reserva para distribuir lucro.', 0, 1000000),
+      lucroDistribuido: fracao('Parte do excedente que vai para o dono (o resto é reinvestido).'),
+    }),
+    promocao: g('Promoção por mérito', {
+      tetoSobreReceitaPorPessoa: n('Teto do salário do promovido como parte da receita por pessoa.', 0, 10),
+      meritoMinimo: n('Esforço + habilidade mínimos para ser promovido.', 0, 200),
+      aumento: n('Aumento do salário na promoção.', 1, 10),
+      proLaboreSobrePromovido: n('Pró-labore mínimo sobre o salário do promovido.', 0, 10),
+    }),
+    administracao: g('Burocracia: custo administrativo e preço das empresas grandes', {
+      funcionariosParaBurocracia: n('Funcionários a partir dos quais o custo administrativo cresce mais que proporcional.', 1, 1000),
+      expoente: n('Expoente do custo administrativo.', 0, 10),
+      custoMinimoPorUnidade: n('Custo administrativo mínimo por unidade.', 0, 10000),
+      custoSobrePrecoRef: n('Custo administrativo por unidade sobre o preço de referência.', 0, 100),
+      precoFatorMaximo: n('Fator de preço máximo das empresas grandes.', 0, 10),
+      precoFatorAlta: fracao('Alta mensal do fator de preço das empresas grandes.'),
+      custoPequenaPorFuncionario: n('Custo administrativo por funcionário nas empresas com 2 ou 3.', 0, 10000),
+      precoFatorMinimo: n('Fator de preço mínimo das empresas pequenas.', 0, 10),
+      precoFatorQueda: fracao('Queda mensal do fator de preço das empresas pequenas.'),
+      caixaMinimoSobreSalario: n('Caixa mínimo (em salários-base) para pagar a administração.', 0, 100),
+      maximoSobreCaixa: fracao('Custo administrativo pago, no máximo esta parte do caixa.'),
+      prestadoresPagos: n('Pessoas que recebem o custo administrativo (prestadores de serviço).', 1, 100),
+    }),
+    mercadoTrabalho: g('Aposentadoria e saída do emprego', {
+      aposentaSePensaoRepoe: n('Aposenta quando a pensão repõe esta parte da renda do trabalho.', 0, 10),
+      beneficioSobreSalarioParaSair: n('Deixa o emprego se os benefícios passam do salário vezes isso.', 0, 10),
+      chanceSairPorBeneficio: fracao('Chance de deixar o emprego nesse caso.'),
+      artesaoBeneficioSobrePiso: n('Artesão com benefício abaixo desta parte do piso busca emprego.', 0, 10),
+      artesaoRendaSobrePiso: n('Artesão com renda abaixo desta parte do piso busca emprego.', 0, 10),
+      artesaoChanceBuscarEmprego: fracao('Chance mensal de o artesão pobre buscar emprego.'),
+    }),
+    contratacao: g('Crédito e contratação', {
+      cargaLucroMaxima: fracao('Carga sobre o lucro acima da qual a empresa não cresce.'),
+      diasEncalheMaximo: n('Dias de encalhe acima dos quais não cresce.', 0, 365),
+      receitaMinimaSobreSalario: n('Receita mínima (em salários-base) para crescer.', 0, 100),
+      receitaPorFuncionarioSobreSalario: n('Receita por funcionário (em salários-base) para crescer.', 0, 100),
+      ocupacaoParaContratar: fracao('Ocupação da agenda (serviço) a partir da qual contrata.'),
+      estoqueZeradoPorMembro: n('Estoque por membro considerado zerado (bens vendendo tudo).', 0, 1000),
+      mesesPrejuizoMaximoCredito: n('Meses de prejuízo acima dos quais não pega crédito.', 0, 100),
+      dividaMaximaSalarios: n('Dívida máxima em salários-base para pegar crédito.', 0, 1000),
+      dividaMaximaReceitas: n('Dívida máxima em receitas mensais para pegar crédito.', 0, 1000),
+      vagasMaximasPorMes: n('Vagas abertas por mês no máximo.', 0, 100),
+      folgaPorFuncionarioNovo: n('Clientes por funcionário novo sobre os atendimentos diários.', 0, 10),
+      creditoDemandaBase: n('Chance base de pegar crédito com fila de clientes (antes do juro).', 0, 10),
+      sensibilidadeJuro: n('Quanto o juro mensal reduz a chance de pegar crédito.', 0, 1000),
+      creditoDemandaMinimo: fracao('Chance mínima de pegar crédito com fila.'),
+      creditoDemandaMaximo: fracao('Chance máxima de pegar crédito com fila.'),
+      custoPorPessoaSobreSalario: n('Custo de cada pessoa sobre o salário-base (com encargos e folga).', 0, 10),
+      mesesExtrasPorVaga: n('Salários extras por vaga nova no pedido de crédito.', 0, 100),
+      pedidoMinimo: n('Pedido de crédito mínimo.', 0, 100000),
+      expansaoCaixaMaximoSalarios: n('Pede crédito para crescer quem tem menos caixa que tantos salários.', 0, 100),
+      expansaoDividaSobreValor: n('Dívida máxima sobre o valor de mercado para crescer.', 0, 10),
+      expansaoBase: n('Chance base de crédito para crescer (antes do juro).', 0, 10),
+      expansaoMaximo: fracao('Chance máxima de crédito para crescer.'),
+      expansaoPedidoSalarios: n('Pedido de crédito para crescer, em salários-base.', 0, 100),
+      caixaParaContratarSalarios: n('Caixa mínimo (em salários-base) para abrir vagas.', 0, 100),
+      custoMinimoPorPessoa: n('Custo mínimo por pessoa ao calcular a equipe-alvo.', 0, 100000),
+      equipeMinimaPelaReceita: n('Equipe mínima permitida pela receita.', 0, 1000),
+      receitaPorPessoaSobreSalario: n('Receita por pessoa (em salários-base) ao calcular a equipe-alvo.', 0, 100),
+      dispensaReceitaSobreFolha: n('Sem crescer, dispensa 1 se a receita é menor que a folha vezes isso.', 0, 10),
+    }),
+  }),
   setores: g('Setores de empresa', {
     transformacao: g('Transformação: padaria, fábrica, luxo e porto', {
       produtividadeBase: n('Produtividade mínima de cada membro (sem esforço nem habilidade).', 0, 10),
@@ -946,6 +1232,14 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   governo: g('Governo e controles do jogador', {
+    pressaoFiscal: g('Peso dos impostos nas decisões das empresas', {
+      aliquotaInicio: n('Alíquota de consumo (%) a partir da qual pesa.', 0, 100),
+      aliquotaFaixa: n('Pontos de alíquota até o peso máximo.', 1, 100),
+      cargaLucroInicio: fracao('Carga sobre o lucro a partir da qual pesa.'),
+      cargaLucroFaixa: n('Faixa da carga sobre o lucro até o peso máximo.', 0.01, 1),
+      encargoFolhaInicio: n('Encargo da folha (%) a partir do qual pesa.', 0, 100),
+      encargoFolhaFaixa: n('Pontos de encargo até o peso máximo.', 1, 100),
+    }),
     precoTetoCongelamento: n('Teto do preço da comida no congelamento de preços.', 0, 1000),
     percentualImpressaoMoeda: fracao('Quanto o botão de imprimir dinheiro injeta, como fração do dinheiro das pessoas.'),
     valorProgramaSocial: n('Valor do programa social.', 0, 1000000),

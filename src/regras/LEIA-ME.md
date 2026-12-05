@@ -10,6 +10,7 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | autonomos.json | Agricultor, pescador e garimpeiro por conta própria (colheita, estoque, custo) |
 | atacado.json | Compras entre empresas (lojas, bancas, restaurantes, padarias, fábricas) e margens de produtores e fornecedores |
 | varejo.json | Comida e bens vendidos às famílias: lances, margens e reserva antes de comprar |
+| empresas.json | Ciclo mensal das empresas: vale, salário-base, folha, dívidas, falência, pró-labore, lucro, promoção, burocracia, crédito e vagas |
 | setores.json | Rendimento, atendimentos e energia por setor |
 | capital.json | Tipos de máquina e investimento das empresas |
 | investimento.json | Como as empresas decidem, financiam e tocam essas obras |

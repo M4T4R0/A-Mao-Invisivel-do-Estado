@@ -22,6 +22,7 @@ import populacao from './populacao.json';
 import setores from './setores.json';
 import transporte from './transporte.json';
 import varejo from './varejo.json';
+import empresas from './empresas.json';
 import { ESQUEMA, type AjustesRegras, type No, type Regras } from './esquema';
 
 export type { AjustesRegras, ParametrosRitmo, Regras } from './esquema';
@@ -34,6 +35,7 @@ export const REGRAS_PADRAO: Regras = Object.freeze({
   autonomos,
   atacado,
   varejo,
+  empresas,
   setores,
   capital,
   investimento,
