@@ -2781,7 +2781,7 @@ function executarMercadoBancario(
     if (excesso > 5) {
       const fatorClasse = c.tier === 'Base da Pirâmide' ? R.banco.poupanca.fatorBase : c.tier === 'Classe Trabalhadora' ? R.banco.poupanca.fatorTrabalhadora : R.banco.poupanca.fatorDemais;
       const paciencia = 1 - impaciencia(c) / 100;
-      const atratividade = limitar((jPoup + 0.004) / (rPessoal + 0.004), 0.15, 2.5);
+      const atratividade = limitar((jPoup + R.banco.atratividadePoupanca.suavizacao) / (rPessoal + R.banco.atratividadePoupanca.suavizacao), R.banco.atratividadePoupanca.min, R.banco.atratividadePoupanca.max);
       const propensao = limitar(R.banco.poupanca.propensaoBase + R.banco.poupanca.propensaoPaciencia * paciencia * atratividade, R.banco.poupanca.propensaoMin, R.banco.poupanca.propensaoMax);
       depositarPoupanca(estado, c, excesso * propensao * fatorClasse);
     } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * R.banco.poupanca.sacaSeJuroAbaixoDe) {
@@ -4872,19 +4872,19 @@ function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   // O capital próprio do banco também é poupança de verdade (dos donos do banco), emprestada a juro baixo
   const creditoBanco = (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
   const capitalBanco = estado.reservaBanco + creditoBanco - (estado.depositosBanco || 0);
-  if (capitalBanco > 0) poupadores.push({ r: 0.004, s: capitalBanco });
+  if (capitalBanco > 0) poupadores.push({ r: R.banco.juroNatural.capitalProprioMes, s: capitalBanco });
   poupadores.sort((a, b) => a.r - b.r);
   const totalPoupado = poupadores.reduce((s, p) => s + p.s, 0);
   const procura = creditoBanco + (estado.demandaCreditoNova ?? 0);
   let natural: number;
   if (poupadores.length === 0 || totalPoupado <= 1) {
-    natural = 0.04;
+    natural = R.banco.juroNatural.semPoupadoresMes;
   } else {
     // Mesmo sem procura, o juro não cai abaixo do que os 10% mais pacientes exigem
-    const alvo = Math.max(procura, totalPoupado * 0.1);
+    const alvo = Math.max(procura, totalPoupado * R.banco.juroNatural.parteMaisPacientes);
     if (alvo >= totalPoupado) {
       const rMax = poupadores[poupadores.length - 1].r;
-      natural = Math.min(0.05, rMax * Math.sqrt(alvo / totalPoupado));
+      natural = Math.min(R.banco.juroNatural.tetoMes, rMax * Math.sqrt(alvo / totalPoupado));
     } else {
       let acum = 0;
       natural = poupadores[poupadores.length - 1].r;
@@ -4902,7 +4902,7 @@ function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   estado.juroNaturalMes = Number(
     (estado.juroNaturalMes === undefined
       ? naturalEmprestimo
-      : estado.juroNaturalMes * 0.6 + naturalEmprestimo * 0.4
+      : estado.juroNaturalMes * R.banco.juroNatural.memoria + naturalEmprestimo * R.banco.juroNatural.pesoNovo
     ).toFixed(4)
   );
 }
@@ -6247,12 +6247,12 @@ function executarEnergia(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
     const capMax = (u.geradores ?? 1) * R.energia.porGerador;
     // agenda da usina: ocupação dos geradores e falta de operador viram contratação
     const ocup = capMax > 0 ? Math.min(1, (gerado * parte) / capMax) : 0;
-    u.ocupacaoServico = (u.ocupacaoServico ?? ocup) * 0.9 + ocup * 0.1;
+    u.ocupacaoServico = (u.ocupacaoServico ?? ocup) * R.energia.agenda.memoriaOcupacao + ocup * R.energia.agenda.pesoOcupacaoHoje;
     const faltaOperador = Math.max(0, (u.geradores ?? 1) - operadoresUsina(u, vivosById));
     const faltaEnergia = Math.max(0, demanda - oferta) * parte / R.energia.porOperador;
-    u.demandaReprimidaServico = (u.demandaReprimidaServico ?? 0) * 0.9 + (faltaOperador + Math.min(faltaEnergia, faltaOperador)) * 0.1;
-    if (faltaOperador > 0) u.ocupacaoServico = Math.max(u.ocupacaoServico, 0.85);
-    u.diasSobrecarga = demanda > oferta * 1.02 && capMax <= demanda * parte ? (u.diasSobrecarga ?? 0) + 1 : 0;
+    u.demandaReprimidaServico = (u.demandaReprimidaServico ?? 0) * R.energia.agenda.memoriaOcupacao + (faltaOperador + Math.min(faltaEnergia, faltaOperador)) * R.energia.agenda.pesoOcupacaoHoje;
+    if (faltaOperador > 0) u.ocupacaoServico = Math.max(u.ocupacaoServico, R.energia.agenda.ocupacaoComFaltaOperador);
+    u.diasSobrecarga = demanda > oferta * R.energia.agenda.folgaSobrecarga && capMax <= demanda * parte ? (u.diasSobrecarga ?? 0) + 1 : 0;
   }
 }
 
@@ -6268,8 +6268,8 @@ function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indic
   for (const u of usinas) {
     // estatal vende a preço de custo; privada sobe com a usina cheia ou no prejuízo e só baixa com lucro
     if (u.estatal) u.precoFator = R.energia.precoFatorEstatal;
-    else if ((u.ocupacaoServico ?? 0) > 0.9 || u.lucroUltimoCiclo < 0) u.precoFator = Math.min(R.energia.precoFatorMax, u.precoFator * R.energia.altaPrecoMes);
-    else if ((u.ocupacaoServico ?? 0) < 0.5 && u.lucroUltimoCiclo > u.salarioBase * 0.3) u.precoFator = Math.max(R.energia.precoFatorMin, u.precoFator * R.energia.baixaPrecoMes);
+    else if ((u.ocupacaoServico ?? 0) > R.energia.agenda.ocupacaoAlta || u.lucroUltimoCiclo < 0) u.precoFator = Math.min(R.energia.precoFatorMax, u.precoFator * R.energia.altaPrecoMes);
+    else if ((u.ocupacaoServico ?? 0) < R.energia.agenda.ocupacaoBaixa && u.lucroUltimoCiclo > u.salarioBase * R.energia.agenda.lucroMinimoParaBaixar) u.precoFator = Math.max(R.energia.precoFatorMin, u.precoFator * R.energia.baixaPrecoMes);
     if ((u.diasSobrecarga ?? 0) >= R.energia.diasSobrecargaNovoGerador) {
       if (!u.estatal && u.caixa < custoGerador + u.salarioBase) emprestarParaEmpresa(estado, u, Math.round(custoGerador + u.salarioBase - u.caixa));
       const podePagar = u.estatal ? resgatarTesouro(estado, custoGerador) : u.caixa >= custoGerador;
@@ -6664,8 +6664,8 @@ function atualizarCarrosMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice
   // preço do posto: fila cheia ou prejuízo sobe, ocioso e com lucro baixa
   for (const p of postos) {
     const ocup = p.ocupacaoServico ?? 0;
-    if (ocup > 0.85 || p.lucroUltimoCiclo < 0) p.precoFator = Math.min(2, p.precoFator * 1.04);
-    else if (ocup < 0.4 && p.lucroUltimoCiclo > p.salarioBase * 0.3) p.precoFator = Math.max(0.8, p.precoFator * 0.97);
+    if (ocup > R.transporte.precoPosto.ocupacaoAlta || p.lucroUltimoCiclo < 0) p.precoFator = Math.min(R.transporte.precoPosto.fatorMax, p.precoFator * R.transporte.precoPosto.alta);
+    else if (ocup < R.transporte.precoPosto.ocupacaoBaixa && p.lucroUltimoCiclo > p.salarioBase * R.transporte.precoPosto.lucroMinimoParaBaixar) p.precoFator = Math.max(R.transporte.precoPosto.fatorMin, p.precoFator * R.transporte.precoPosto.baixa);
   }
 
   const juros = estado.jurosEmprestimoMes;
@@ -6836,8 +6836,8 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
     if (!t.ativa || t.setor !== 'transportadora' || t.estatal) continue;
     const ocup = t.ocupacaoServico ?? 0;
     // agenda cheia: frete sobe; caminhão parado: frete cai
-    if (ocup > 0.85 || (t.demandaReprimidaServico ?? 0) > 0.3) t.precoFator = Math.min(2.5, t.precoFator * 1.05);
-    else if (ocup < 0.4) t.precoFator = Math.max(0.6, t.precoFator * 0.95);
+    if (ocup > R.transporte.precoFrete.ocupacaoAlta || (t.demandaReprimidaServico ?? 0) > R.transporte.precoFrete.demandaReprimidaAlta) t.precoFator = Math.min(R.transporte.precoFrete.fatorMax, t.precoFator * R.transporte.precoFrete.alta);
+    else if (ocup < R.transporte.precoFrete.ocupacaoBaixa) t.precoFator = Math.max(R.transporte.precoFrete.fatorMin, t.precoFator * R.transporte.precoFrete.baixa);
     // motorista sem caminhão: compra outro (da fábrica local, ou importado)
     const equipe = t.funcionariosIds.length + 1;
     const frota = t.caminhoes ?? 1;

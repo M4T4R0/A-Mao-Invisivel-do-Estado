@@ -64,5 +64,23 @@
   "frotaPropria": {
     "mesesAmortizacao": 36,
     "usoMinimo": 0.35
+  },
+  "precoPosto": {
+    "ocupacaoAlta": 0.85,
+    "alta": 1.04,
+    "ocupacaoBaixa": 0.4,
+    "baixa": 0.97,
+    "lucroMinimoParaBaixar": 0.3,
+    "fatorMax": 2,
+    "fatorMin": 0.8
+  },
+  "precoFrete": {
+    "ocupacaoAlta": 0.85,
+    "demandaReprimidaAlta": 0.3,
+    "alta": 1.05,
+    "ocupacaoBaixa": 0.4,
+    "baixa": 0.95,
+    "fatorMax": 2.5,
+    "fatorMin": 0.6
   }
 }

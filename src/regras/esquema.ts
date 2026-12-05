@@ -1242,6 +1242,19 @@ export interface Regras {
     reservaMesesCusto: number;
   };
   banco: {
+    juroNatural: {
+      capitalProprioMes: number;
+      semPoupadoresMes: number;
+      parteMaisPacientes: number;
+      tetoMes: number;
+      memoria: number;
+      pesoNovo: number;
+    };
+    atratividadePoupanca: {
+      suavizacao: number;
+      min: number;
+      max: number;
+    };
     alavancagemPadrao: number;
     alavancagemMin: number;
     alavancagemMax: number;
@@ -1365,6 +1378,24 @@ export interface Regras {
     reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
   };
   transporte: {
+    precoPosto: {
+      ocupacaoAlta: number;
+      alta: number;
+      ocupacaoBaixa: number;
+      baixa: number;
+      lucroMinimoParaBaixar: number;
+      fatorMax: number;
+      fatorMin: number;
+    };
+    precoFrete: {
+      ocupacaoAlta: number;
+      demandaReprimidaAlta: number;
+      alta: number;
+      ocupacaoBaixa: number;
+      baixa: number;
+      fatorMax: number;
+      fatorMin: number;
+    };
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
     horasMotoristaDia: number;
     horasCargaDescarga: number;
@@ -1417,6 +1448,15 @@ export interface Regras {
     frotaPropria: { mesesAmortizacao: number; usoMinimo: number };
   };
   energia: {
+    agenda: {
+      memoriaOcupacao: number;
+      pesoOcupacaoHoje: number;
+      ocupacaoComFaltaOperador: number;
+      folgaSobrecarga: number;
+      ocupacaoAlta: number;
+      ocupacaoBaixa: number;
+      lucroMinimoParaBaixar: number;
+    };
     porGerador: number;
     porOperador: number;
     porMinerio: number;
@@ -2743,6 +2783,19 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     reservaMesesCusto: n('Meses de custo que o dono deixa no caixa antes de sacar o excedente.', 0, 120),
   }),
   banco: g('Banco Central e crédito', {
+    juroNatural: g('Juro natural: o que os poupadores exigem para emprestar', {
+      capitalProprioMes: fracao('Juro mensal que o capital próprio do banco exige ao ser emprestado.'),
+      semPoupadoresMes: fracao('Juro natural mensal quando não há poupança a emprestar.'),
+      parteMaisPacientes: fracao('Fatia dos poupadores mais pacientes que sempre segura o juro natural (mesmo sem procura).'),
+      tetoMes: fracao('Teto do juro natural mensal quando a procura passa da poupança.'),
+      memoria: fracao('Peso do juro natural do mês anterior na média (junto com o peso do novo, que soma 1).'),
+      pesoNovo: fracao('Peso do juro natural recém-calculado na média.'),
+    }),
+    atratividadePoupanca: g('Atratividade da poupança frente ao desconto pessoal', {
+      suavizacao: fracao('Valor somado aos dois juros na comparação, para não explodir perto de zero.'),
+      min: n('Atratividade mínima.', 0, 100),
+      max: n('Atratividade máxima.', 0, 100),
+    }),
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
     alavancagemMin: n('Menor alavancagem que o jogador pode escolher.', 1, 100),
     alavancagemMax: n('Maior alavancagem que o jogador pode escolher.', 1, 1000),
@@ -2892,6 +2945,24 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   transporte: g('Frete, ônibus e carros', {
+    precoPosto: g('Preço do posto de combustível', {
+      ocupacaoAlta: fracao('Ocupação acima da qual o posto sobe o preço.'),
+      alta: n('Multiplicador do preço ao subir.', 1, 10),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o posto pode baixar o preço.'),
+      baixa: n('Multiplicador do preço ao baixar.', 0.1, 1),
+      lucroMinimoParaBaixar: n('Lucro mínimo, em salários, para baixar o preço.', 0, 100),
+      fatorMax: n('Teto do fator de preço.', 1, 100),
+      fatorMin: n('Piso do fator de preço.', 0.01, 1),
+    }),
+    precoFrete: g('Preço do frete das transportadoras', {
+      ocupacaoAlta: fracao('Ocupação da agenda acima da qual o frete sobe.'),
+      demandaReprimidaAlta: n('Demanda sem atendimento acima da qual o frete sobe.', 0, 100),
+      alta: n('Multiplicador do preço ao subir.', 1, 10),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o frete cai.'),
+      baixa: n('Multiplicador do preço ao baixar.', 0.1, 1),
+      fatorMax: n('Teto do fator de preço.', 1, 100),
+      fatorMin: n('Piso do fator de preço.', 0.01, 1),
+    }),
     caminhao: g('Caminhão', {
       capacidade: n('Carga por viagem.', 1, 10000, { unidade: 'unidades' }),
       velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
@@ -2960,6 +3031,15 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   energia: g('Energia elétrica', {
+    agenda: g('Agenda e preço das usinas', {
+      memoriaOcupacao: fracao('Peso da ocupação acumulada na média móvel da usina (junto com o peso de hoje).'),
+      pesoOcupacaoHoje: fracao('Peso da ocupação de hoje na média móvel.'),
+      ocupacaoComFaltaOperador: fracao('Ocupação mínima assumida quando falta operador, para puxar contratação.'),
+      folgaSobrecarga: n('A demanda precisa passar a oferta por este múltiplo para contar como sobrecarga.', 1, 10),
+      ocupacaoAlta: fracao('Ocupação acima da qual o preço da energia sobe.'),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o preço pode cair (se há lucro).'),
+      lucroMinimoParaBaixar: n('Lucro mínimo, em salários, para a usina baixar o preço.', 0, 100),
+    }),
     porGerador: n('Energia por gerador por dia.', 0, 10000),
     porOperador: n('Energia que cada operador da usina consegue tocar por dia.', 0, 10000),
     porMinerio: n('Energia gerada por unidade de minério queimada.', 0, 10000),
