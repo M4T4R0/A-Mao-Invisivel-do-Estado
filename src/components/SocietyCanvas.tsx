@@ -2640,6 +2640,22 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const destino = paraTerra(mapaTerra, alvoX, alvoY);
           p.dx = destino.x;
           p.dy = destino.y;
+          // Quem foi de carro hoje começa o dia em casa. Sem isso o trajeto casa→trabalho nunca aparece:
+          // ontem o mob já terminou no trabalho, então a viagem de hoje (trabalho→trabalho) tem ~0 células,
+          // cai em "perto" e ele fica a pé.
+          if (c.carro && c.carroDia === diaRef.current && gradeRef.current) {
+            const gc = gradeRef.current;
+            const casa = casaEmTerra(c);
+            const perto = R.transporte.pe.pertoCelulas;
+            const jaNoDestino = Math.hypot((p.dx - p.x0) * gc.cols, (p.dy - p.y0) * gc.rows) <= perto;
+            const casaLonge = Math.hypot((p.dx - casa.x) * gc.cols, (p.dy - casa.y) * gc.rows) > perto;
+            if (jaNoDestino && casaLonge) {
+              p.x0 = casa.x;
+              p.y0 = casa.y;
+              p.rx = casa.x;
+              p.ry = casa.y;
+            }
+          }
           p.t0 = time;
           // Largada espalhada por mais de um pulso inteiro e duração própria: cada um sai numa hora diferente
           // Cada um sai numa hora um pouco diferente, mas todos chegam antes do próximo pulso
