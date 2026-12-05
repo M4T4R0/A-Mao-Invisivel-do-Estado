@@ -235,6 +235,9 @@ export interface Regras {
     capitalMinimoDepositos: number;
     reservaInicialBase: number;
     reservaExternaInicialBase: number;
+    capitalAberturaSobrevivencia: number;
+    fracaoAberturaReservaExterna: number;
+    fracaoAberturaCofreLocal: number;
     reservaAlvoDepositos: number;
     reservaAlvoCredito: number;
     taxaReservaExternaMes: number;
@@ -699,6 +702,9 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     capitalMinimoDepositos: fracao('Capital mínimo do banco como fração dos depósitos (abaixo disso há resgate, se ligado).'),
     reservaInicialBase: n('Dinheiro vivo inicial no cofre do banco para uma vila de 60 habitantes (escala com a população).', 0, 1000000),
     reservaExternaInicialBase: n('Fundo de reserva inicial do banco aplicado em banco externo (fora do jogo) para uma vila de 60 habitantes.', 0, 5000000),
+    capitalAberturaSobrevivencia: n('Dinheiro próprio base que o cidadão mais rico precisa juntar para fundar o banco no modo sobrevivência (escala com população e preços).', 100, 1000000),
+    fracaoAberturaReservaExterna: fracao('Fração do capital do fundador destinada ao fundo de reserva externo ao abrir o banco no modo sobrevivência.'),
+    fracaoAberturaCofreLocal: fracao('Fração do capital do fundador destinada ao cofre local ao abrir o banco no modo sobrevivência (o restante vira caixa operacional).'),
     reservaAlvoDepositos: fracao('Patrimônio-alvo do banco como fração dos depósitos antes de distribuir dividendos ao dono.'),
     reservaAlvoCredito: fracao('Patrimônio-alvo do banco como fração do crédito emprestado antes de distribuir dividendos ao dono.'),
     taxaReservaExternaMes: n('Taxa mensal paga pelo banco externo (fora do jogo) sobre o fundo de reserva aplicado.', 0, 0.2, { unidade: 'fração ao mês' }),

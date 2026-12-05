@@ -3135,7 +3135,7 @@ function executarMercadoBancario(
       0
     );
     const reservaFolhaBanco = Math.max(
-      bancoEmp.salarioBase * 1.5,
+      bancoEmp.salarioBase * (bancoEmp.funcionariosIds.length === 0 && (bancoEmp.ocupacaoServico ?? 0) >= 0.8 ? 2.2 : 1.5),
       folhaBancoEst * 1.15 + bancoEmp.proLabore + (bancoEmp.custoAdminMensal || 0)
     );
     let rendTotal = 0;
@@ -10291,8 +10291,11 @@ function executarUmDiaMutavel(
           salBaseEfetivo
         );
         const proLaboreMin = Math.max(Math.round(maiorSalBanco * 1.40), Math.round(salBaseEfetivo * 1.50));
-        // Caixa necessário antes da folha para pagar 1 empregado e o pró-labore integral do dono (trava de 78% + reserva de crescimento)
-        const caixaAlvoFolha = salBaseEfetivo * (1 + encargoFolha) + proLaboreMin / 0.78 + salBaseEfetivo * 0.35;
+        // Caixa necessário antes da folha: sozinho cobre o pró-labore do dono; com equipe cobre 1 empregado + pró-labore integral.
+        const temEquipe = emp.funcionariosIds.length > 0;
+        const caixaAlvoFolha = temEquipe
+          ? salBaseEfetivo * (1 + encargoFolha) + proLaboreMin / 0.78 + salBaseEfetivo * 0.35
+          : proLaboreMin / 0.78 + salBaseEfetivo * 1.15;
         const saldoExterno = Math.max(0, estado.reservaExternaBanco ?? 0);
         const rendExterno = saldoExterno * R.banco.taxaReservaExternaMes;
         const faltaFolha = Math.max(0, caixaAlvoFolha - emp.caixa);
@@ -10598,7 +10601,11 @@ function executarUmDiaMutavel(
         emp.setor === 'mercado' || emp.setor === 'padaria'
           ? Math.max(85, Math.round(18 * avgPriceTemp))
           : emp.setor === 'banco'
-            ? Math.max(100, Math.round((estado.depositosBanco || 0) * Math.max(0, estado.jurosPoupancaMes || 0) * 1.25))
+            ? Math.max(
+                100,
+                emp.funcionariosIds.length === 0 ? Math.round(emp.salarioBase * 2 + emp.proLabore) : 0,
+                Math.round((estado.depositosBanco || 0) * Math.max(0, estado.jurosPoupancaMes || 0) * 1.25)
+              )
             : 60;
       const reservaOperacional = Math.max(
         capitalGiro,
@@ -10850,7 +10857,12 @@ function executarUmDiaMutavel(
           );
         }
       }
-      if ((empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * 1.25) {
+      const bancoPodeContratarPrimeiro =
+        emp.setor !== 'banco' ||
+        emp.funcionariosIds.length > 0 ||
+        (emp.caixa >= emp.salarioBase * 1.5 &&
+          emp.receitaUltimoCiclo >= emp.salarioBase + emp.proLabore * 0.8);
+      if (bancoPodeContratarPrimeiro && (empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * 1.25) {
         // A equipe cresce com o caixa e com a receita (o que o mercado compra), até 25 pessoas
         const alvoEquipe =
           emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
@@ -10897,9 +10909,10 @@ function executarUmDiaMutavel(
           }
         }
       }
-      // Toda empresa (menos as prestadoras de serviço) precisa de pelo menos um empregado: o dono administra
+      // Toda empresa (menos as prestadoras de serviço e o banco, que só contrata quando tiver recursos) precisa de pelo menos um empregado
       if (
         !ehSetorServico(emp.setor) &&
+        emp.setor !== 'banco' &&
         emp.funcionariosIds.length === 0 &&
         emp.vagasAbertas === 0 &&
         emp.caixa >= emp.salarioBase * R.empresas.dono.caixaMinimoParaVaga
@@ -11158,7 +11171,12 @@ function executarUmDiaMutavel(
           exportadora: exportadoraViavel(estado, ativasHoje)
             ? Math.max(1, Math.round(vivos.length / R.empresas.exportadora.habitantesPorExportadora))
             : 0,
-          banco: doSetor('padaria').length > 0 && doSetor('mercado').length > 0 ? 1 : 0,
+          banco:
+            estado.modoJogo === 'sobrevivencia'
+              ? 0
+              : doSetor('padaria').length > 0 && doSetor('mercado').length > 0
+                ? 1
+                : 0,
           bar: 0, // lazer e mídia abrem na lógica de demanda de lazer em executarLazer
           teatro: 0,
           jornal: 0,
@@ -11259,10 +11277,133 @@ function executarUmDiaMutavel(
     }
     }
 
+    // 9b1. Modo sobrevivência: o banco só surge quando o mob mais rico do mapa tiver dinheiro guardado
+    // suficiente. Ele usa esse dinheiro para criar o banco e o fundo de reserva externo, começando sozinho
+    // até juntar recursos para contratar o primeiro funcionário.
+    if (
+      estado.modoJogo === 'sobrevivencia' &&
+      !estado.empresas.some((e) => e.ativa && e.setor === 'banco')
+    ) {
+      const escalaPop = Math.max(0.67, (estado.populacaoReferencia || 60) / 60);
+      const custoBancoSobrev = Math.round(
+        R.banco.capitalAberturaSobrevivencia * escalaPop * Math.max(1, pressaoMonetaria)
+      );
+      const reservaPessoal = Math.max(100, Math.round(avgPriceTemp * 45));
+      const maisRico = vivos
+        .filter(
+          (c) =>
+            c.idadeDias >= 18 * 365 &&
+            c.cargo !== 'Político' &&
+            c.cargo !== 'Servidor Público'
+        )
+        .sort((a, b) => b.dinheiro + (b.poupanca || 0) - (a.dinheiro + (a.poupanca || 0)))[0];
+      if (maisRico) {
+        const disponivelTotal =
+          maisRico.dinheiro + Math.min(maisRico.poupanca || 0, Math.max(0, estado.reservaBanco));
+        if (disponivelTotal >= custoBancoSobrev + reservaPessoal) {
+          const antiga = maisRico.empresaId !== null ? empresasById.get(maisRico.empresaId) : undefined;
+          const ehDonoAntiga = Boolean(antiga && antiga.ativa && antiga.donoId === maisRico.id);
+          const equipeAntiga =
+            ehDonoAntiga && antiga
+              ? antiga.funcionariosIds.filter((id) => id !== maisRico.id && vivosById.has(id))
+              : [];
+          const bloqueadoUnicaEssencial =
+            ehDonoAntiga &&
+            antiga &&
+            equipeAntiga.length === 0 &&
+            (antiga.setor === 'padaria' || antiga.setor === 'mercado') &&
+            estado.empresas.filter((e) => e.ativa && e.setor === antiga.setor).length <= 1;
+          if (!bloqueadoUnicaEssencial) {
+            if (maisRico.dinheiro < custoBancoSobrev + reservaPessoal && (maisRico.poupanca || 0) > 0) {
+              sacarPoupanca(estado, maisRico, custoBancoSobrev + reservaPessoal - maisRico.dinheiro);
+            }
+            if (maisRico.dinheiro >= custoBancoSobrev + reservaPessoal) {
+              if (antiga && antiga.ativa) {
+                if (ehDonoAntiga) {
+                  if (equipeAntiga.length > 0) {
+                    const sucId = [...equipeAntiga].sort((a, b) => {
+                      const ca = vivosById.get(a)!;
+                      const cb = vivosById.get(b)!;
+                      return cb.esforco + cb.habilidade - (ca.esforco + ca.habilidade);
+                    })[0];
+                    const suc = vivosById.get(sucId);
+                    if (suc) {
+                      antiga.donoId = suc.id;
+                      antiga.funcionariosIds = equipeAntiga.filter((id) => id !== suc.id);
+                      suc.cargo = 'Dono / CEO';
+                      suc.salarioMensal = antiga.proLabore;
+                      suc.ultimaAcao = `Assumiu comando de ${antiga.nome}`;
+                    }
+                  } else {
+                    if (antiga.caixa > 0) {
+                      const pagDiv = Math.min(antiga.caixa, antiga.dividaBanco);
+                      if (pagDiv > 0) {
+                        estado.reservaBanco += pagDiv;
+                        antiga.dividaBanco -= pagDiv;
+                        antiga.caixa -= pagDiv;
+                      }
+                      maisRico.dinheiro += antiga.caixa;
+                      antiga.caixa = 0;
+                    }
+                    antiga.ativa = false;
+                  }
+                } else {
+                  antiga.funcionariosIds = antiga.funcionariosIds.filter((id) => id !== maisRico.id);
+                }
+                maisRico.empresaId = null;
+              }
+              const aporte = Math.max(
+                custoBancoSobrev,
+                Math.round((maisRico.dinheiro - reservaPessoal) * 0.85)
+              );
+              maisRico.dinheiro -= aporte;
+              const paraExterna = Math.round(aporte * R.banco.fracaoAberturaReservaExterna);
+              const paraCofre = Math.min(
+                aporte - paraExterna,
+                Math.round(aporte * R.banco.fracaoAberturaCofreLocal)
+              );
+              const paraCaixa = Math.max(1, aporte - paraExterna - paraCofre);
+              estado.reservaExternaBanco = (estado.reservaExternaBanco ?? 0) + paraExterna;
+              estado.reservaBanco += paraCofre;
+              const salMercadoBase = Math.max(
+                pisoSobrevivencia,
+                Math.round((estado.salarioMedioMensal || pisoSobrevivencia * 1.25) * 1.02)
+              );
+              const lojasCount = ativasAgora.filter((e) => e.setor === 'mercado').length;
+              const novoBanco = criarEmpresaBase(
+                estado.nextEmpresaId++,
+                maisRico,
+                'banco',
+                paraCaixa,
+                0,
+                estado,
+                lojasCount,
+                1.0,
+                salMercadoBase,
+                false
+              );
+              novoBanco.vagasAbertas = 0;
+              estado.empresas.push(novoBanco);
+              empresasById.set(novoBanco.id, novoBanco);
+              maisRico.diasDesempregado = 0;
+              maisRico.ultimaAcao = `Fundou ${novoBanco.nome} com $${aporte} guardados`;
+              adicionarLog(
+                estado,
+                'empresa',
+                `Dia ${estado.dia}: ${maisRico.nome} (mais rico da ilha) fundou ${novoBanco.nome} com $${aporte} guardados ($${paraExterna} no fundo de reserva externo, $${paraCofre} no cofre e $${paraCaixa} no caixa) e começa trabalhando sozinho.`
+              );
+            }
+          }
+        }
+      }
+    }
+
     // 9b2. Consumo das famílias com folga: quem tem muito mais do que precisa gasta parte em serviços
-    // e bens (reformas, móveis, luxo). Esse dinheiro volta como renda de artesãos e fábricas.
-    // Sem isso, o lucro se concentrava nos ricos, parava no banco e a demanda das empresas sumia.
-    {
+    // e bens (reformas, móveis, luxo). No modo sobrevivência sem banco, os cidadãos guardam o dinheiro
+    // que sobra consigo mesmos até o mais rico juntar o suficiente para fundar o banco.
+    const semBancoSobrev =
+      estado.modoJogo === 'sobrevivencia' && !estado.empresas.some((e) => e.ativa && e.setor === 'banco');
+    if (!semBancoSobrev) {
       const folgaMinima = Math.max(150, avgPriceTemp * 90);
       const artesaosServico = vivos.filter(
         (c) => c.profissao === 'artesao' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
