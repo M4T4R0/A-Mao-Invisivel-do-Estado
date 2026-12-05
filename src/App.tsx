@@ -61,6 +61,7 @@ import { DividaPanel } from './components/DividaPanel';
 import { FichaMini } from './components/FichaMini';
 import { BancoCentralPanel } from './components/BancoCentralPanel';
 import { PublicFinancePanel } from './components/PublicFinancePanel';
+import { Secao, SecoesProvider, TrilhoSecoes } from './components/Secoes';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
@@ -882,10 +883,15 @@ export default function App() {
 
       {/* ================= Abaixo da dobra: controles ================= */}
       {!preparando && (
-        <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6">
+        <SecoesProvider>
+        <div className="mx-auto flex w-full max-w-[1640px] items-start gap-4 px-4 py-6 sm:px-6">
+        <main className="flex min-w-0 flex-1 flex-col gap-6">
+          <Secao id="indicadores">
           {painelIndicadores('')}
           <IndicadoresAvancados estado={estado} />
+          </Secao>
           <div id="ficha-cidadao" />
+          <Secao id="cidadao">
           <CitizenPanel
             cidadaos={estado.cidadaos}
             empresas={estado.empresas}
@@ -898,6 +904,7 @@ export default function App() {
             detalheSatisfacao={detalheSatisfacao}
             diaHoje={estado.dia}
           />
+          </Secao>
 
           <GovernmentPanel
             precoMedioComida={estado.precoMedioComida}
@@ -940,19 +947,37 @@ export default function App() {
             painelImpostos={
               <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
             }
-          >
-            <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
-            <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
-            <DividaPanel estado={estado} onCalote={handleCalote} />
-            <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
-            <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
-            <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
-            <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
-            <CrimePanel estado={estado} onChange={handleChangeCrime} />
-            <SaudePanel estado={estado} onChange={handleChangeSaude} />
-            <CasaisPanel estado={estado} onChange={handleChangeCasais} />
-          </GovernmentPanel>
+            extras={{
+              fiscal: (
+                <>
+                  <BancoCentralPanel estado={estado} onChange={handleChangePoliticaMonetaria} />
+                  <DividaPanel estado={estado} onCalote={handleCalote} />
+                </>
+              ),
+              social: (
+                <>
+                  <PrevidenciaPanel estado={estado} onChange={handleChangePrevidencia} />
+                  <SaudePanel estado={estado} onChange={handleChangeSaude} />
+                </>
+              ),
+              mercado: (
+                <>
+                  <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+                  <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
+                  <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+                </>
+              ),
+              sociedade: (
+                <>
+                  <DinamicaSocialPanel estado={estado} onChange={handleChangeDinamicaSocial} />
+                  <CrimePanel estado={estado} onChange={handleChangeCrime} />
+                  <CasaisPanel estado={estado} onChange={handleChangeCasais} />
+                </>
+              ),
+            }}
+          />
 
+          <Secao id="financas">
           <PublicFinancePanel
             orcamento={estado.ultimoOrcamento}
             dividaPublica={estado.dividaPublica}
@@ -966,15 +991,23 @@ export default function App() {
             aposentadosVivos={resumo.aposentadosVivos}
             modoProgramaSocial={estado.modoProgramaSocial}
           />
+          </Secao>
 
+          <Secao id="graficos">
           <EconomicCharts
             historico={estado.historico}
             congelamentoAtivo={estado.congelamentoAtivo}
             precoTeto={estado.precoTeto}
           />
+          </Secao>
 
+          <Secao id="eventos">
           <EventLog logs={estado.logs} />
+          </Secao>
         </main>
+        <TrilhoSecoes />
+        </div>
+        </SecoesProvider>
       )}
 
       {mundosAberto && (
