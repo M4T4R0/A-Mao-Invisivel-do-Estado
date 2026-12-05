@@ -1,21 +1,25 @@
 import React from 'react';
 import { Bus, Truck } from 'lucide-react';
-import { CAPACIDADE_CAMINHAO, EstadoSimulacao, fracaoAsfalto, tarifaOnibus, velocidadeCaminhao } from '../engine/simulation';
+import { CAPACIDADE_CAMINHAO, custoLinhaOnibusPublica, recursosGoverno, EstadoSimulacao, fracaoAsfalto, tarifaOnibus, velocidadeCaminhao } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
 
 interface FretePanelProps {
   estado: EstadoSimulacao;
   onToggle: (ligado: boolean) => void;
+  onCriarLinhaPublica: () => void;
+  onTarifaPublica: (pct: number) => void;
+  /** Estado do botão Deslocamento (o estado da simulação só recebe no próximo dia). */
+  deslocLigado?: boolean;
 }
 
 /** Frete: transportadoras, caminhões, motoristas e quanto da carga ainda vai a pé. */
-export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
+export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle, onCriarLinhaPublica, onTarifaPublica, deslocLigado }) => {
   const ligado = estado.freteFisico !== false;
   const transps = estado.empresas.filter((e) => e.ativa && e.setor === 'transportadora');
   const caminhoes = transps.reduce((s, e) => s + (e.caminhoes ?? 1), 0);
   const motoristas = transps.reduce((s, e) => s + Math.min(e.funcionariosIds.length + 1, e.caminhoes ?? 1), 0);
   const fr = estado.frete;
-  const desloc = estado.custoDeslocamento === true;
+  const desloc = deslocLigado ?? estado.custoDeslocamento === true;
   const vans = transps.reduce((s, e) => s + (e.onibus ?? 0), 0);
   const passDia = (fr?.passageirosUltimoMes ?? 0) / 30;
   const semLugar = (fr?.demandaOnibusUltimoMes ?? 0) / 30;
@@ -27,6 +31,12 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
   const pctCam = cam + pe + unProprio > 0 ? ((cam + unProprio) / (cam + pe + unProprio)) * 100 : 0;
   const emEstrada = (estado.cargas ?? []).reduce((s, c) => s + c.qtd, 0);
   const asfalto = fracaoAsfalto(estado) * 100;
+  const publica = transps.find((e) => e.estatal);
+  const custoLinha = custoLinhaOnibusPublica(estado);
+  const podeCriarLinha = !publica && recursosGoverno(estado) >= custoLinha;
+  const tarifaPub = estado.tarifaOnibusPublicoPct ?? 50;
+  const longeDia = (fr?.moramLongeUltimoMes ?? 0) / 30;
+  const carroDia = (fr?.vaoDeCarroUltimoMes ?? 0) / 30;
 
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
@@ -128,15 +138,39 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
                 {(fr?.horasPeUltimoMes ?? 0).toFixed(1)} h → {(fr?.horasBusUltimoMes ?? 0).toFixed(1)} h
               </span>
             </div>
+            <div className="flex justify-between" title="Empregados que moram a mais de 45 minutos a pé do trabalho: são os únicos que ganham com a lotação. Quem tem carro vai de carro.">
+              <span>Moram longe do trabalho · vão de carro</span>
+              <span>
+                {longeDia.toFixed(1)} · {carroDia.toFixed(1)}
+              </span>
+            </div>
             <div className="flex justify-between">
               <span>Passagem · faturamento (mês)</span>
               <span>
-                ${tarifaOnibus(estado, null, 1).toFixed(2)} · {moedaCurta(fr?.receitaOnibusUltimoMes ?? 0)}
+                ${tarifaOnibus(estado, publica ?? null, 1).toFixed(2)} · {moedaCurta(fr?.receitaOnibusUltimoMes ?? 0)}
               </span>
             </div>
             <p className="font-sans text-slate-500">
-              Só quem é empregado e mora longe vai de lotação. Numa vila onde quase todos trabalham por conta própria, quase não há passageiro: a lotação aparece quando o emprego formal cresce.
+              Uma van privada só se paga com uns 5 passageiros por dia sem lugar; antes disso nenhuma transportadora põe van na rua. Numa vila onde quase todos trabalham por conta
+              própria, poucos moram longe do emprego. O Estado pode criar uma linha pública: compra a van, paga o motorista com o caixa do governo e fixa a passagem (pode ser de graça).
             </p>
+            <div className="flex flex-col gap-1.5 border-t border-slate-800 pt-2 font-sans">
+              <div className="flex items-center justify-between text-slate-300">
+                <span title="Em % da passagem de referência. 0% = de graça: todo empregado que mora longe vai de lotação, e o Estado banca o motorista.">Passagem da linha pública</span>
+                <span className="font-mono-tabular">{tarifaPub === 0 ? 'grátis' : `${tarifaPub.toFixed(0)}%`}</span>
+              </div>
+              <input type="range" min={0} max={150} step={10} value={tarifaPub} onChange={(e) => onTarifaPublica(Number(e.target.value))} className="econ-slider" />
+              <button
+                type="button"
+                disabled={!podeCriarLinha}
+                onClick={onCriarLinhaPublica}
+                className="mt-1 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-1.5 text-xs font-medium text-yellow-200 hover:bg-yellow-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                title="O Estado compra a van e nomeia um motorista. A folha sai do caixa do governo; com falta de lugar, o Estado põe mais vans."
+              >
+                {publica ? `Linha pública ativa: ${publica.onibus ?? 0} van(s), ${publica.funcionariosIds.length + 1} motorista(s)` : `Criar linha pública de ônibus (${moedaCurta(custoLinha)})`}
+              </button>
+              {!publica && !podeCriarLinha && <span className="text-slate-500">O Estado não tem caixa nem espaço para emitir dívida ({moedaCurta(recursosGoverno(estado))} disponíveis).</span>}
+            </div>
           </div>
         )}
       </div>
