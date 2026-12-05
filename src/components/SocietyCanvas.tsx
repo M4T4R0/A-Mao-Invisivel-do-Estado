@@ -415,12 +415,18 @@ function desenharTerrenoNaTela(
 }
 
 
-/** Estradas de terra: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita. */
+/**
+ * Estradas: o trânsito de pedestres vira trilha fininha onde passa pouca gente e estrada larga onde passa muita.
+ * Com investimento em infraestrutura o Estado pavimenta esses caminhos, começando pelos mais movimentados.
+ * Trecho pavimentado fica pavimentado (o asfalto não some se o trânsito diminuir).
+ */
 function construirEstradas(
   largura: number,
   altura: number,
   trafego: number[],
-  grade: GradeMundo
+  grade: GradeMundo,
+  infraPct: number,
+  pavimentado: Uint8Array
 ): HTMLCanvasElement {
   // Mundos grandes: as estradas ficam num canvas menor, esticado na hora de desenhar
   const rs = Math.min(1, 3000 / largura);
@@ -440,8 +446,21 @@ function construirEstradas(
   const limite = Math.max(8, ref * 0.1);
   const larg = (t: number) => (0.8 + 6 * Math.pow(Math.min(1.2, t / ref), 0.8)) * escala;
   const agua = (px: number, py: number) => ehAguaEm(grade, px / largura, py / altura);
+  // Parte da malha que o Estado já pavimentou: 15% de infraestrutura asfalta só as vias principais; 60% asfalta tudo
+  const fracPav = Math.max(0, Math.min(1, (infraPct - 10) / 50));
+  if (fracPav > 0) {
+    const limitePav = limite + (ref - limite) * (1 - fracPav);
+    for (let i = 0; i < trafego.length; i++) if (trafego[i] >= limitePav) pavimentado[i] = 1;
+  }
+  const pav = (i: number) => fracPav > 0 && pavimentado[i] === 1;
   const ativo = (gx: number, gy: number) =>
-    gx >= 0 && gy >= 0 && gx < TRAFEGO_W && gy < TRAFEGO_H && trafego[gy * TRAFEGO_W + gx] >= limite;
+    gx >= 0 &&
+    gy >= 0 &&
+    gx < TRAFEGO_W &&
+    gy < TRAFEGO_H &&
+    (trafego[gy * TRAFEGO_W + gx] >= limite || pav(gy * TRAFEGO_W + gx));
+  // Largura do trecho (o asfalto tem largura mínima de rua)
+  const largCel = (i: number) => (pav(i) ? Math.max(3 * escala, larg(Math.max(trafego[i], limite))) : larg(trafego[i]));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   const viz = [
@@ -450,40 +469,45 @@ function construirEstradas(
     [1, 1],
     [1, -1],
   ];
-  // Duas passadas: primeiro a borda escura (só nas largas), depois o piso de terra batida
-  for (let passada = 0; passada < 2; passada++) {
+  // Passadas: borda escura das largas e do asfalto, piso (terra batida ou asfalto) e faixa central do asfalto largo
+  for (let passada = 0; passada < 3; passada++) {
     for (let gy = 0; gy < TRAFEGO_H; gy++) {
       for (let gx = 0; gx < TRAFEGO_W; gx++) {
-        const t = trafego[gy * TRAFEGO_W + gx];
-        if (t < limite) continue;
+        const idx = gy * TRAFEGO_W + gx;
+        const t = trafego[idx];
+        const asfalto = pav(idx);
+        if (t < limite && !asfalto) continue;
         const px = (gx + 0.5) * cw;
         const py = (gy + 0.5) * ch;
         if (agua(px, py)) continue;
-        const w = larg(t);
+        const w = largCel(idx);
         const fino = w < 1.7 * escala;
-        const cor = fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
-        if (passada === 0 && w < 4.5 * escala) continue;
-        ctx.strokeStyle = passada === 0 ? '#5E4528' : cor;
+        const cor = asfalto ? '#4B5563' : fino ? 'rgba(110,80,46,0.75)' : w < 4 ? '#8C7048' : '#9C8560';
+        if (passada === 0 && !asfalto && w < 4.5 * escala) continue;
+        if (passada === 2 && (!asfalto || w < 5 * escala)) continue;
+        ctx.strokeStyle = passada === 0 ? (asfalto ? '#1F2937' : '#5E4528') : passada === 2 ? 'rgba(226,232,240,0.55)' : cor;
         ctx.fillStyle = ctx.strokeStyle;
-        const lw = passada === 0 ? w + 2 : w;
+        const lw = passada === 0 ? w + 2 : passada === 2 ? 0.7 : w;
         ctx.lineWidth = lw;
         let ligou = false;
         for (const [dx, dy] of viz) {
           const nx = gx + dx;
           const ny = gy + dy;
           if (!ativo(nx, ny)) continue;
+          // faixa central só liga asfalto com asfalto
+          if (passada === 2 && !pav(ny * TRAFEGO_W + nx)) continue;
           const qx = (nx + 0.5) * cw;
           const qy = (ny + 0.5) * ch;
           if (agua(qx, qy)) continue;
-          const w2 = larg(trafego[ny * TRAFEGO_W + nx]);
-          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : (w + w2) / 2;
+          const w2 = largCel(ny * TRAFEGO_W + nx);
+          ctx.lineWidth = passada === 0 ? (w + w2) / 2 + 2 : passada === 2 ? 0.7 : (w + w2) / 2;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(qx, qy);
           ctx.stroke();
           ligou = true;
         }
-        if (!ligou) {
+        if (!ligou && passada !== 2) {
           ctx.beginPath();
           ctx.arc(px, py, lw / 2, 0, Math.PI * 2);
           ctx.fill();
@@ -1532,7 +1556,9 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   ruinasRef.current = ruinas;
   const trafegoRef = useRef<number[] | undefined>(trafego);
   trafegoRef.current = trafego;
-  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number }>({
+  // Trechos já pavimentados pelo Estado (persistem enquanto o mapa for o mesmo)
+  const pavimentoRef = useRef<Uint8Array | null>(null);
+  const estradasRef = useRef<{ canvas: HTMLCanvasElement | null; ref: number[] | undefined; grade: GradeMundo | null; w: number; h: number; t: number; infra?: number }>({
     canvas: null,
     ref: undefined,
     grade: null,
@@ -1830,8 +1856,15 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         if (!tr) {
           er.canvas = null;
           er.ref = undefined;
-        } else if ((er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height) && time - er.t > 500) {
-          er.canvas = construirEstradas(width, height, tr, terr);
+        } else if (
+          (er.ref !== tr || er.grade !== terr || er.w !== width || er.h !== height || er.infra !== infraRef.current) &&
+          time - er.t > 500
+        ) {
+          if (!pavimentoRef.current || pavimentoRef.current.length !== tr.length || er.grade !== terr) {
+            pavimentoRef.current = new Uint8Array(tr.length);
+          }
+          er.canvas = construirEstradas(width, height, tr, terr, infraRef.current, pavimentoRef.current);
+          er.infra = infraRef.current;
           er.ref = tr;
           er.grade = terr;
           er.w = width;
@@ -1865,7 +1898,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const list = cidadaosRef.current;
       const vivos = list.filter((c) => c.vivo);
 
-      drawInfrastructureOverlay(ctx, width, height, infraRef.current, time, gradeRef.current);
+      // (as avenidas em cruz no centro saíram: o Estado pavimenta as trilhas que os mobs formaram)
 
       const temOficiais =
         politicaMetaRef.current.pol > 0 ||
