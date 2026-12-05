@@ -718,6 +718,112 @@ export interface Regras {
       ganhoSatisfacao: number;
     };
   };
+  vida: {
+    casas: {
+      folgaComidaRefeicoes: number;
+    };
+    casaNivel1: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    casaNivel2: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    casaNivel3: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    fome: {
+      consumoCrianca: number;
+      consumoAdulto: number;
+      folgaPaoEmergencia: number;
+      paiComidaMinima: number;
+      vizinhoComidaMinima: number;
+      paiGraosMinimos: number;
+      vizinhoGraosMinimos: number;
+      folgaPaiComprar: number;
+      merendaInicioPct: number;
+      merendaFaixaPct: number;
+      autonomoSemRendaRefeicoes: number;
+      doadorGraosMinimos: number;
+      postoChance: number;
+      postoInicioPct: number;
+      postoFaixaPct: number;
+      diaExtraInicioPct: number;
+      diaExtraFaixaPct: number;
+      diasMaximos: number;
+      diasMaximosComSaude: number;
+    };
+    heranca: {
+      aliquotaMaxima: number;
+      fracaoDaAliquotaGeral: number;
+      caixaMinimoEmpresa: number;
+      caixaSobreSalario: number;
+      mesesPrejuizoMaximo: number;
+      arrematanteDinheiroMinimo: number;
+      arrematanteRefeicoesReserva: number;
+      lanceSobreDinheiro: number;
+      lanceMaximoMinimo: number;
+      lanceSobreValor: number;
+      lanceMinimo: number;
+    };
+    populacao: {
+      tetoAbsoluto: number;
+      tetoPorEscala: number;
+      ocupacaoLotada: number;
+      fatorLotada: number;
+      ocupacaoCheia: number;
+      fatorCheia: number;
+      ocupacaoMedia: number;
+      fatorMedia: number;
+      ocupacaoVazia: number;
+      fatorVazia: number;
+      fatorNormal: number;
+    };
+    nascimentos: {
+      filhosMaximos: number;
+      intervaloMinimoDias: number;
+      taxaAnualMaxima: number;
+      escassezExtremaPct: number;
+      comidaExtrema: number;
+      fatorFomeExtrema: number;
+      fatorComConjuge: number;
+      fatorSemConjuge: number;
+      populacaoPequenaPorEscala: number;
+      chanceMinimaPopulacaoPequena: number;
+      doteFracao: number;
+      doteMaximo: number;
+      fracaoPescadores: number;
+      fracaoFazendeiros: number;
+      fracaoComerciantes: number;
+      chanceFazendeiroDepois: number;
+      variacaoPreferenciaTemporal: number;
+    };
+    imigracao: {
+      limiarMinimo: number;
+      limiarPorEscala: number;
+      intervaloDias: number;
+      chegadasPorEscala: number;
+      folgaAcimaDoLimiar: number;
+      dinheiroMinimo: number;
+      dinheiroSobrePerCapita: number;
+      esforcoBase: number;
+      esforcoSorteio: number;
+      habilidadeBase: number;
+      habilidadeSorteio: number;
+      ambicaoBase: number;
+      ambicaoSorteio: number;
+      altruismoBase: number;
+      altruismoSorteio: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -1813,6 +1919,112 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
     revoltaDeixarCair: g('Revolta: o governo cai', {
       ganhoSatisfacao: n('Ganho de satisfação com o novo governo.', 0, 100),
+    }),
+  }),
+  vida: g('Vida: obra da casa, fome, herança, nascimentos e imigração', {
+    casas: g('Obra da casa própria', {
+      folgaComidaRefeicoes: n('Dinheiro de reserva para comida (em refeições) depois da obra.', 0, 1000),
+    }),
+    casaNivel1: g('Obra da casa: de nível 0 para 1', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    casaNivel2: g('Obra da casa: de nível 1 para 2', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    casaNivel3: g('Obra da casa: de nível 2 para 3', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    fome: g('Fome, ajuda e morte por inanição', {
+      consumoCrianca: n('Comida por dia de uma criança.', 0, 10),
+      consumoAdulto: n('Comida por dia de um adulto.', 0, 10),
+      folgaPaoEmergencia: n('Dinheiro sobre o preço do pão para a compra de emergência.', 1, 10),
+      paiComidaMinima: n('Comida mínima de um dos pais para alimentar o filho.', 0, 100),
+      vizinhoComidaMinima: n('Comida mínima de outra pessoa para alimentar a criança.', 0, 100),
+      paiGraosMinimos: n('Grãos mínimos do pai agricultor para alimentar o filho.', 0, 1000),
+      vizinhoGraosMinimos: n('Grãos mínimos de outro agricultor para alimentar a criança.', 0, 1000),
+      folgaPaiComprar: n('Dinheiro do pai sobre o preço para comprar a comida do filho.', 1, 10),
+      merendaInicioPct: n('Investimento em educação ou saúde (%) a partir do qual há merenda.', 0, 100),
+      merendaFaixaPct: n('Pontos de investimento até merenda garantida.', 1, 100),
+      autonomoSemRendaRefeicoes: n('Autônomo com menos dinheiro que tantas refeições recebe doação comunitária.', 0, 100),
+      doadorGraosMinimos: n('Grãos mínimos de quem doa.', 0, 1000),
+      postoChance: fracao('Chance máxima de o posto de saúde evitar a fome.'),
+      postoInicioPct: n('Investimento em saúde (%) a partir do qual o posto ajuda.', 0, 100),
+      postoFaixaPct: n('Pontos de investimento até o posto ajudar ao máximo.', 1, 100),
+      diaExtraInicioPct: n('Investimento em saúde (%) a partir do qual se aguenta um dia a mais sem comer.', 0, 100),
+      diaExtraFaixaPct: n('Pontos de investimento até a chance máxima do dia extra.', 1, 100),
+      diasMaximos: n('Dias sem comer até morrer.', 1, 30),
+      diasMaximosComSaude: n('Dias sem comer até morrer, com a sorte do dia extra.', 1, 30),
+    }),
+    heranca: g('Herança e leilão de empresas', {
+      aliquotaMaxima: fracao('Alíquota máxima do imposto de herança no modo avançado.'),
+      fracaoDaAliquotaGeral: fracao('Imposto de herança como parte da alíquota geral (modo simples).'),
+      caixaMinimoEmpresa: n('Caixa mínimo para a empresa do falecido ir a leilão.', 0, 100000),
+      caixaSobreSalario: n('Ou esta parte do salário-base.', 0, 100),
+      mesesPrejuizoMaximo: n('Prejuízo máximo (em meses) para ir a leilão.', 0, 100),
+      arrematanteDinheiroMinimo: n('Dinheiro mínimo do arrematante, além da reserva.', 0, 100000),
+      arrematanteRefeicoesReserva: n('Reserva do arrematante, em refeições.', 0, 1000),
+      lanceSobreDinheiro: fracao('Lance máximo como parte do dinheiro do arrematante.'),
+      lanceMaximoMinimo: n('Lance máximo mínimo.', 0, 100000),
+      lanceSobreValor: n('Lance máximo como parte do valor da empresa.', 0, 10),
+      lanceMinimo: n('Lance mínimo para valer.', 0, 100000),
+    }),
+    populacao: g('Capacidade do território', {
+      tetoAbsoluto: n('População máxima, por desempenho.', 1, 100000),
+      tetoPorEscala: n('População máxima por escala do mundo.', 1, 100000),
+      ocupacaoLotada: n('Ocupação a partir da qual está lotado.', 0, 2),
+      fatorLotada: n('Fator de nascimentos quando lotado.', 0, 10),
+      ocupacaoCheia: n('Ocupação a partir da qual está cheio.', 0, 2),
+      fatorCheia: n('Fator de nascimentos quando cheio.', 0, 10),
+      ocupacaoMedia: n('Ocupação a partir da qual está médio.', 0, 2),
+      fatorMedia: n('Fator de nascimentos quando médio.', 0, 10),
+      ocupacaoVazia: n('Ocupação abaixo da qual está vazio.', 0, 2),
+      fatorVazia: n('Fator de nascimentos quando vazio.', 0, 10),
+      fatorNormal: n('Fator de nascimentos nos outros casos.', 0, 10),
+    }),
+    nascimentos: g('Nascimentos', {
+      filhosMaximos: n('Filhos máximos por mulher.', 0, 100),
+      intervaloMinimoDias: n('Dias mínimos entre dois filhos.', 0, 3650),
+      taxaAnualMaxima: fracao('Taxa anual máxima de filhos.'),
+      escassezExtremaPct: n('Escassez (%) a partir da qual a fome extrema reduz nascimentos fora da base.', 0, 100),
+      comidaExtrema: n('Comida da mãe abaixo da qual há fome extrema.', 0, 100),
+      fatorFomeExtrema: fracao('Fator de nascimentos na fome extrema.'),
+      fatorComConjuge: n('Fator de nascimentos para casal (casamentos ligados).', 0, 10),
+      fatorSemConjuge: n('Fator de nascimentos sem cônjuge (casamentos ligados).', 0, 10),
+      populacaoPequenaPorEscala: n('População (por escala) abaixo da qual a chance de nascimento tem piso.', 0, 100000),
+      chanceMinimaPopulacaoPequena: fracao('Piso da chance mensal em população pequena.'),
+      doteFracao: fracao('Parte do dinheiro de cada pai dada ao recém-nascido.'),
+      doteMaximo: n('Dote máximo por pai.', 0, 100000),
+      fracaoPescadores: fracao('Com porto, nasce pescador se a fração de pescadores está abaixo disto.'),
+      fracaoFazendeiros: fracao('Nasce fazendeiro se a fração está abaixo disto.'),
+      fracaoComerciantes: fracao('Nasce comerciante se a fração está abaixo disto.'),
+      chanceFazendeiroDepois: fracao('Chance de nascer fazendeiro (senão artesão).'),
+      variacaoPreferenciaTemporal: n('Variação sorteada da preferência temporal herdada dos pais.', 0, 100),
+    }),
+    imigracao: g('Imigração anti-extinção', {
+      limiarMinimo: n('População mínima de segurança.', 0, 100000),
+      limiarPorEscala: n('População de segurança por escala do mundo.', 0, 100000),
+      intervaloDias: n('Dias mínimos entre duas levas.', 0, 3650),
+      chegadasPorEscala: n('Imigrantes por escala do mundo.', 0, 10000),
+      folgaAcimaDoLimiar: n('Imigrantes além do limiar.', 0, 1000),
+      dinheiroMinimo: n('Dinheiro mínimo de cada imigrante.', 0, 100000),
+      dinheiroSobrePerCapita: n('Dinheiro do imigrante sobre o per capita inicial.', 0, 100),
+      esforcoBase: n('Esforço mínimo.', 0, 100),
+      esforcoSorteio: n('Esforço sorteado a mais.', 0, 100),
+      habilidadeBase: n('Habilidade mínima.', 0, 100),
+      habilidadeSorteio: n('Habilidade sorteada a mais.', 0, 100),
+      ambicaoBase: n('Ambição mínima.', 0, 100),
+      ambicaoSorteio: n('Ambição sorteada a mais.', 0, 100),
+      altruismoBase: n('Altruísmo mínimo.', 0, 100),
+      altruismoSorteio: n('Altruísmo sorteado a mais.', 0, 100),
     }),
   }),
   setores: g('Setores de empresa', {

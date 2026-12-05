@@ -1,0 +1,106 @@
+{
+  "casas": {
+    "folgaComidaRefeicoes": 5.0
+  },
+  "casaNivel1": {
+    "dinheiroMinimo": 150,
+    "classeMinima": 2,
+    "custo": 55,
+    "chancePorDia": 0.25
+  },
+  "casaNivel2": {
+    "dinheiroMinimo": 250,
+    "classeMinima": 3,
+    "custo": 105,
+    "chancePorDia": 0.2
+  },
+  "casaNivel3": {
+    "dinheiroMinimo": 420,
+    "classeMinima": 4,
+    "custo": 190,
+    "chancePorDia": 0.16
+  },
+  "fome": {
+    "consumoCrianca": 0.5,
+    "consumoAdulto": 1.0,
+    "folgaPaoEmergencia": 1.05,
+    "paiComidaMinima": 1.0,
+    "vizinhoComidaMinima": 1.5,
+    "paiGraosMinimos": 2,
+    "vizinhoGraosMinimos": 4,
+    "folgaPaiComprar": 1.1,
+    "merendaInicioPct": 10,
+    "merendaFaixaPct": 30,
+    "autonomoSemRendaRefeicoes": 2,
+    "doadorGraosMinimos": 5,
+    "postoChance": 0.35,
+    "postoInicioPct": 40,
+    "postoFaixaPct": 40,
+    "diaExtraInicioPct": 20,
+    "diaExtraFaixaPct": 40,
+    "diasMaximos": 3,
+    "diasMaximosComSaude": 4
+  },
+  "heranca": {
+    "aliquotaMaxima": 0.95,
+    "fracaoDaAliquotaGeral": 0.25,
+    "caixaMinimoEmpresa": 35,
+    "caixaSobreSalario": 0.25,
+    "mesesPrejuizoMaximo": 2,
+    "arrematanteDinheiroMinimo": 55,
+    "arrematanteRefeicoesReserva": 6,
+    "lanceSobreDinheiro": 0.45,
+    "lanceMaximoMinimo": 40,
+    "lanceSobreValor": 0.45,
+    "lanceMinimo": 35
+  },
+  "populacao": {
+    "tetoAbsoluto": 650,
+    "tetoPorEscala": 145,
+    "ocupacaoLotada": 0.93,
+    "fatorLotada": 0.25,
+    "ocupacaoCheia": 0.79,
+    "fatorCheia": 0.55,
+    "ocupacaoMedia": 0.655,
+    "fatorMedia": 0.85,
+    "ocupacaoVazia": 0.31,
+    "fatorVazia": 1.38,
+    "fatorNormal": 1.05
+  },
+  "nascimentos": {
+    "filhosMaximos": 11,
+    "intervaloMinimoDias": 330,
+    "taxaAnualMaxima": 0.85,
+    "escassezExtremaPct": 35,
+    "comidaExtrema": 0.5,
+    "fatorFomeExtrema": 0.3,
+    "fatorComConjuge": 1.3,
+    "fatorSemConjuge": 0.5,
+    "populacaoPequenaPorEscala": 35,
+    "chanceMinimaPopulacaoPequena": 0.1,
+    "doteFracao": 0.08,
+    "doteMaximo": 18,
+    "fracaoPescadores": 0.07,
+    "fracaoFazendeiros": 0.34,
+    "fracaoComerciantes": 0.18,
+    "chanceFazendeiroDepois": 0.38,
+    "variacaoPreferenciaTemporal": 36
+  },
+  "imigracao": {
+    "limiarMinimo": 20,
+    "limiarPorEscala": 30,
+    "intervaloDias": 15,
+    "chegadasPorEscala": 8,
+    "folgaAcimaDoLimiar": 2,
+    "dinheiroMinimo": 120,
+    "dinheiroSobrePerCapita": 1.1,
+    "esforcoBase": 45,
+    "esforcoSorteio": 45,
+    "habilidadeBase": 40,
+    "habilidadeSorteio": 45,
+    "ambicaoBase": 40,
+    "ambicaoSorteio": 50,
+    "altruismoBase": 30,
+    "altruismoSorteio": 55
+  }
+}

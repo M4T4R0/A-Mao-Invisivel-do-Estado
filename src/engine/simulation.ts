@@ -9411,7 +9411,7 @@ function executarUmDiaMutavel(
           const cs = estado.casas?.find((h) => h.id === dono.casaId);
           if (cs && cs.donoId === dono.id && !cs.predio) {
             cs.nivel = 0;
-            cs.valor = Math.round(25 * limitar((estado.precoMedioComida || precoComidaRef()) / precoComidaRef(), 1, 30));
+            cs.valor = Math.round(R.moradia.valorBaseCasa[0] * limitar((estado.precoMedioComida || precoComidaRef()) / precoComidaRef(), 1, 30));
           }
         }
         dono.empresaId = null;
@@ -10173,20 +10173,20 @@ function executarUmDiaMutavel(
     const minhaCasa = c.casaId != null ? casasPorId.get(c.casaId) : undefined;
     if (!minhaCasa || minhaCasa.donoId !== c.id || minhaCasa.predio) continue;
 
-    const folgaComida = avgPriceTemp * 5.0;
+    const folgaComida = avgPriceTemp * R.vida.casas.folgaComidaRefeicoes;
     const ordTier = estado.modoJogo === 'sobrevivencia' ? 0 : ORDEM_TIERS[c.tier];
     // Casa é compra grande: conta o dinheiro em mãos + a poupança
     const disp = c.dinheiro + (c.poupanca || 0);
     let custo = 0;
     let prox: NivelCasa | null = null;
-    if (c.nivelCasa === 0 && (disp >= 150 || ordTier >= 2) && disp >= 55 + folgaComida && aleatorio() < 0.25) {
-      custo = 55;
+    if (c.nivelCasa === 0 && (disp >= R.vida.casaNivel1.dinheiroMinimo || ordTier >= R.vida.casaNivel1.classeMinima) && disp >= R.vida.casaNivel1.custo + folgaComida && aleatorio() < R.vida.casaNivel1.chancePorDia) {
+      custo = R.vida.casaNivel1.custo;
       prox = 1;
-    } else if (c.nivelCasa === 1 && (disp >= 250 || ordTier >= 3) && disp >= 105 + folgaComida && aleatorio() < 0.20) {
-      custo = 105;
+    } else if (c.nivelCasa === 1 && (disp >= R.vida.casaNivel2.dinheiroMinimo || ordTier >= R.vida.casaNivel2.classeMinima) && disp >= R.vida.casaNivel2.custo + folgaComida && aleatorio() < R.vida.casaNivel2.chancePorDia) {
+      custo = R.vida.casaNivel2.custo;
       prox = 2;
-    } else if (c.nivelCasa === 2 && (disp >= 420 || ordTier >= 4) && disp >= 190 + folgaComida && aleatorio() < 0.16) {
-      custo = 190;
+    } else if (c.nivelCasa === 2 && (disp >= R.vida.casaNivel3.dinheiroMinimo || ordTier >= R.vida.casaNivel3.classeMinima) && disp >= R.vida.casaNivel3.custo + folgaComida && aleatorio() < R.vida.casaNivel3.chancePorDia) {
+      custo = R.vida.casaNivel3.custo;
       prox = 3;
     }
 
@@ -10202,7 +10202,7 @@ function executarUmDiaMutavel(
       c.nivelCasa = prox;
       minhaCasa.nivel = prox;
       minhaCasa.valor = Math.round(
-        { 0: 25, 1: 90, 2: 190, 3: 380 }[prox] * limitar((estado.precoMedioComida || precoComidaRef()) / precoComidaRef(), 1, 30)
+        R.moradia.valorBaseCasa[prox] * limitar((estado.precoMedioComida || precoComidaRef()) / precoComidaRef(), 1, 30)
       );
       estado.casasConstruidas += 1;
       c.ultimaAcao = `Construiu ${NOMES_NIVEL_CASA[prox]} ($${custo})`;
@@ -10241,7 +10241,7 @@ function executarUmDiaMutavel(
   executarSubsistencia(estado, vivos);
 
   for (const c of vivos) {
-    const consumo = c.idadeDias < 16 * 365 ? 0.5 : 1.0;
+    const consumo = c.idadeDias < 16 * 365 ? R.vida.fome.consumoCrianca : R.vida.fome.consumoAdulto;
     if (c.comida >= consumo) {
       c.comida -= consumo;
       c.diasSemComer = 0;
@@ -10275,7 +10275,7 @@ function executarUmDiaMutavel(
       c.idadeDias >= 16 * 365 &&
       c.diasSemComer >= 1 &&
       (() => {
-        const loja = vendedoresVarejo.find((v) => v.estoqueRestante >= 1 && c.dinheiro >= v.precoVenda * 1.05);
+        const loja = vendedoresVarejo.find((v) => v.estoqueRestante >= 1 && c.dinheiro >= v.precoVenda * R.vida.fome.folgaPaoEmergencia);
         if (!loja) return false;
         // Adulto com fome e dinheiro compra pão de emergência numa loja com estoque (o dinheiro vai para o vendedor)
         c.dinheiro -= loja.precoVenda;
@@ -10293,18 +10293,18 @@ function executarUmDiaMutavel(
       const mae = c.maeId ? vivosById.get(c.maeId) : undefined;
       const pais = [pai, mae].filter((p): p is Cidadao => Boolean(p && p.vivo));
       const provedorComida =
-        pais.find((p) => p.comida >= 1.0) ??
-        vivos.find((p) => p.vivo && p.comida >= 1.5 && p.id !== c.id);
+        pais.find((p) => p.comida >= R.vida.fome.paiComidaMinima) ??
+        vivos.find((p) => p.vivo && p.comida >= R.vida.fome.vizinhoComidaMinima && p.id !== c.id);
       const provedorGraos =
-        pais.find((p) => p.profissao === 'fazendeiro' && p.graos >= 2) ??
-        vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= 4);
+        pais.find((p) => p.profissao === 'fazendeiro' && p.graos >= R.vida.fome.paiGraosMinimos) ??
+        vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= R.vida.fome.vizinhoGraosMinimos);
       // Pais com dinheiro compram a comida do filho numa loja de verdade (o dinheiro vai para o vendedor)
       const lojaComEstoque = vendedoresVarejo.find((v) => v.estoqueRestante >= 1);
       const provedorDin = lojaComEstoque
-        ? pais.find((p) => p.dinheiro >= lojaComEstoque.precoVenda * 1.1)
+        ? pais.find((p) => p.dinheiro >= lojaComEstoque.precoVenda * R.vida.fome.folgaPaiComprar)
         : undefined;
       const chanceMerenda = limitar(
-        (Math.max(estado.investimentoEducacaoPct, estado.investimentoSaudePct) - 10) / 30,
+        (Math.max(estado.investimentoEducacaoPct, estado.investimentoSaudePct) - R.vida.fome.merendaInicioPct) / R.vida.fome.merendaFaixaPct,
         0,
         1
       );
@@ -10328,12 +10328,12 @@ function executarUmDiaMutavel(
         c.diasSemComer += 1;
       }
     } else if (
-      (c.cargo === 'Desempregado' || (c.cargo === 'Autônomo' && c.empresaId === null && c.dinheiro < avgPrice * 2)) &&
+      (c.cargo === 'Desempregado' || (c.cargo === 'Autônomo' && c.empresaId === null && c.dinheiro < avgPrice * R.vida.fome.autonomoSemRendaRefeicoes)) &&
       c.diasSemComer >= 2
     ) {
       // (autônomo sem renda, como o garimpeiro sem comprador de minério, também recebe a ajuda)
       // Community grain charity keeps unemployed workers alive (but unable to buy retail bread) during tax slumps
-      const doador = vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= 5);
+      const doador = vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= R.vida.fome.doadorGraosMinimos);
       if (doador) {
         doador.graos -= 1;
         c.diasSemComer = 1;
@@ -10343,7 +10343,7 @@ function executarUmDiaMutavel(
       }
     } else if (
       c.diasSemComer >= 2 &&
-      aleatorio() < 0.35 * limitar((estado.investimentoSaudePct - 40) / 40, 0, 1)
+      aleatorio() < R.vida.fome.postoChance * limitar((estado.investimentoSaudePct - R.vida.fome.postoInicioPct) / R.vida.fome.postoFaixaPct, 0, 1)
     ) {
       // Public clinic nutrition emergency intervention reduces preventable deaths (cresce aos poucos com o investimento)
       c.ultimaAcao = 'Atendido pelo posto de saúde pública';
@@ -10353,8 +10353,8 @@ function executarUmDiaMutavel(
 
     const idadeAnos = c.idadeDias / 365;
     // Saúde pública dá chance crescente de aguentar 1 dia a mais sem comer (antes: degrau em 50%)
-    const chanceDiaExtra = limitar((estado.investimentoSaudePct - 20) / 40, 0, 1);
-    const limiteInanicao = aleatorio() < chanceDiaExtra ? 4 : 3;
+    const chanceDiaExtra = limitar((estado.investimentoSaudePct - R.vida.fome.diaExtraInicioPct) / R.vida.fome.diaExtraFaixaPct, 0, 1);
+    const limiteInanicao = aleatorio() < chanceDiaExtra ? R.vida.fome.diasMaximosComSaude : R.vida.fome.diasMaximos;
     if (c.diasSemComer >= limiteInanicao) {
       c.vivo = false;
       c.causaMorte = 'fome';
@@ -10391,8 +10391,8 @@ function executarUmDiaMutavel(
   // Sem herdeiros: herança vacante, tudo vai para o Estado (como na lei brasileira).
   const fiscHer = fiscalAvancado(estado);
   const aliquotaHeranca = fiscHer
-    ? Math.min(0.95, fiscHer.herancaPct / 100)
-    : Math.min(1, Math.max(0, estado.aliquotaImposto) / 100) * 0.25;
+    ? Math.min(R.vida.heranca.aliquotaMaxima, fiscHer.herancaPct / 100)
+    : Math.min(1, Math.max(0, estado.aliquotaImposto) / 100) * R.vida.heranca.fracaoDaAliquotaGeral;
   const encontrarHerdeiros = (falecido: Cidadao): Cidadao[] => {
     const filhos = falecido.filhosIds
       .map((fid) => survById.get(fid))
@@ -10460,8 +10460,8 @@ function executarUmDiaMutavel(
         sucessor.ultimaAcao = `Herdou ${empOwned.nome} de ${falecido.nome}`;
       } else {
         const empresaSaudavel =
-          empOwned.caixa >= Math.max(35, empOwned.salarioBase * 0.25) &&
-          empOwned.ciclosPrejuizo < 2 &&
+          empOwned.caixa >= Math.max(R.vida.heranca.caixaMinimoEmpresa, empOwned.salarioBase * R.vida.heranca.caixaSobreSalario) &&
+          empOwned.ciclosPrejuizo < R.vida.heranca.mesesPrejuizoMaximo &&
           empOwned.dividaBanco < empOwned.valorMercado;
 
         const arrematante = empresaSaudavel
@@ -10472,20 +10472,20 @@ function executarUmDiaMutavel(
                   x.cargo !== 'Dono / CEO' &&
                   x.profissao !== 'garimpeiro' &&
                   x.idadeDias >= 18 * 365 &&
-                  x.dinheiro >= 55 + avgPrice * 6
+                  x.dinheiro >= R.vida.heranca.arrematanteDinheiroMinimo + avgPrice * R.vida.heranca.arrematanteRefeicoesReserva
               )
               .sort((a, b) => b.dinheiro + b.ambicao - (a.dinheiro + a.ambicao))[0]
           : undefined;
 
         const lance = arrematante
           ? Math.min(
-              Math.max(0, arrematante.dinheiro - avgPrice * 6),
-              arrematante.dinheiro * 0.45,
-              Math.max(40, empOwned.valorMercado * 0.45)
+              Math.max(0, arrematante.dinheiro - avgPrice * R.vida.heranca.arrematanteRefeicoesReserva),
+              arrematante.dinheiro * R.vida.heranca.lanceSobreDinheiro,
+              Math.max(R.vida.heranca.lanceMaximoMinimo, empOwned.valorMercado * R.vida.heranca.lanceSobreValor)
             )
           : 0;
 
-        if (arrematante && lance >= 35) {
+        if (arrematante && lance >= R.vida.heranca.lanceMinimo) {
           arrematante.dinheiro -= lance;
           arrematante.totalGasto += lance;
           if (arrematante.empresaId !== null) {
@@ -10576,19 +10576,19 @@ function executarUmDiaMutavel(
   // Capacidade do território proporcional ao mundo (antes: números fixos da vila de 60,
   // que travavam nascimentos em mundos grandes). Limite absoluto de 650 por desempenho.
   const escalaPop = escalaMundo(estado);
-  const tetoPopulacao = Math.min(650, Math.round(145 * escalaPop));
+  const tetoPopulacao = Math.min(R.vida.populacao.tetoAbsoluto, Math.round(R.vida.populacao.tetoPorEscala * escalaPop));
   if (estado.dia % 30 === 0 && vivosCount >= 2) {
     const ocupacao = vivosCount / tetoPopulacao;
     const capacidadeFactor =
-      ocupacao >= 0.93
-        ? 0.25
-        : ocupacao >= 0.79
-          ? 0.55
-          : ocupacao >= 0.655
-            ? 0.85
-            : ocupacao < 0.31
-              ? 1.38
-              : 1.05;
+      ocupacao >= R.vida.populacao.ocupacaoLotada
+        ? R.vida.populacao.fatorLotada
+        : ocupacao >= R.vida.populacao.ocupacaoCheia
+          ? R.vida.populacao.fatorCheia
+          : ocupacao >= R.vida.populacao.ocupacaoMedia
+            ? R.vida.populacao.fatorMedia
+            : ocupacao < R.vida.populacao.ocupacaoVazia
+              ? R.vida.populacao.fatorVazia
+              : R.vida.populacao.fatorNormal;
 
     const mulheresFerteis = sobreviventesPosMorte
       .filter((c) => {
@@ -10598,8 +10598,8 @@ function executarUmDiaMutavel(
           ia >= 18 &&
           ia <= 45 &&
           c.diasSemComer < 2 &&
-          c.filhosGerados < 11 &&
-          estado.dia - c.ultimoDiaFilho >= 330
+          c.filhosGerados < R.vida.nascimentos.filhosMaximos &&
+          estado.dia - c.ultimoDiaFilho >= R.vida.nascimentos.intervaloMinimoDias
         );
       })
       .sort(() => aleatorio() - 0.5);
@@ -10624,23 +10624,23 @@ function executarUmDiaMutavel(
       const idadeMaeAnos = mae.idadeDias / 365;
       const anosRestantes = Math.max(2, 45 - idadeMaeAnos);
       const restante = Math.max(0, metaFilhos - mae.filhosGerados);
-      const taxaAnualAlvo = Math.min(0.85, restante / anosRestantes);
+      const taxaAnualAlvo = Math.min(R.vida.nascimentos.taxaAnualMaxima, restante / anosRestantes);
 
       // Severe physical famine curtails fertility for higher tiers, while Base maintains high-birth survival meta
       const fomeExtremaNaoBase =
-        mae.tier !== 'Base da Pirâmide' && escassezPctAtual > 35 && mae.comida < 0.5;
-      const fatorFome = fomeExtremaNaoBase ? 0.30 : 1.0;
+        mae.tier !== 'Base da Pirâmide' && escassezPctAtual > R.vida.nascimentos.escassezExtremaPct && mae.comida < R.vida.nascimentos.comidaExtrema;
+      const fatorFome = fomeExtremaNaoBase ? R.vida.nascimentos.fatorFomeExtrema : 1.0;
 
       // Com casamentos ligados, o casal tem mais filhos do que quem não tem parceiro
-      const fatorCasal = estado.casamentos ? (conjMae ? 1.3 : 0.5) : 1;
+      const fatorCasal = estado.casamentos ? (conjMae ? R.vida.nascimentos.fatorComConjuge : R.vida.nascimentos.fatorSemConjuge) : 1;
       let chanceMensal = (taxaAnualAlvo / 12) * capacidadeFactor * fatorFome * fatorCasal;
-      if (vivosCount < 35 * escalaPop && mae.diasSemComer === 0) {
-        chanceMensal = Math.max(chanceMensal, 0.10);
+      if (vivosCount < R.vida.nascimentos.populacaoPequenaPorEscala * escalaPop && mae.diasSemComer === 0) {
+        chanceMensal = Math.max(chanceMensal, R.vida.nascimentos.chanceMinimaPopulacaoPequena);
       }
 
       if (aleatorio() < chanceMensal) {
-        const doteMae = Math.min(mae.dinheiro * 0.08, 18);
-        const dotePai = pai.id !== mae.id ? Math.min(pai.dinheiro * 0.08, 18) : 0;
+        const doteMae = Math.min(mae.dinheiro * R.vida.nascimentos.doteFracao, R.vida.nascimentos.doteMaximo);
+        const dotePai = pai.id !== mae.id ? Math.min(pai.dinheiro * R.vida.nascimentos.doteFracao, R.vida.nascimentos.doteMaximo) : 0;
         const dote = doteMae + dotePai;
         mae.dinheiro -= doteMae;
         mae.totalGasto += doteMae;
@@ -10664,13 +10664,13 @@ function executarUmDiaMutavel(
         const pescCount = vivosAtuais.filter((x) => x.profissao === 'pescador').length;
         const temPorto = estado.empresas.some((e) => e.ativa && e.porto);
         const novaProfissao: Profissao =
-          temPorto && pescCount / Math.max(1, vivosAtuais.length) < 0.07
+          temPorto && pescCount / Math.max(1, vivosAtuais.length) < R.vida.nascimentos.fracaoPescadores
             ? 'pescador'
-            : propFaz < 0.34
+            : propFaz < R.vida.nascimentos.fracaoFazendeiros
             ? 'fazendeiro'
-            : propCom < 0.18
+            : propCom < R.vida.nascimentos.fracaoComerciantes
               ? 'comerciante'
-              : aleatorio() < 0.38
+              : aleatorio() < R.vida.nascimentos.chanceFazendeiroDepois
                 ? 'fazendeiro'
                 : 'artesao';
 
@@ -10702,7 +10702,7 @@ function executarUmDiaMutavel(
         aplicarAjusteExpectativaSaude(estado, novo);
         // Preferência temporal: puxa a média dos pais (hábito de poupar passa em casa), com variação própria
         novo.preferenciaTemporal = Math.round(
-          limitar((impaciencia(mae) + impaciencia(pai)) / 2 + (aleatorio() - 0.5) * 36, 5, 95)
+          limitar((impaciencia(mae) + impaciencia(pai)) / 2 + (aleatorio() - 0.5) * R.vida.nascimentos.variacaoPreferenciaTemporal, 5, 95)
         );
         novo.ultimaAcao =
           pai.id !== mae.id
@@ -10721,9 +10721,9 @@ function executarUmDiaMutavel(
   }
 
   // Trava Anti-Extinção: if population drops below ~half of the founding size, boat immigrants arrive
-  const limiarExtincao = Math.max(20, Math.round(30 * escalaPop));
-  if (vivosCount < limiarExtincao && estado.dia - estado.ultimoDiaImigracao >= 15) {
-    const qtdImigrantes = Math.min(Math.round(8 * escalaPop), limiarExtincao + 2 - vivosCount);
+  const limiarExtincao = Math.max(R.vida.imigracao.limiarMinimo, Math.round(R.vida.imigracao.limiarPorEscala * escalaPop));
+  if (vivosCount < limiarExtincao && estado.dia - estado.ultimoDiaImigracao >= R.vida.imigracao.intervaloDias) {
+    const qtdImigrantes = Math.min(Math.round(R.vida.imigracao.chegadasPorEscala * escalaPop), limiarExtincao + R.vida.imigracao.folgaAcimaDoLimiar - vivosCount);
     const profsImig: Profissao[] = ['fazendeiro', 'artesao', 'comerciante', 'pescador'];
     for (let k = 0; k < qtdImigrantes; k++) {
       const prof = profsImig[k % profsImig.length];
@@ -10735,14 +10735,14 @@ function executarUmDiaMutavel(
         estado,
         nomesUsados,
         18 + (k % 9),
-        Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),
+        Math.max(R.vida.imigracao.dinheiroMinimo, Math.round(estado.dinheiroPerCapitaBase * R.vida.imigracao.dinheiroSobrePerCapita)),
         2.5,
         avgPrice,
         {
-          esforco: 45 + Math.floor(aleatorio() * 45),
-          habilidade: 40 + Math.floor(aleatorio() * 45),
-          ambicao: 40 + Math.floor(aleatorio() * 50),
-          altruismo: 30 + Math.floor(aleatorio() * 55),
+          esforco: R.vida.imigracao.esforcoBase + Math.floor(aleatorio() * R.vida.imigracao.esforcoSorteio),
+          habilidade: R.vida.imigracao.habilidadeBase + Math.floor(aleatorio() * R.vida.imigracao.habilidadeSorteio),
+          ambicao: R.vida.imigracao.ambicaoBase + Math.floor(aleatorio() * R.vida.imigracao.ambicaoSorteio),
+          altruismo: R.vida.imigracao.altruismoBase + Math.floor(aleatorio() * R.vida.imigracao.altruismoSorteio),
           paiId: null,
           maeId: null,
           sexo: k % 2 === 0 ? 'F' : 'M',
