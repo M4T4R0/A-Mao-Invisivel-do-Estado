@@ -9,6 +9,7 @@ import { aleatorio } from './aleatorio';
 import { penalidadeInseguranca } from './crime';
 import { penalidadeDoenca } from './saude';
 import { bonusCasal } from './casais';
+import { R } from '../regras';
 import type { Cidadao, Empresa, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RespostaRevolta = 'ceder' | 'reprimir' | 'deixar_cair';
@@ -32,12 +33,7 @@ export interface DetalheSatisfacao {
 
 type Log = (estado: EstadoSimulacao, tipo: LogTipo, mensagem: string) => void;
 
-const BASE = 72;
 const IDADE_ADULTA = 16 * 365;
-const LIMITE_PROTESTO = 32;
-const TENSAO_REVOLTA = 0.6;
-const DIAS_TENSAO_REVOLTA = 7;
-const CARENCIA_REVOLTA = 120;
 
 function limitar(x: number, a: number, b: number) {
   return Math.min(b, Math.max(a, x));
@@ -80,18 +76,18 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   const add = (nome: string, valor: number) => {
     if (Math.abs(valor) >= 0.5) itens.push({ nome, valor: Number(valor.toFixed(1)) });
   };
-  if (c.diasSemComer > 0) add('Fome', -Math.min(45, 14 * c.diasSemComer));
+  if (c.diasSemComer > 0) add('Fome', -Math.min(R.social.itens.fomeMaxima, R.social.itens.fomePorDia * c.diasSemComer));
   if (c.diasDesempregado > 0 && c.idadeDias < 65 * 365) {
-    const pen = Math.min(24, 4 + c.diasDesempregado * 0.4);
-    add('Desemprego', -pen * (c.beneficioSocialMes > 0 ? 0.55 : 1));
+    const pen = Math.min(R.social.itens.desempregoMaximo, R.social.itens.desempregoBase + c.diasDesempregado * R.social.itens.desempregoPorDia);
+    add('Desemprego', -pen * (c.beneficioSocialMes > 0 ? R.social.itens.desempregoComBeneficio : 1));
   }
-  if ((c.diasSemCasa ?? 0) > 0) add('Sem moradia', -Math.min(22, 6 + (c.diasSemCasa ?? 0) * 0.6));
-  add('Carga de impostos', -limitar((ctx.carga - 0.25) * 60, 0, 18));
-  add('Inflação', -limitar((ctx.inflacao - 8) * 0.5, 0, 14));
-  add('Lazer e ânimo', ((c.lazer ?? 50) - 50) * 0.14);
+  if ((c.diasSemCasa ?? 0) > 0) add('Sem moradia', -Math.min(R.social.itens.semCasaMaximo, R.social.itens.semCasaBase + (c.diasSemCasa ?? 0) * R.social.itens.semCasaPorDia));
+  add('Carga de impostos', -limitar((ctx.carga - R.social.itens.cargaTolerada) * R.social.itens.cargaPeso, 0, R.social.itens.cargaMaximo));
+  add('Inflação', -limitar((ctx.inflacao - R.social.itens.inflacaoTolerada) * R.social.itens.inflacaoPeso, 0, R.social.itens.inflacaoMaximo));
+  add('Lazer e ânimo', ((c.lazer ?? 50) - R.social.itens.lazerNeutro) * R.social.itens.lazerPeso);
   const p = ctx.percentil.get(c.id) ?? 0.5;
-  add('Desigualdade', -(1 - p) * ctx.gini * 26 * (0.75 + c.ambicao / 200) + p * 3);
-  add('Saúde e educação', Math.min(5, estado.investimentoSaudePct * 0.06) + Math.min(4, estado.investimentoEducacaoPct * 0.05));
+  add('Desigualdade', -(1 - p) * ctx.gini * R.social.itens.desigualdadePeso * (R.social.itens.desigualdadeAmbicaoBase + c.ambicao / R.social.itens.desigualdadeAmbicaoPorPonto) + p * R.social.itens.desigualdadeBonusRicos);
+  add('Saúde e educação', Math.min(R.social.itens.saudeMaximo, estado.investimentoSaudePct * R.social.itens.saudePeso) + Math.min(R.social.itens.educacaoMaximo, estado.investimentoEducacaoPct * R.social.itens.educacaoPeso));
   const ins = penalidadeInseguranca(estado, c);
   const casal = bonusCasal(estado, c);
   add('Vida a dois', casal.casado);
@@ -99,19 +95,19 @@ export function detalharSatisfacao(estado: EstadoSimulacao, c: Cidadao, ctx: Con
   add('Doença', -penalidadeDoenca(estado, c));
   add('Vítima de crime', -ins.vitima);
   add('Insegurança', -ins.geral);
-  add('Repressão', -(estado.repressaoPct ?? 0) * 0.1);
-  add('Conforto da casa', ((c.necMoradia ?? 60) - 60) * 0.12);
-  add('Roupas e bens', ((c.necBens ?? 60) - 60) * 0.08);
-  add('Temperamento', (c.altruismo - 50) * 0.04);
-  const alvo = limitar(BASE + itens.reduce((s, i) => s + i.valor, 0), 0, 100);
-  return { base: BASE, itens, alvo };
+  add('Repressão', -(estado.repressaoPct ?? 0) * R.social.itens.repressaoPeso);
+  add('Conforto da casa', ((c.necMoradia ?? 60) - R.social.itens.barraNeutra) * R.social.itens.casaPeso);
+  add('Roupas e bens', ((c.necBens ?? 60) - R.social.itens.barraNeutra) * R.social.itens.bensPeso);
+  add('Temperamento', (c.altruismo - R.social.itens.altruismoNeutro) * R.social.itens.temperamentoPeso);
+  const alvo = limitar(R.social.geral.satisfacaoBase + itens.reduce((s, i) => s + i.valor, 0), 0, 100);
+  return { base: R.social.geral.satisfacaoBase, itens, alvo };
 }
 
 /** Multiplicador de produtividade de quem está em greve (0) ou protestando (0,7). */
 export function fatorTrabalhoSocial(estado: EstadoSimulacao, c: Cidadao): number {
   if (!estado.dinamicaSocial) return 1;
   if ((c.greveAteDia ?? 0) > estado.dia) return 0;
-  if ((c.protestoAteDia ?? 0) > estado.dia) return 0.7;
+  if ((c.protestoAteDia ?? 0) > estado.dia) return R.social.protesto.fatorTrabalho;
   return 1;
 }
 
@@ -139,31 +135,31 @@ export function atualizarDinamicaSocial(
   // 1. Satisfação de cada um caminha para o alvo
   for (const c of adultos) {
     const alvo = detalharSatisfacao(estado, c, ctx).alvo;
-    c.satisfacao = c.satisfacao === undefined ? alvo : c.satisfacao + (alvo - c.satisfacao) * 0.08;
-    c.diasMuitoInsatisfeito = c.satisfacao < 15 ? (c.diasMuitoInsatisfeito ?? 0) + 1 : Math.max(0, (c.diasMuitoInsatisfeito ?? 0) - 2);
+    c.satisfacao = c.satisfacao === undefined ? alvo : c.satisfacao + (alvo - c.satisfacao) * R.social.geral.velocidadeSatisfacao;
+    c.diasMuitoInsatisfeito = c.satisfacao < R.social.emigracao.satisfacaoMuitoBaixa ? (c.diasMuitoInsatisfeito ?? 0) + 1 : Math.max(0, (c.diasMuitoInsatisfeito ?? 0) - R.social.emigracao.recuperacaoPorDia);
   }
 
   // 2. Protestos
   if (!suprimido) {
     for (const c of adultos) {
       const s = c.satisfacao ?? 70;
-      if (s >= LIMITE_PROTESTO || (c.protestoAteDia ?? 0) > estado.dia || (c.greveAteDia ?? 0) > estado.dia) continue;
-      const chance = Math.pow((LIMITE_PROTESTO - s) / LIMITE_PROTESTO, 1.2) * 0.05 * (1 - 0.8 * rep);
-      if (aleatorio() < chance) c.protestoAteDia = estado.dia + 3 + Math.floor(aleatorio() * 4);
+      if (s >= R.social.protesto.limite || (c.protestoAteDia ?? 0) > estado.dia || (c.greveAteDia ?? 0) > estado.dia) continue;
+      const chance = Math.pow((R.social.protesto.limite - s) / R.social.protesto.limite, R.social.protesto.expoente) * R.social.protesto.chanceMaxima * (1 - R.social.protesto.reducaoPorRepressao * rep);
+      if (aleatorio() < chance) c.protestoAteDia = estado.dia + R.social.protesto.diasBase + Math.floor(aleatorio() * R.social.protesto.diasSorteio);
     }
   }
 
   // 3. Greves (a cada 5 dias): empresa com muita gente protestando ou muito insatisfeita
-  if (!suprimido && estado.dia % 5 === 0) {
+  if (!suprimido && estado.dia % R.social.greve.intervaloDias === 0) {
     const porId = new Map(vivos.map((c) => [c.id, c]));
     for (const emp of estado.empresas) {
       if (!emp.ativa || emp.estatal) continue;
-      if ((emp.greveAteDia ?? 0) > estado.dia || estado.dia - (emp.diaUltimaGreve ?? -999) < 45) continue;
+      if ((emp.greveAteDia ?? 0) > estado.dia || estado.dia - (emp.diaUltimaGreve ?? -999) < R.social.greve.carenciaDias) continue;
       const func = emp.funcionariosIds.map((id) => porId.get(id)).filter((c): c is Cidadao => !!c && c.idadeDias >= IDADE_ADULTA);
-      if (func.length < 3) continue;
+      if (func.length < R.social.greve.equipeMinima) continue;
       const protestando = func.filter((c) => estaProtestando(estado, c)).length;
       const media = func.reduce((s, c) => s + (c.satisfacao ?? 70), 0) / func.length;
-      if (protestando / func.length >= 0.4 || (media < 26 && aleatorio() < 0.5)) iniciarGreve(estado, emp, func, log);
+      if (protestando / func.length >= R.social.greve.fracaoProtestando || (media < R.social.greve.satisfacaoMedia && aleatorio() < R.social.greve.chanceInsatisfacao)) iniciarGreve(estado, emp, func, log);
     }
   }
 
@@ -171,7 +167,7 @@ export function atualizarDinamicaSocial(
   const porIdTodos = new Map(estado.cidadaos.map((c) => [c.id, c]));
   let emigraram = 0;
   for (const c of adultos) {
-    if ((c.diasMuitoInsatisfeito ?? 0) < 30 || aleatorio() > 0.012) continue;
+    if ((c.diasMuitoInsatisfeito ?? 0) < R.social.emigracao.diasParaEmigrar || aleatorio() > R.social.emigracao.chancePorDia) continue;
     if (c.cargo === 'Dono / CEO' || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
     const temDependente = c.filhosIds.some((id) => {
       const f = porIdTodos.get(id);
@@ -202,11 +198,11 @@ export function atualizarDinamicaSocial(
   const vivosAdultos = adultos.filter((c) => c.vivo);
   const n = Math.max(1, vivosAdultos.length);
   const media = vivosAdultos.reduce((s, c) => s + (c.satisfacao ?? 70), 0) / n;
-  const pctInsat = vivosAdultos.filter((c) => (c.satisfacao ?? 70) < 30).length / n;
+  const pctInsat = vivosAdultos.filter((c) => (c.satisfacao ?? 70) < R.social.tensao.satisfacaoInsatisfeito).length / n;
   const pctProt = vivosAdultos.filter((c) => estaProtestando(estado, c) || estaEmGreve(estado, c)).length / n;
-  const tensaoAlvo = limitar(0.55 * (pctInsat / 0.5) + 0.45 * (pctProt / 0.25), 0, 1);
+  const tensaoAlvo = limitar(R.social.tensao.pesoInsatisfacao * (pctInsat / R.social.tensao.insatisfacaoCheia) + R.social.tensao.pesoProtesto * (pctProt / R.social.tensao.protestoCheio), 0, 1);
   const tensaoAntes = estado.humorPopular?.tensao ?? 0;
-  const tensao = tensaoAntes + (tensaoAlvo - tensaoAntes) * 0.12;
+  const tensao = tensaoAntes + (tensaoAlvo - tensaoAntes) * R.social.tensao.velocidade;
   estado.humorPopular = {
     satisfacaoMedia: Number(media.toFixed(1)),
     pctInsatisfeitos: Number((pctInsat * 100).toFixed(1)),
@@ -215,18 +211,18 @@ export function atualizarDinamicaSocial(
     tensao: Number(tensao.toFixed(3)),
     gini: Number(ctx.gini.toFixed(3)),
   };
-  estado.diasTensaoAlta = tensao >= TENSAO_REVOLTA ? (estado.diasTensaoAlta ?? 0) + 1 : 0;
+  estado.diasTensaoAlta = tensao >= R.social.revolta.tensao ? (estado.diasTensaoAlta ?? 0) + 1 : 0;
   if (
-    (estado.diasTensaoAlta ?? 0) >= DIAS_TENSAO_REVOLTA &&
-    estado.dia - (estado.diaUltimaRevolta ?? -9999) >= CARENCIA_REVOLTA &&
-    vivosAdultos.length >= 10
+    (estado.diasTensaoAlta ?? 0) >= R.social.revolta.diasDeTensao &&
+    estado.dia - (estado.diaUltimaRevolta ?? -9999) >= R.social.revolta.carenciaDias &&
+    vivosAdultos.length >= R.social.revolta.adultosMinimos
   ) {
     revolta(estado, vivosAdultos, log);
   }
 }
 
 function iniciarGreve(estado: EstadoSimulacao, emp: Empresa, func: Cidadao[], log: Log) {
-  const dias = 4 + Math.floor(aleatorio() * 5);
+  const dias = R.social.greve.diasBase + Math.floor(aleatorio() * R.social.greve.diasSorteio);
   emp.greveAteDia = estado.dia + dias;
   emp.diaUltimaGreve = estado.dia;
   for (const c of func) c.greveAteDia = estado.dia + dias;
@@ -246,24 +242,24 @@ function revolta(estado: EstadoSimulacao, adultos: Cidadao[], log: Log) {
     }
   };
   if (resposta === 'ceder') {
-    const pool = Math.max(0, Math.min(estado.caixaGoverno * 0.5, adultos.length * 80));
-    if (pool >= adultos.length * 2) {
+    const pool = Math.max(0, Math.min(estado.caixaGoverno * R.social.revoltaCeder.fracaoCaixa, adultos.length * R.social.revoltaCeder.maximoPorAdulto));
+    if (pool >= adultos.length * R.social.revoltaCeder.minimoPorAdulto) {
       const cota = pool / adultos.length;
       estado.caixaGoverno -= pool;
       for (const c of adultos) {
         c.dinheiro += cota;
         c.totalGanho += cota;
       }
-      acalmar(15);
-      estado.humorPopular && (estado.humorPopular.tensao = 0.4);
+      acalmar(R.social.revoltaCeder.ganhoSatisfacao);
+      estado.humorPopular && (estado.humorPopular.tensao = R.social.revoltaCeder.tensaoDepois);
       log(estado, 'social', `Dia ${estado.dia}: REVOLTA POPULAR. O governo cedeu e distribuiu $${pool.toFixed(0)} do caixa ($${cota.toFixed(0)} por adulto). Os protestos cessaram.`);
     } else {
-      acalmar(4);
+      acalmar(R.social.revoltaCeder.ganhoSemCaixa);
       log(estado, 'social', `Dia ${estado.dia}: REVOLTA POPULAR. O governo quis ceder, mas o caixa está vazio; o povo só recebeu promessas.`);
     }
   } else if (resposta === 'reprimir') {
-    estado.supressaoAteDia = estado.dia + 40;
-    acalmar(-6);
+    estado.supressaoAteDia = estado.dia + R.social.revoltaReprimir.diasSupressao;
+    acalmar(-R.social.revoltaReprimir.perdaSatisfacao);
     log(estado, 'social', `Dia ${estado.dia}: REVOLTA POPULAR reprimida pela força. Protestos e greves proibidos por 40 dias; o ressentimento fica.`);
   } else {
     let destituidos = 0;
@@ -276,7 +272,7 @@ function revolta(estado: EstadoSimulacao, adultos: Cidadao[], log: Log) {
       }
     }
     estado.ultimoDiaEleicao = estado.dia - 1000;
-    acalmar(18);
+    acalmar(R.social.revoltaDeixarCair.ganhoSatisfacao);
     log(estado, 'social', `Dia ${estado.dia}: REVOLTA POPULAR derrubou o governo. ${destituidos} políticos destituídos; haverá nova eleição.`);
   }
 }

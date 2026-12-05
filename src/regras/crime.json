@@ -1,0 +1,58 @@
+{
+  "satisfacao": {
+    "diasVitima": 30,
+    "penalidadeVitima": 6,
+    "penalidadePorTaxa": 0.08,
+    "penalidadeGeralMaxima": 6
+  },
+  "propensao": {
+    "base": 0.0001,
+    "fomeBase": 0.004,
+    "fomePorDia": 0.003,
+    "fomeDiasMaximos": 4,
+    "diasDesempregoParaPesar": 20,
+    "desemprego": 0.0015,
+    "satisfacaoBaixa": 40,
+    "insatisfacao": 0.004,
+    "altruismoBase": 1.4,
+    "altruismoPeso": 0.8,
+    "reincidencia": 1.4,
+    "reducaoPorEficacia": 0.5
+  },
+  "custo": {
+    "fatiaPibPolicia": 0.02,
+    "presoSobreRendaMedia": 0.5
+  },
+  "eficacia": {
+    "curva": 2.2,
+    "pesoRepressao": 0.25,
+    "maxima": 0.95,
+    "chancePegarBase": 0.08,
+    "chancePegarComEficacia": 0.72
+  },
+  "roubo": {
+    "vitimasObservadas": 6,
+    "dinheiroMinimoDaVitima": 1,
+    "fracaoMinima": 0.1,
+    "fracaoSorteada": 0.25
+  },
+  "onda": {
+    "minimo": 3,
+    "fracaoAdultos": 0.02,
+    "intervaloAvisoDias": 30
+  },
+  "penas": {
+    "branda": {
+      "dias": 6,
+      "dissuasao": 0.92
+    },
+    "media": {
+      "dias": 18,
+      "dissuasao": 0.78
+    },
+    "dura": {
+      "dias": 45,
+      "dissuasao": 0.58
+    }
+  }
+}

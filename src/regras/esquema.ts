@@ -451,6 +451,624 @@ export interface Regras {
       dispensaReceitaSobreFolha: number;
     };
   };
+  saude: {
+    fatorTrabalho: {
+      leve: number;
+      moderada: number;
+      grave: number;
+    };
+    alvo: {
+      fomePorDia: number;
+      fomeMaxima: number;
+      semCasaBase: number;
+      semCasaPorDia: number;
+      semCasaMaxima: number;
+      idadeInicioQueda: number;
+      idadePorAno: number;
+      idadeMaxima: number;
+      minimo: number;
+    };
+    tratamento: {
+      precoComidaPadrao: number;
+      refeicoesPorDia: number;
+      dias: number;
+    };
+    doenca: {
+      saudeBaixa: number;
+      graveSaudeBaixa: number;
+      graveNormal: number;
+      moderadaSaudeBaixa: number;
+      moderadaNormal: number;
+      quedaPorGravidade: number;
+      chancePiorar: number;
+    };
+    duracao: {
+      leveBase: number;
+      leveSorteio: number;
+      moderadaBase: number;
+      moderadaSorteio: number;
+      graveBase: number;
+      graveSorteio: number;
+    };
+    geral: {
+      investimentoParaCoberturaTotalPct: number;
+      investimentoEducacaoCheioPct: number;
+      velocidadeSaude: number;
+      velocidadeSaudeComCobertura: number;
+      imunidadeDias: number;
+      penalidadePorGravidade: number;
+      penalidadeTratado: number;
+    };
+    mortalidade: {
+      idosoAcimaDeAnos: number;
+      fatorIdoso: number;
+      fragilidadeBase: number;
+      fragilidadePorSaude: number;
+      fatorTratado: number;
+    };
+    mortalidadePorDia: {
+      leve: number;
+      moderada: number;
+      grave: number;
+    };
+    risco: {
+      idadeInicio: number;
+      idadeFaixa: number;
+      porDia: number;
+      fragilidadeBase: number;
+      reducaoPorCobertura: number;
+      reducaoPorEducacao: number;
+    };
+    surto: {
+      contagio: number;
+      reducaoPorCobertura: number;
+      reducaoPorEducacao: number;
+      fatorVariosDoentes: number;
+      multiplicador: number;
+      chanceMaxima: number;
+      vulnerabilidadeBase: number;
+      vulnerabilidadePorSaude: number;
+      populacaoMinima: number;
+      chanceNovoPorDia: number;
+      reducaoNovoPorCobertura: number;
+      sementesBase: number;
+      sementesSorteio: number;
+      avisoACadaDias: number;
+      avisoMinimo: number;
+      avisoFracao: number;
+    };
+  };
+  crime: {
+    penas: Record<'branda' | 'media' | 'dura', { dias: number; dissuasao: number }>;
+    satisfacao: {
+      diasVitima: number;
+      penalidadeVitima: number;
+      penalidadePorTaxa: number;
+      penalidadeGeralMaxima: number;
+    };
+    propensao: {
+      base: number;
+      fomeBase: number;
+      fomePorDia: number;
+      fomeDiasMaximos: number;
+      diasDesempregoParaPesar: number;
+      desemprego: number;
+      satisfacaoBaixa: number;
+      insatisfacao: number;
+      altruismoBase: number;
+      altruismoPeso: number;
+      reincidencia: number;
+      reducaoPorEficacia: number;
+    };
+    custo: {
+      fatiaPibPolicia: number;
+      presoSobreRendaMedia: number;
+    };
+    eficacia: {
+      curva: number;
+      pesoRepressao: number;
+      maxima: number;
+      chancePegarBase: number;
+      chancePegarComEficacia: number;
+    };
+    roubo: {
+      vitimasObservadas: number;
+      dinheiroMinimoDaVitima: number;
+      fracaoMinima: number;
+      fracaoSorteada: number;
+    };
+    onda: {
+      minimo: number;
+      fracaoAdultos: number;
+      intervaloAvisoDias: number;
+    };
+  };
+  casais: {
+    geral: {
+      percentualQuerCasar: number;
+      diasLutoSemCasar: number;
+      diasAposDivorcio: number;
+      moradoresMaximoCasa: number;
+      intervaloCasamentosDias: number;
+      chanceCasarPorRodada: number;
+      candidatosAvaliados: number;
+      diferencaIdadeMaxima: number;
+      diferencaClasseMaxima: number;
+      pesoAltruismo: number;
+      pesoClasse: number;
+      intervaloMensalDias: number;
+      anosViuvoContado: number;
+    };
+    satisfacao: {
+      bonusCasado: number;
+      diasLuto: number;
+      lutoInicial: number;
+    };
+    cartorio: {
+      fracaoDinheiro: number;
+      maximo: number;
+    };
+    ajuda: {
+      precoComidaPadrao: number;
+      refeicoesDoPobre: number;
+      fracaoDaDiferenca: number;
+    };
+    separacao: {
+      chanceBase: number;
+      estresseFome: number;
+      satisfacaoBaixa: number;
+      estresseInsatisfacao: number;
+    };
+    log: {
+      casamentosSempre: number;
+      casamentosACada: number;
+      divorciosSempre: number;
+    };
+  };
+  social: {
+    geral: {
+      satisfacaoBase: number;
+      velocidadeSatisfacao: number;
+    };
+    itens: {
+      fomePorDia: number;
+      fomeMaxima: number;
+      desempregoBase: number;
+      desempregoPorDia: number;
+      desempregoMaximo: number;
+      desempregoComBeneficio: number;
+      semCasaBase: number;
+      semCasaPorDia: number;
+      semCasaMaximo: number;
+      cargaTolerada: number;
+      cargaPeso: number;
+      cargaMaximo: number;
+      inflacaoTolerada: number;
+      inflacaoPeso: number;
+      inflacaoMaximo: number;
+      lazerNeutro: number;
+      lazerPeso: number;
+      desigualdadePeso: number;
+      desigualdadeAmbicaoBase: number;
+      desigualdadeAmbicaoPorPonto: number;
+      desigualdadeBonusRicos: number;
+      saudeMaximo: number;
+      saudePeso: number;
+      educacaoMaximo: number;
+      educacaoPeso: number;
+      repressaoPeso: number;
+      barraNeutra: number;
+      casaPeso: number;
+      bensPeso: number;
+      altruismoNeutro: number;
+      temperamentoPeso: number;
+    };
+    protesto: {
+      fatorTrabalho: number;
+      limite: number;
+      expoente: number;
+      chanceMaxima: number;
+      reducaoPorRepressao: number;
+      diasBase: number;
+      diasSorteio: number;
+    };
+    greve: {
+      intervaloDias: number;
+      carenciaDias: number;
+      equipeMinima: number;
+      fracaoProtestando: number;
+      satisfacaoMedia: number;
+      chanceInsatisfacao: number;
+      diasBase: number;
+      diasSorteio: number;
+    };
+    emigracao: {
+      satisfacaoMuitoBaixa: number;
+      recuperacaoPorDia: number;
+      diasParaEmigrar: number;
+      chancePorDia: number;
+    };
+    tensao: {
+      satisfacaoInsatisfeito: number;
+      pesoInsatisfacao: number;
+      insatisfacaoCheia: number;
+      pesoProtesto: number;
+      protestoCheio: number;
+      velocidade: number;
+    };
+    revolta: {
+      tensao: number;
+      diasDeTensao: number;
+      carenciaDias: number;
+      adultosMinimos: number;
+    };
+    revoltaCeder: {
+      fracaoCaixa: number;
+      maximoPorAdulto: number;
+      minimoPorAdulto: number;
+      ganhoSatisfacao: number;
+      tensaoDepois: number;
+      ganhoSemCaixa: number;
+    };
+    revoltaReprimir: {
+      diasSupressao: number;
+      perdaSatisfacao: number;
+    };
+    revoltaDeixarCair: {
+      ganhoSatisfacao: number;
+    };
+  };
+  vida: {
+    subsistencia: {
+      recomposicaoNaturezaMes: number;
+      feiraEstoqueParaVender: number;
+      feiraEstoqueReservado: number;
+      feiraComidaDoComprador: number;
+      feiraDinheiroMinimo: number;
+      coletaComidaMaxima: number;
+      coletaEstoqueDispensa: number;
+      coletaBase: number;
+      coletaEsforcoPorPonto: number;
+      coletaHabilidadePorPonto: number;
+      coletaFator: number;
+      coletaMataEsgotada: number;
+    };
+    capital: {
+      descontoPiso: number;
+      descontoCurva: number;
+    };
+    impaciencia: {
+      base: number;
+      faixa: number;
+    };
+    fecundidade: {
+      escassezCrisePct: number;
+      escassezCriseCongeladoPct: number;
+      precoRealAlto: number;
+      baseHabilidadeAlta: number;
+      baseAltaMinimo: number;
+      baseAltaVariacao: number;
+      baseHabilidadeMedia: number;
+      baseFaixaHabilidade: number;
+      baseMediaInicio: number;
+      baseMediaQueda: number;
+      baseMediaVariacao: number;
+      baseHabilidadeBaixa: number;
+      baseCriseMinimo: number;
+      baseCriseVariacao: number;
+      basePadraoMinimo: number;
+      basePadraoVariacao: number;
+      dinastiaMinimo: number;
+      dinastiaVariacao: number;
+      focadoSemFilhosAte: number;
+      classeMediaMinimo: number;
+      classeMediaEsforco: number;
+      classeMediaVariacao: number;
+    };
+    congelamento: {
+      razaoInicio: number;
+      razaoFaixa: number;
+    };
+    salarioReferencia: {
+      pisoComDados: number;
+      pisoSemDados: number;
+      padrao: number;
+      indiceMinimo: number;
+    };
+    casas: {
+      folgaComidaRefeicoes: number;
+    };
+    casaNivel1: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    casaNivel2: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    casaNivel3: {
+      dinheiroMinimo: number;
+      classeMinima: number;
+      custo: number;
+      chancePorDia: number;
+    };
+    fome: {
+      consumoCrianca: number;
+      consumoAdulto: number;
+      folgaPaoEmergencia: number;
+      paiComidaMinima: number;
+      vizinhoComidaMinima: number;
+      paiGraosMinimos: number;
+      vizinhoGraosMinimos: number;
+      folgaPaiComprar: number;
+      merendaInicioPct: number;
+      merendaFaixaPct: number;
+      autonomoSemRendaRefeicoes: number;
+      doadorGraosMinimos: number;
+      postoChance: number;
+      postoInicioPct: number;
+      postoFaixaPct: number;
+      diaExtraInicioPct: number;
+      diaExtraFaixaPct: number;
+      diasMaximos: number;
+      diasMaximosComSaude: number;
+    };
+    heranca: {
+      aliquotaMaxima: number;
+      fracaoDaAliquotaGeral: number;
+      caixaMinimoEmpresa: number;
+      caixaSobreSalario: number;
+      mesesPrejuizoMaximo: number;
+      arrematanteDinheiroMinimo: number;
+      arrematanteRefeicoesReserva: number;
+      lanceSobreDinheiro: number;
+      lanceMaximoMinimo: number;
+      lanceSobreValor: number;
+      lanceMinimo: number;
+    };
+    populacao: {
+      tetoAbsoluto: number;
+      tetoPorEscala: number;
+      ocupacaoLotada: number;
+      fatorLotada: number;
+      ocupacaoCheia: number;
+      fatorCheia: number;
+      ocupacaoMedia: number;
+      fatorMedia: number;
+      ocupacaoVazia: number;
+      fatorVazia: number;
+      fatorNormal: number;
+    };
+    nascimentos: {
+      filhosMaximos: number;
+      intervaloMinimoDias: number;
+      taxaAnualMaxima: number;
+      escassezExtremaPct: number;
+      comidaExtrema: number;
+      fatorFomeExtrema: number;
+      fatorComConjuge: number;
+      fatorSemConjuge: number;
+      populacaoPequenaPorEscala: number;
+      chanceMinimaPopulacaoPequena: number;
+      doteFracao: number;
+      doteMaximo: number;
+      fracaoPescadores: number;
+      fracaoFazendeiros: number;
+      fracaoComerciantes: number;
+      chanceFazendeiroDepois: number;
+      variacaoPreferenciaTemporal: number;
+    };
+    imigracao: {
+      limiarMinimo: number;
+      limiarPorEscala: number;
+      intervaloDias: number;
+      chegadasPorEscala: number;
+      folgaAcimaDoLimiar: number;
+      dinheiroMinimo: number;
+      dinheiroSobrePerCapita: number;
+      esforcoBase: number;
+      esforcoSorteio: number;
+      habilidadeBase: number;
+      habilidadeSorteio: number;
+      ambicaoBase: number;
+      ambicaoSorteio: number;
+      altruismoBase: number;
+      altruismoSorteio: number;
+    };
+  };
+  mundo: {
+    indice: {
+      poupancaPeso: number;
+      minimo: number;
+      sinalAltaPrecoRazao: number;
+    };
+    eleicao: {
+      chanceRenovar: number;
+      pesoAmbicao: number;
+      pesoSorte: number;
+      pesoHabilidade: number;
+    };
+    concurso: {
+      habilidadeMinima: number;
+      ambicaoMinima: number;
+      salarioSobreAtual: number;
+      altruismoMinimo: number;
+      rendaAutonomaSobreSalario: number;
+      pesoHabilidade: number;
+      pesoSorte: number;
+      pesoExtra: number;
+    };
+    migracao: {
+      escassezMinima: number;
+      escassezFracao: number;
+      produtoresMinimos: number;
+      comerciantesMinimo: number;
+      comerciantesFracao: number;
+      diasDesempregoParaPlantar: number;
+      dinheiroMinimoParaPlantar: number;
+      refeicoesParaPlantar: number;
+    };
+    garimpo: {
+      minimoDeGarimpeiros: number;
+      fracaoMinima: number;
+      maximoDeGarimpeiros: number;
+      fracaoMaxima: number;
+    };
+    apoioInfantil: {
+      provedorRefeicoes: number;
+      comidaDaCrianca: number;
+      paiComidaMinima: number;
+      repasse: number;
+      paiGraosMinimos: number;
+      alvoMinimo: number;
+      alvoRefeicoes: number;
+      faltanteMinimo: number;
+      folgaPaiRefeicoes: number;
+      mesadaFracao: number;
+      mesadaMinima: number;
+    };
+    ouro: {
+      dinheiroEscasso: number;
+      fatorEscasso: number;
+      dinheiroFarto: number;
+      dinheiroNormal: number;
+      fatorFolgado: number;
+      fatorNormal: number;
+    };
+    producao: {
+      custoTrabalhoMaximo: number;
+      custoTrabalhoMinimo: number;
+      salarioReferenciaPadrao: number;
+      custoTrabalhoSobreSalarioDia: number;
+      urgenciaOferta: number;
+      toleranciaMar: number;
+    };
+    orcamento: {
+      retornoObrasBase: number;
+      retornoObrasQuedaComImposto: number;
+      impostoInicioPct: number;
+      impostoFaixaPct: number;
+      tetoDividaMinimo: number;
+      tetoDividaMeses: number;
+      tetoDividaSemArrecadacaoMinimo: number;
+      tetoDividaSemArrecadacaoFracao: number;
+      expoenteEscalaNominal: number;
+      saudePorHabitante: number;
+      educacaoPorHabitante: number;
+      educacaoGanhoBase: number;
+      educacaoGanhoOutros: number;
+      habilidadeMaximaEducacao: number;
+      amortizacaoDaSobra: number;
+      caixaMinimoObras: number;
+      obraMinima: number;
+      contratadosPorEscala: number;
+      caixaMinimoObrasDiarias: number;
+      obrasDiariasImpostoMaximoPct: number;
+      obrasDiariasImpostoFaixaPct: number;
+      obrasDiariasFracao: number;
+      contratadosDiariasPorEscala: number;
+    };
+  };
+  iniciais: {
+    cidadao: {
+      precoFazendeiroBase: number;
+      precoFazendeiroFaixa: number;
+      precoOutrosBase: number;
+      precoOutrosFaixa: number;
+      dinheiroComercianteBase: number;
+      dinheiroComercianteFaixa: number;
+      dinheiroOutrosBase: number;
+      dinheiroOutrosFaixa: number;
+      comida: number;
+      graosFazendeiro: number;
+      peixePescador: number;
+      minerioGarimpeiro: number;
+      estoqueLojaComida: number;
+      custoLojaComida: number;
+      estoqueLojaBens: number;
+      custoLojaBens: number;
+      custoUnitarioFazendeiro: number;
+      custoUnitarioPescador: number;
+      custoUnitarioGarimpeiro: number;
+      custoUnitarioOutros: number;
+      margemLucro: number;
+      precoServicoBase: number;
+      precoServicoFaixa: number;
+      esforcoBase: number;
+      esforcoFaixa: number;
+      habilidadeBase: number;
+      habilidadeFaixa: number;
+      preferenciaTemporalBase: number;
+      preferenciaTemporalFaixa: number;
+    };
+    empresa: {
+      proLaboreSobreSalario: number;
+      valorMercadoMinimo: number;
+      valorMercadoSobreCaixa: number;
+      receitaInicialSobreSalario: number;
+      custoInsumoPadaria: number;
+      custoInsumoOutros: number;
+      estoqueBensMercado: number;
+      custoUnitarioBens: number;
+      margemInicial: number;
+    };
+    empresaSalario: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaEstoqueInsumo: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaEstoqueProduto: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+    empresaCustoUnitario: {
+      fazenda_avancada: number;
+      padaria: number;
+      fabrica: number;
+      luxo: number;
+      mercado: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      usina: number;
+      posto: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -1266,6 +1884,637 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       equipeMinimaPelaReceita: n('Equipe mínima permitida pela receita.', 0, 1000),
       receitaPorPessoaSobreSalario: n('Receita por pessoa (em salários-base) ao calcular a equipe-alvo.', 0, 100),
       dispensaReceitaSobreFolha: n('Sem crescer, dispensa 1 se a receita é menor que a folha vezes isso.', 0, 10),
+    }),
+  }),
+  saude: g('Saúde: doenças, surtos e tratamento', {
+    fatorTrabalho: g('Quanto o doente trabalha, por gravidade (1 = normal)', {
+      leve: fracao('Doença leve.'),
+      moderada: fracao('Doença moderada.'),
+      grave: fracao('Doença grave.'),
+    }),
+    alvo: g('Para onde a saúde de cada um caminha (0 a 100)', {
+      fomePorDia: n('Queda por dia sem comer.', 0, 100),
+      fomeMaxima: n('Queda máxima por fome.', 0, 100),
+      semCasaBase: n('Queda inicial por estar sem casa.', 0, 100),
+      semCasaPorDia: n('Queda extra por dia sem casa.', 0, 10),
+      semCasaMaxima: n('Queda máxima por falta de casa.', 0, 100),
+      idadeInicioQueda: n('Idade (anos) em que a velhice começa a pesar.', 0, 120),
+      idadePorAno: n('Queda por ano acima disso.', 0, 10),
+      idadeMaxima: n('Queda máxima por idade.', 0, 100),
+      minimo: n('Saúde mínima.', 0, 100),
+    }),
+    tratamento: g('Tratamento pago do próprio bolso', {
+      precoComidaPadrao: n('Preço da comida assumido se ainda não há preço médio.', 0, 1000),
+      refeicoesPorDia: n('Refeições por dia no cálculo do preço.', 0, 100),
+      dias: n('Dias de comida no cálculo do preço.', 0, 100),
+    }),
+    doenca: g('Como uma doença aparece', {
+      saudeBaixa: n('Saúde abaixo da qual a doença costuma ser pior.', 0, 100),
+      graveSaudeBaixa: fracao('Chance de ser grave com saúde baixa.'),
+      graveNormal: fracao('Chance de ser grave com saúde normal.'),
+      moderadaSaudeBaixa: fracao('Chance de ser moderada com saúde baixa.'),
+      moderadaNormal: fracao('Chance de ser moderada com saúde normal.'),
+      quedaPorGravidade: n('Queda do alvo de saúde por nível de gravidade.', 0, 100),
+      chancePiorar: fracao('Chance diária de a doença moderada sem tratamento virar grave.'),
+    }),
+    duracao: g('Duração da doença em dias', {
+      leveBase: n('Leve: mínimo.', 0, 365),
+      leveSorteio: n('Leve: dias sorteados a mais.', 0, 365),
+      moderadaBase: n('Moderada: mínimo.', 0, 365),
+      moderadaSorteio: n('Moderada: dias sorteados a mais.', 0, 365),
+      graveBase: n('Grave: mínimo.', 0, 365),
+      graveSorteio: n('Grave: dias sorteados a mais.', 0, 365),
+    }),
+    geral: g('Geral', {
+      investimentoParaCoberturaTotalPct: n('Investimento em saúde (% do orçamento) que dá cobertura total.', 1, 100),
+      investimentoEducacaoCheioPct: n('Investimento em educação (%) que dá o efeito máximo na saúde.', 1, 100),
+      velocidadeSaude: fracao('Velocidade com que a saúde caminha para o alvo.'),
+      velocidadeSaudeComCobertura: fracao('Velocidade extra com cobertura total.'),
+      imunidadeDias: n('Dias de imunidade depois de curado.', 0, 3650),
+      penalidadePorGravidade: n('Perda de satisfação por nível de gravidade.', 0, 100),
+      penalidadeTratado: fracao('Parte da perda de satisfação que resta com tratamento.'),
+    }),
+    mortalidade: g('Morte por doença', {
+      idosoAcimaDeAnos: n('Idade (anos) acima da qual a doença é mais letal.', 0, 120),
+      fatorIdoso: n('Quanto a letalidade sobe para idosos.', 1, 100),
+      fragilidadeBase: n('Fragilidade com saúde cheia.', 0, 10),
+      fragilidadePorSaude: n('Fragilidade extra com saúde zero.', 0, 10),
+      fatorTratado: fracao('Quanto a letalidade cai com tratamento.'),
+    }),
+    mortalidadePorDia: g('Chance diária de morrer, por gravidade', {
+      leve: fracao('Doença leve.'),
+      moderada: fracao('Doença moderada.'),
+      grave: fracao('Doença grave.'),
+    }),
+    risco: g('Chance de ter uma doença comum', {
+      idadeInicio: n('Idade (anos) em que o risco começa a subir.', 0, 120),
+      idadeFaixa: n('Anos para o risco dobrar depois disso.', 1, 200),
+      porDia: fracao('Chance diária base.'),
+      fragilidadeBase: n('Fator de saúde: sobe quando a saúde cai.', 0, 10),
+      reducaoPorCobertura: fracao('Redução do risco com cobertura total de saúde.'),
+      reducaoPorEducacao: fracao('Redução do risco com educação cheia.'),
+    }),
+    surto: g('Surtos contagiosos', {
+      contagio: n('Contágio por fração de doentes.', 0, 10),
+      reducaoPorCobertura: fracao('Redução do contágio com cobertura total.'),
+      reducaoPorEducacao: fracao('Redução do contágio com educação cheia.'),
+      fatorVariosDoentes: n('Aumento do contágio com mais de um doente.', 1, 100),
+      multiplicador: n('Multiplicador final do contágio.', 0, 100),
+      chanceMaxima: fracao('Chance máxima de contágio por dia.'),
+      vulnerabilidadeBase: n('Vulnerabilidade com saúde cheia (soma 0,6 de folga).', 0, 10),
+      vulnerabilidadePorSaude: n('Quanto a saúde reduz a vulnerabilidade.', 0, 10),
+      populacaoMinima: n('População mínima para surgir surto.', 0, 100000),
+      chanceNovoPorDia: fracao('Chance diária de novo surto.'),
+      reducaoNovoPorCobertura: fracao('Redução da chance de novo surto com cobertura total.'),
+      sementesBase: n('Primeiros doentes do surto (mínimo).', 0, 1000),
+      sementesSorteio: n('Doentes sorteados a mais no início do surto.', 0, 1000),
+      avisoACadaDias: n('Aviso do surto no registro a cada tantos dias.', 1, 365),
+      avisoMinimo: n('Doentes mínimos para avisar.', 0, 100000),
+      avisoFracao: fracao('Fração da população doente para avisar.'),
+    }),
+  }),
+  crime: g('Crime e segurança', {
+    penas: g('Penas por rigor', {
+      branda: g('Pena branda', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+      media: g('Pena média', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+      dura: g('Pena dura', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+    }),
+    satisfacao: g('Efeito do crime na satisfação', {
+      diasVitima: n('Dias em que ser vítima pesa.', 0, 3650),
+      penalidadeVitima: n('Perda de satisfação por ter sido vítima.', 0, 100),
+      penalidadePorTaxa: n('Perda por crime por mil adultos.', 0, 10),
+      penalidadeGeralMaxima: n('Perda máxima por insegurança geral.', 0, 100),
+    }),
+    propensao: g('Chance diária de alguém roubar', {
+      base: fracao('Chance base.'),
+      fomeBase: fracao('Acréscimo por passar fome.'),
+      fomePorDia: fracao('Acréscimo por dia de fome.'),
+      fomeDiasMaximos: n('Dias de fome que contam.', 0, 100),
+      diasDesempregoParaPesar: n('Dias de desemprego a partir dos quais pesa.', 0, 3650),
+      desemprego: fracao('Acréscimo por desemprego longo.'),
+      satisfacaoBaixa: n('Satisfação abaixo da qual pesa.', 1, 100),
+      insatisfacao: fracao('Acréscimo por insatisfação máxima.'),
+      altruismoBase: n('Fator de altruísmo: sobe a chance de quem tem pouco.', 0, 10),
+      altruismoPeso: n('Quanto o altruísmo reduz a chance.', 0, 10),
+      reincidencia: n('Aumento da chance de quem já roubou.', 1, 100),
+      reducaoPorEficacia: fracao('Redução da chance pela eficácia da polícia.'),
+    }),
+    custo: g('Custo da polícia e dos presos', {
+      fatiaPibPolicia: fracao('Fatia do PIB que a polícia custa com 100% de investimento.'),
+      presoSobreRendaMedia: n('Custo de um preso, como parte da renda média diária.', 0, 100),
+    }),
+    eficacia: g('Eficácia da polícia', {
+      curva: n('Quanto rápido a eficácia sobe com a polícia.', 0, 100),
+      pesoRepressao: n('Peso da repressão na eficácia.', 0, 10),
+      maxima: fracao('Eficácia máxima.'),
+      chancePegarBase: fracao('Chance de pegar o ladrão sem polícia.'),
+      chancePegarComEficacia: fracao('Chance extra com eficácia máxima.'),
+    }),
+    roubo: g('Roubo', {
+      vitimasObservadas: n('Pessoas que o ladrão observa antes de escolher a mais rica.', 1, 1000),
+      dinheiroMinimoDaVitima: n('Dinheiro mínimo da vítima.', 0, 100000),
+      fracaoMinima: fracao('Fração mínima do dinheiro da vítima roubada.'),
+      fracaoSorteada: fracao('Fração sorteada a mais.'),
+    }),
+    onda: g('Aviso de onda de crimes', {
+      minimo: n('Crimes mínimos num dia para avisar.', 0, 100000),
+      fracaoAdultos: fracao('Fração dos adultos que vira onda.'),
+      intervaloAvisoDias: n('Dias mínimos entre dois avisos.', 0, 3650),
+    }),
+  }),
+  casais: g('Casais e casamento', {
+    geral: g('Geral', {
+      percentualQuerCasar: n('Percentual das pessoas que querem se casar (fixo por pessoa).', 0, 100),
+      diasLutoSemCasar: n('Dias de viuvez antes de poder casar de novo.', 0, 3650),
+      diasAposDivorcio: n('Dias depois do divórcio antes de casar de novo.', 0, 3650),
+      moradoresMaximoCasa: n('Moradores máximos de uma casa para o cônjuge se mudar.', 1, 100),
+      intervaloCasamentosDias: n('Os casamentos acontecem a cada tantos dias.', 1, 365),
+      chanceCasarPorRodada: fracao('Chance de uma mulher disponível tentar casar a cada rodada.'),
+      candidatosAvaliados: n('Pretendentes avaliados por tentativa.', 1, 1000),
+      diferencaIdadeMaxima: n('Diferença máxima de idade (anos).', 0, 100),
+      diferencaClasseMaxima: n('Diferença máxima de classe social.', 0, 10),
+      pesoAltruismo: n('Peso da diferença de altruísmo na escolha.', 0, 10),
+      pesoClasse: n('Peso da diferença de classe na escolha.', 0, 100),
+      intervaloMensalDias: n('Ajuda e separações acontecem a cada tantos dias.', 1, 365),
+      anosViuvoContado: n('Anos em que o viúvo conta nas estatísticas.', 0, 100),
+    }),
+    satisfacao: g('Efeito na satisfação', {
+      bonusCasado: n('Bem-estar de ser casado.', 0, 100),
+      diasLuto: n('Duração do luto em dias.', 1, 3650),
+      lutoInicial: n('Perda de satisfação no início do luto.', 0, 100),
+    }),
+    cartorio: g('Cartório e festa', {
+      fracaoDinheiro: fracao('Parte do dinheiro de cada um paga ao Estado.'),
+      maximo: n('Valor máximo pago por pessoa.', 0, 100000),
+    }),
+    ajuda: g('Ajuda entre cônjuges (mensal)', {
+      precoComidaPadrao: n('Preço da comida assumido se ainda não há preço médio.', 0, 1000),
+      refeicoesDoPobre: n('O cônjuge ajuda se o outro tem menos dinheiro que tantas refeições.', 0, 1000),
+      fracaoDaDiferenca: fracao('Parte da diferença de dinheiro que passa ao cônjuge pobre.'),
+    }),
+    separacao: g('Separação', {
+      chanceBase: fracao('Chance mensal de separação.'),
+      estresseFome: fracao('Acréscimo se alguém do casal passa fome.'),
+      satisfacaoBaixa: n('Satisfação média abaixo da qual o casal sofre estresse.', 0, 100),
+      estresseInsatisfacao: fracao('Acréscimo por insatisfação (com dinâmica social ligada).'),
+    }),
+    log: g('Avisos no registro', {
+      casamentosSempre: n('Primeiros casamentos que viram aviso.', 0, 1000),
+      casamentosACada: n('Depois, um aviso a cada tantos casamentos.', 1, 1000),
+      divorciosSempre: n('Primeiros divórcios que viram aviso.', 0, 1000),
+    }),
+  }),
+  social: g('Dinâmica social: satisfação, protestos, greves e revolta', {
+    geral: g('Geral', {
+      satisfacaoBase: n('Satisfação de quem não tem nada a favor nem contra.', 0, 100),
+      velocidadeSatisfacao: fracao('Velocidade com que a satisfação caminha para o alvo.'),
+    }),
+    itens: g('De onde vem a satisfação', {
+      fomePorDia: n('Perda por dia sem comer.', 0, 100),
+      fomeMaxima: n('Perda máxima por fome.', 0, 100),
+      desempregoBase: n('Perda inicial por desemprego.', 0, 100),
+      desempregoPorDia: n('Perda extra por dia desempregado.', 0, 10),
+      desempregoMaximo: n('Perda máxima por desemprego.', 0, 100),
+      desempregoComBeneficio: fracao('Parte da perda que resta com benefício social.'),
+      semCasaBase: n('Perda inicial por falta de moradia.', 0, 100),
+      semCasaPorDia: n('Perda extra por dia sem casa.', 0, 10),
+      semCasaMaximo: n('Perda máxima por falta de moradia.', 0, 100),
+      cargaTolerada: fracao('Carga de impostos (parte do PIB) tolerada sem perda.'),
+      cargaPeso: n('Perda por ponto de carga acima do tolerado.', 0, 1000),
+      cargaMaximo: n('Perda máxima por impostos.', 0, 100),
+      inflacaoTolerada: n('Inflação em 12 meses (%) tolerada.', 0, 1000),
+      inflacaoPeso: n('Perda por ponto de inflação acima do tolerado.', 0, 100),
+      inflacaoMaximo: n('Perda máxima por inflação.', 0, 100),
+      lazerNeutro: n('Barra de lazer neutra.', 0, 100),
+      lazerPeso: n('Efeito de cada ponto de lazer acima ou abaixo do neutro.', 0, 10),
+      desigualdadePeso: n('Perda por desigualdade (Gini) dos mais pobres.', 0, 1000),
+      desigualdadeAmbicaoBase: n('Sensibilidade à desigualdade sem ambição.', 0, 10),
+      desigualdadeAmbicaoPorPonto: n('Pontos de ambição para dobrar a sensibilidade.', 1, 10000),
+      desigualdadeBonusRicos: n('Bônus de satisfação dos mais ricos.', 0, 100),
+      saudeMaximo: n('Ganho máximo por investimento em saúde.', 0, 100),
+      saudePeso: n('Ganho por ponto de investimento em saúde.', 0, 10),
+      educacaoMaximo: n('Ganho máximo por investimento em educação.', 0, 100),
+      educacaoPeso: n('Ganho por ponto de investimento em educação.', 0, 10),
+      repressaoPeso: n('Perda por ponto de repressão.', 0, 10),
+      barraNeutra: n('Barra de conforto da casa e de bens considerada neutra.', 0, 100),
+      casaPeso: n('Efeito de cada ponto de conforto da casa.', 0, 10),
+      bensPeso: n('Efeito de cada ponto de roupas e bens.', 0, 10),
+      altruismoNeutro: n('Altruísmo neutro.', 0, 100),
+      temperamentoPeso: n('Efeito do temperamento (altruísmo).', 0, 10),
+    }),
+    protesto: g('Protestos', {
+      fatorTrabalho: fracao('Quanto trabalha quem está protestando.'),
+      limite: n('Satisfação abaixo da qual a pessoa pode protestar.', 1, 100),
+      expoente: n('Expoente da chance de protestar.', 0, 10),
+      chanceMaxima: fracao('Chance diária máxima de protestar.'),
+      reducaoPorRepressao: fracao('Redução da chance com repressão total.'),
+      diasBase: n('Dias de protesto (mínimo).', 0, 365),
+      diasSorteio: n('Dias de protesto sorteados a mais.', 0, 365),
+    }),
+    greve: g('Greves', {
+      intervaloDias: n('As greves são avaliadas a cada tantos dias.', 1, 365),
+      carenciaDias: n('Dias mínimos entre duas greves na mesma empresa.', 0, 3650),
+      equipeMinima: n('Funcionários mínimos para haver greve.', 1, 1000),
+      fracaoProtestando: fracao('Parte da equipe protestando que leva à greve.'),
+      satisfacaoMedia: n('Satisfação média abaixo da qual pode haver greve.', 0, 100),
+      chanceInsatisfacao: fracao('Chance de greve por insatisfação média.'),
+      diasBase: n('Dias de greve (mínimo).', 0, 365),
+      diasSorteio: n('Dias de greve sorteados a mais.', 0, 365),
+    }),
+    emigracao: g('Emigração por desespero', {
+      satisfacaoMuitoBaixa: n('Satisfação abaixo da qual conta dia de desespero.', 0, 100),
+      recuperacaoPorDia: n('Dias de desespero perdidos por dia de alívio.', 0, 100),
+      diasParaEmigrar: n('Dias de desespero para poder emigrar.', 0, 3650),
+      chancePorDia: fracao('Chance diária de emigrar.'),
+    }),
+    tensao: g('Tensão do povo', {
+      satisfacaoInsatisfeito: n('Satisfação abaixo da qual a pessoa conta como insatisfeita.', 0, 100),
+      pesoInsatisfacao: fracao('Peso da insatisfação na tensão.'),
+      insatisfacaoCheia: n('Fração de insatisfeitos que dá tensão cheia.', 0.01, 1),
+      pesoProtesto: fracao('Peso dos protestos na tensão.'),
+      protestoCheio: n('Fração protestando que dá tensão cheia.', 0.01, 1),
+      velocidade: fracao('Velocidade com que a tensão caminha para o alvo.'),
+    }),
+    revolta: g('Revolta popular', {
+      tensao: fracao('Tensão a partir da qual os dias contam para a revolta.'),
+      diasDeTensao: n('Dias seguidos de tensão alta para haver revolta.', 1, 365),
+      carenciaDias: n('Dias mínimos entre duas revoltas.', 0, 3650),
+      adultosMinimos: n('Adultos mínimos para haver revolta.', 1, 100000),
+    }),
+    revoltaCeder: g('Revolta: o governo cede', {
+      fracaoCaixa: fracao('Parte do caixa distribuída.'),
+      maximoPorAdulto: n('Distribuição máxima por adulto.', 0, 100000),
+      minimoPorAdulto: n('Distribuição mínima por adulto para valer a pena.', 0, 100000),
+      ganhoSatisfacao: n('Ganho de satisfação.', 0, 100),
+      tensaoDepois: fracao('Tensão depois de ceder.'),
+      ganhoSemCaixa: n('Ganho de satisfação quando o caixa está vazio.', 0, 100),
+    }),
+    revoltaReprimir: g('Revolta: o governo reprime', {
+      diasSupressao: n('Dias de protestos e greves proibidos.', 0, 3650),
+      perdaSatisfacao: n('Perda de satisfação.', 0, 100),
+    }),
+    revoltaDeixarCair: g('Revolta: o governo cai', {
+      ganhoSatisfacao: n('Ganho de satisfação com o novo governo.', 0, 100),
+    }),
+  }),
+  vida: g('Vida: obra da casa, fome, herança, nascimentos e imigração', {
+    subsistencia: g('Feira, caça e coleta', {
+      recomposicaoNaturezaMes: fracao('Parte da natureza que se recompõe por dia.'),
+      feiraEstoqueParaVender: n('Grãos ou peixe a partir dos quais o produtor vende na feira.', 0, 10000),
+      feiraEstoqueReservado: n('Estoque que o produtor guarda sem vender.', 0, 10000),
+      feiraComidaDoComprador: n('Quem tem menos comida que isso procura a feira.', 0, 100),
+      feiraDinheiroMinimo: n('Dinheiro mínimo para comprar na feira.', 0, 1000),
+      coletaComidaMaxima: n('Quem tem menos comida que isso sai para coletar.', 0, 100),
+      coletaEstoqueDispensa: n('Agricultor ou pescador com este estoque não coleta.', 0, 10000),
+      coletaBase: n('Comida coletada por dia, sem esforço nem habilidade.', 0, 100),
+      coletaEsforcoPorPonto: n('Pontos de esforço para +1 de coleta.', 1, 100000),
+      coletaHabilidadePorPonto: n('Pontos de habilidade para +1 de coleta.', 1, 100000),
+      coletaFator: n('Fator da coleta.', 0, 100),
+      coletaMataEsgotada: fracao('Fartura da natureza abaixo da qual a mata está esgotada.'),
+    }),
+    capital: g('Impaciência e desconto pessoal', {
+      descontoPiso: fracao('Taxa de desconto mensal de quem é paciente.'),
+      descontoCurva: fracao('Taxa de desconto extra de quem é impaciente.'),
+    }),
+    impaciencia: g('Impaciência assumida em saves antigos', {
+      base: n('Impaciência mínima.', 0, 100),
+      faixa: n('Faixa que o id acrescenta.', 1, 100),
+    }),
+    fecundidade: g('Quantos filhos cada mulher quer ter', {
+      escassezCrisePct: n('Escassez de comida (%) a partir da qual há crise.', 0, 100),
+      escassezCriseCongeladoPct: n('Escassez (%) que já é crise com preços congelados.', 0, 100),
+      precoRealAlto: n('Preço real da comida a partir do qual há crise.', 0, 1000),
+      baseHabilidadeAlta: n('Habilidade a partir da qual a mulher da base tem poucos filhos.', 0, 100),
+      baseAltaMinimo: n('Filhos desejados: mínimo.', 0, 20),
+      baseAltaVariacao: n('Filhos: variação individual.', 0, 20),
+      baseHabilidadeMedia: n('Habilidade a partir da qual a fecundidade começa a cair.', 0, 100),
+      baseFaixaHabilidade: n('Pontos de habilidade até a queda completa.', 1, 100),
+      baseMediaInicio: n('Filhos desejados no início da faixa.', 0, 20),
+      baseMediaQueda: n('Queda ao longo da faixa.', 0, 20),
+      baseMediaVariacao: n('Variação individual.', 0, 20),
+      baseHabilidadeBaixa: n('Habilidade abaixo da qual a base tem muitos filhos.', 0, 100),
+      baseCriseMinimo: n('Filhos desejados na crise ou com pouca instrução: mínimo.', 0, 20),
+      baseCriseVariacao: n('Variação individual.', 0, 20),
+      basePadraoMinimo: n('Filhos desejados padrão da base: mínimo.', 0, 20),
+      basePadraoVariacao: n('Variação individual.', 0, 20),
+      dinastiaMinimo: n('Filhos desejados nas dinastias da elite: mínimo.', 0, 20),
+      dinastiaVariacao: n('Variação individual.', 0, 20),
+      focadoSemFilhosAte: fracao('Elite focada: abaixo desta variação individual não tem filhos.'),
+      classeMediaMinimo: n('Filhos desejados da classe trabalhadora e média: mínimo.', 0, 20),
+      classeMediaEsforco: n('Redução por esforço no trabalho.', 0, 20),
+      classeMediaVariacao: n('Variação individual.', 0, 20),
+    }),
+    congelamento: g('Viabilidade do comércio sob congelamento', {
+      razaoInicio: n('Razão teto/custo abaixo da qual o comércio para de repor.', 0, 10),
+      razaoFaixa: n('Faixa da razão até a viabilidade total.', 0.01, 10),
+    }),
+    salarioReferencia: g('Salário de referência do setor privado', {
+      pisoComDados: n('Piso do salário de referência quando há assalariados.', 0, 100000),
+      pisoSemDados: n('Piso do salário de referência sem assalariados.', 0, 100000),
+      padrao: n('Salário de referência sem assalariados (antes do índice).', 0, 100000),
+      indiceMinimo: n('Índice monetário mínimo usado.', 0, 10),
+    }),
+    casas: g('Obra da casa própria', {
+      folgaComidaRefeicoes: n('Dinheiro de reserva para comida (em refeições) depois da obra.', 0, 1000),
+    }),
+    casaNivel1: g('Obra da casa: de nível 0 para 1', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    casaNivel2: g('Obra da casa: de nível 1 para 2', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    casaNivel3: g('Obra da casa: de nível 2 para 3', {
+      dinheiroMinimo: n('Dinheiro + poupança a partir do qual o dono faz a obra.', 0, 1000000),
+      classeMinima: n('Ou classe social mínima (0 = base ... 4 = magnatas) que dispensa o dinheiro mínimo.', 0, 10),
+      custo: n('Custo da obra.', 0, 1000000),
+      chancePorDia: fracao('Chance diária de fazer a obra quando pode.'),
+    }),
+    fome: g('Fome, ajuda e morte por inanição', {
+      consumoCrianca: n('Comida por dia de uma criança.', 0, 10),
+      consumoAdulto: n('Comida por dia de um adulto.', 0, 10),
+      folgaPaoEmergencia: n('Dinheiro sobre o preço do pão para a compra de emergência.', 1, 10),
+      paiComidaMinima: n('Comida mínima de um dos pais para alimentar o filho.', 0, 100),
+      vizinhoComidaMinima: n('Comida mínima de outra pessoa para alimentar a criança.', 0, 100),
+      paiGraosMinimos: n('Grãos mínimos do pai agricultor para alimentar o filho.', 0, 1000),
+      vizinhoGraosMinimos: n('Grãos mínimos de outro agricultor para alimentar a criança.', 0, 1000),
+      folgaPaiComprar: n('Dinheiro do pai sobre o preço para comprar a comida do filho.', 1, 10),
+      merendaInicioPct: n('Investimento em educação ou saúde (%) a partir do qual há merenda.', 0, 100),
+      merendaFaixaPct: n('Pontos de investimento até merenda garantida.', 1, 100),
+      autonomoSemRendaRefeicoes: n('Autônomo com menos dinheiro que tantas refeições recebe doação comunitária.', 0, 100),
+      doadorGraosMinimos: n('Grãos mínimos de quem doa.', 0, 1000),
+      postoChance: fracao('Chance máxima de o posto de saúde evitar a fome.'),
+      postoInicioPct: n('Investimento em saúde (%) a partir do qual o posto ajuda.', 0, 100),
+      postoFaixaPct: n('Pontos de investimento até o posto ajudar ao máximo.', 1, 100),
+      diaExtraInicioPct: n('Investimento em saúde (%) a partir do qual se aguenta um dia a mais sem comer.', 0, 100),
+      diaExtraFaixaPct: n('Pontos de investimento até a chance máxima do dia extra.', 1, 100),
+      diasMaximos: n('Dias sem comer até morrer.', 1, 30),
+      diasMaximosComSaude: n('Dias sem comer até morrer, com a sorte do dia extra.', 1, 30),
+    }),
+    heranca: g('Herança e leilão de empresas', {
+      aliquotaMaxima: fracao('Alíquota máxima do imposto de herança no modo avançado.'),
+      fracaoDaAliquotaGeral: fracao('Imposto de herança como parte da alíquota geral (modo simples).'),
+      caixaMinimoEmpresa: n('Caixa mínimo para a empresa do falecido ir a leilão.', 0, 100000),
+      caixaSobreSalario: n('Ou esta parte do salário-base.', 0, 100),
+      mesesPrejuizoMaximo: n('Prejuízo máximo (em meses) para ir a leilão.', 0, 100),
+      arrematanteDinheiroMinimo: n('Dinheiro mínimo do arrematante, além da reserva.', 0, 100000),
+      arrematanteRefeicoesReserva: n('Reserva do arrematante, em refeições.', 0, 1000),
+      lanceSobreDinheiro: fracao('Lance máximo como parte do dinheiro do arrematante.'),
+      lanceMaximoMinimo: n('Lance máximo mínimo.', 0, 100000),
+      lanceSobreValor: n('Lance máximo como parte do valor da empresa.', 0, 10),
+      lanceMinimo: n('Lance mínimo para valer.', 0, 100000),
+    }),
+    populacao: g('Capacidade do território', {
+      tetoAbsoluto: n('População máxima, por desempenho.', 1, 100000),
+      tetoPorEscala: n('População máxima por escala do mundo.', 1, 100000),
+      ocupacaoLotada: n('Ocupação a partir da qual está lotado.', 0, 2),
+      fatorLotada: n('Fator de nascimentos quando lotado.', 0, 10),
+      ocupacaoCheia: n('Ocupação a partir da qual está cheio.', 0, 2),
+      fatorCheia: n('Fator de nascimentos quando cheio.', 0, 10),
+      ocupacaoMedia: n('Ocupação a partir da qual está médio.', 0, 2),
+      fatorMedia: n('Fator de nascimentos quando médio.', 0, 10),
+      ocupacaoVazia: n('Ocupação abaixo da qual está vazio.', 0, 2),
+      fatorVazia: n('Fator de nascimentos quando vazio.', 0, 10),
+      fatorNormal: n('Fator de nascimentos nos outros casos.', 0, 10),
+    }),
+    nascimentos: g('Nascimentos', {
+      filhosMaximos: n('Filhos máximos por mulher.', 0, 100),
+      intervaloMinimoDias: n('Dias mínimos entre dois filhos.', 0, 3650),
+      taxaAnualMaxima: fracao('Taxa anual máxima de filhos.'),
+      escassezExtremaPct: n('Escassez (%) a partir da qual a fome extrema reduz nascimentos fora da base.', 0, 100),
+      comidaExtrema: n('Comida da mãe abaixo da qual há fome extrema.', 0, 100),
+      fatorFomeExtrema: fracao('Fator de nascimentos na fome extrema.'),
+      fatorComConjuge: n('Fator de nascimentos para casal (casamentos ligados).', 0, 10),
+      fatorSemConjuge: n('Fator de nascimentos sem cônjuge (casamentos ligados).', 0, 10),
+      populacaoPequenaPorEscala: n('População (por escala) abaixo da qual a chance de nascimento tem piso.', 0, 100000),
+      chanceMinimaPopulacaoPequena: fracao('Piso da chance mensal em população pequena.'),
+      doteFracao: fracao('Parte do dinheiro de cada pai dada ao recém-nascido.'),
+      doteMaximo: n('Dote máximo por pai.', 0, 100000),
+      fracaoPescadores: fracao('Com porto, nasce pescador se a fração de pescadores está abaixo disto.'),
+      fracaoFazendeiros: fracao('Nasce fazendeiro se a fração está abaixo disto.'),
+      fracaoComerciantes: fracao('Nasce comerciante se a fração está abaixo disto.'),
+      chanceFazendeiroDepois: fracao('Chance de nascer fazendeiro (senão artesão).'),
+      variacaoPreferenciaTemporal: n('Variação sorteada da preferência temporal herdada dos pais.', 0, 100),
+    }),
+    imigracao: g('Imigração anti-extinção', {
+      limiarMinimo: n('População mínima de segurança.', 0, 100000),
+      limiarPorEscala: n('População de segurança por escala do mundo.', 0, 100000),
+      intervaloDias: n('Dias mínimos entre duas levas.', 0, 3650),
+      chegadasPorEscala: n('Imigrantes por escala do mundo.', 0, 10000),
+      folgaAcimaDoLimiar: n('Imigrantes além do limiar.', 0, 1000),
+      dinheiroMinimo: n('Dinheiro mínimo de cada imigrante.', 0, 100000),
+      dinheiroSobrePerCapita: n('Dinheiro do imigrante sobre o per capita inicial.', 0, 100),
+      esforcoBase: n('Esforço mínimo.', 0, 100),
+      esforcoSorteio: n('Esforço sorteado a mais.', 0, 100),
+      habilidadeBase: n('Habilidade mínima.', 0, 100),
+      habilidadeSorteio: n('Habilidade sorteada a mais.', 0, 100),
+      ambicaoBase: n('Ambição mínima.', 0, 100),
+      ambicaoSorteio: n('Ambição sorteada a mais.', 0, 100),
+      altruismoBase: n('Altruísmo mínimo.', 0, 100),
+      altruismoSorteio: n('Altruísmo sorteado a mais.', 0, 100),
+    }),
+  }),
+  mundo: g('Mundo: eleição, concurso, migração, orçamento público', {
+    indice: g('Índice monetário e sinal de preço', {
+      poupancaPeso: fracao('Quanto da poupança conta como dinheiro circulando.'),
+      minimo: n('Índice monetário mínimo.', 0, 10),
+      sinalAltaPrecoRazao: n('Preço da comida sobre o de equilíbrio a partir do qual o produtor sente a alta.', 1, 10),
+    }),
+    eleicao: g('Eleição de políticos', {
+      chanceRenovar: fracao('Chance de um político sair numa eleição geral.'),
+      pesoAmbicao: n('Peso da ambição na escolha de candidatos.', 0, 10),
+      pesoSorte: n('Peso da sorte.', 0, 10),
+      pesoHabilidade: n('Peso da habilidade.', 0, 10),
+    }),
+    concurso: g('Concurso público', {
+      habilidadeMinima: n('Habilidade a partir da qual a pessoa se inscreve (salário público maior que o privado).', 0, 100),
+      ambicaoMinima: n('Ambição a partir da qual se inscreve.', 0, 100),
+      salarioSobreAtual: n('Se o salário público passa do atual vezes isso, se inscreve.', 0, 10),
+      altruismoMinimo: n('Altruísmo a partir do qual se inscreve (salário público menor).', 0, 100),
+      rendaAutonomaSobreSalario: n('Autônomo com renda abaixo desta parte do salário público se inscreve.', 0, 10),
+      pesoHabilidade: n('Peso da habilidade na nota.', 0, 10),
+      pesoSorte: n('Peso da sorte na nota.', 0, 10),
+      pesoExtra: n('Peso da ambição (ou altruísmo) na nota.', 0, 10),
+    }),
+    migracao: g('Quem vai para a roça e o comércio', {
+      escassezMinima: n('Pessoas sem comida na rodada que contam como escassez (mínimo).', 0, 1000),
+      escassezFracao: fracao('Fração da população sem comida que conta como escassez.'),
+      produtoresMinimos: fracao('Fração de produtores de comida abaixo da qual a comida é escassa (antes do fator).'),
+      comerciantesMinimo: n('Comerciantes e mercados desejados, no mínimo.', 0, 1000),
+      comerciantesFracao: fracao('Comerciantes e mercados desejados por habitante.'),
+      diasDesempregoParaPlantar: n('Dias de desemprego para plantar por fome.', 0, 3650),
+      dinheiroMinimoParaPlantar: n('Dinheiro abaixo do qual a fome leva a plantar (mínimo).', 0, 100000),
+      refeicoesParaPlantar: n('Ou tantas refeições.', 0, 100),
+    }),
+    garimpo: g('Garimpeiros', {
+      minimoDeGarimpeiros: n('Garimpeiros desejados, no mínimo.', 0, 1000),
+      fracaoMinima: fracao('Fração mínima da população.'),
+      maximoDeGarimpeiros: n('Garimpeiros desejados, no máximo (piso).', 0, 1000),
+      fracaoMaxima: fracao('Fração máxima da população.'),
+    }),
+    apoioInfantil: g('Apoio às crianças sem comida', {
+      provedorRefeicoes: n('Adulto com dinheiro acima de tantas refeições pode ajudar crianças.', 0, 100),
+      comidaDaCrianca: n('Criança com menos comida que isso precisa de ajuda.', 0, 10),
+      paiComidaMinima: n('Comida mínima do pai para repassar à criança.', 0, 100),
+      repasse: n('Comida repassada pelo pai.', 0, 10),
+      paiGraosMinimos: n('Grãos mínimos do pai agricultor.', 0, 1000),
+      alvoMinimo: n('Dinheiro mínimo que a criança deve ter.', 0, 100000),
+      alvoRefeicoes: n('Ou tantas refeições.', 0, 100),
+      faltanteMinimo: n('Falta mínima para valer a ajuda.', 0, 100),
+      folgaPaiRefeicoes: n('Folga do pai (em refeições) depois de ajudar.', 0, 100),
+      mesadaFracao: fracao('Parte do dinheiro de um benfeitor dada à criança.'),
+      mesadaMinima: n('Ajuda mínima.', 0, 100),
+    }),
+    ouro: g('Liquidez e procura por ouro', {
+      dinheiroEscasso: n('Dinheiro por pessoa (sobre o inicial) abaixo do qual a liquidez é escassa.', 0, 10),
+      fatorEscasso: n('Fator do ouro com dinheiro escasso.', 0, 10),
+      dinheiroFarto: n('Dinheiro por pessoa acima do qual o ouro não tem procura.', 0, 10),
+      dinheiroNormal: n('Dinheiro por pessoa acima do qual há folga.', 0, 10),
+      fatorFolgado: n('Fator do ouro com folga.', 0, 10),
+      fatorNormal: n('Fator do ouro normal.', 0, 10),
+    }),
+    producao: g('Custo do trabalho e urgência da produção', {
+      custoTrabalhoMaximo: n('Custo do trabalho primário, máximo (antes do índice).', 0, 100),
+      custoTrabalhoMinimo: n('Custo do trabalho primário, mínimo (antes do índice).', 0, 100),
+      salarioReferenciaPadrao: n('Salário de referência assumido se ainda não há um.', 0, 100000),
+      custoTrabalhoSobreSalarioDia: n('Custo do trabalho primário sobre o salário diário.', 0, 10),
+      urgenciaOferta: n('Quanto as padarias aceleram quando há escassez ou preço alto.', 1, 10),
+      toleranciaMar: n('Barcos por limite do mar até a pesca render menos.', 1, 10),
+    }),
+    orcamento: g('Orçamento público', {
+      retornoObrasBase: fracao('Parte da sobra do caixa que vira obras automáticas, sem imposto.'),
+      retornoObrasQuedaComImposto: fracao('Queda dessa parte com imposto alto.'),
+      impostoInicioPct: n('Alíquota (%) a partir da qual as obras automáticas diminuem.', 0, 100),
+      impostoFaixaPct: n('Pontos de alíquota até a queda máxima.', 1, 100),
+      tetoDividaMinimo: n('Teto da dívida pública, no mínimo.', 0, 1000000000),
+      tetoDividaMeses: n('Teto da dívida em meses de arrecadação.', 0, 1000),
+      tetoDividaSemArrecadacaoMinimo: n('Teto da dívida sem arrecadação, no mínimo.', 0, 1000000000),
+      tetoDividaSemArrecadacaoFracao: n('Teto da dívida sem arrecadação, como parte do dinheiro circulando.', 0, 100),
+      expoenteEscalaNominal: n('Expoente com que o gasto público acompanha a inflação.', 0, 2),
+      saudePorHabitante: n('Gasto em saúde por habitante com 100% de investimento.', 0, 100000),
+      educacaoPorHabitante: n('Gasto em educação por habitante com 100% de investimento.', 0, 100000),
+      educacaoGanhoBase: n('Ganho de habilidade dos jovens da base com 100% de educação.', 0, 100),
+      educacaoGanhoOutros: n('Ganho de habilidade dos outros jovens com 100% de educação.', 0, 100),
+      habilidadeMaximaEducacao: n('Habilidade máxima que a educação alcança.', 0, 100),
+      amortizacaoDaSobra: fracao('Parte do caixa que amortiza a dívida pública.'),
+      caixaMinimoObras: n('Caixa mínimo para obras automáticas do mês.', 0, 1000000),
+      obraMinima: n('Obra automática mínima.', 0, 1000000),
+      contratadosPorEscala: n('Pessoas contratadas pelas obras do mês, por escala do mundo.', 0, 100000),
+      caixaMinimoObrasDiarias: n('Caixa mínimo para as obras diárias.', 0, 1000000),
+      obrasDiariasImpostoMaximoPct: n('Alíquota (%) a partir da qual não há obras diárias.', 0, 100),
+      obrasDiariasImpostoFaixaPct: n('Pontos de alíquota até as obras diárias cessarem.', 1, 100),
+      obrasDiariasFracao: fracao('Parte do caixa gasta por dia em obras (sem imposto).'),
+      contratadosDiariasPorEscala: n('Pessoas contratadas pelas obras diárias, por escala do mundo.', 0, 100000),
+    }),
+  }),
+  iniciais: g('Valores iniciais: cidadãos e empresas novas', {
+    cidadao: g('Cidadão novo', {
+      precoFazendeiroBase: n('Preço aceitável inicial do fazendeiro (mínimo).', 0, 1000),
+      precoFazendeiroFaixa: n('Preço aceitável do fazendeiro: faixa sorteada.', 0, 1000),
+      precoOutrosBase: n('Preço aceitável inicial dos outros (mínimo).', 0, 1000),
+      precoOutrosFaixa: n('Preço aceitável dos outros: faixa sorteada.', 0, 1000),
+      dinheiroComercianteBase: n('Dinheiro inicial do comerciante (mínimo).', 0, 100000),
+      dinheiroComercianteFaixa: n('Dinheiro do comerciante: faixa sorteada.', 0, 100000),
+      dinheiroOutrosBase: n('Dinheiro inicial dos outros (mínimo).', 0, 100000),
+      dinheiroOutrosFaixa: n('Dinheiro dos outros: faixa sorteada.', 0, 100000),
+      comida: n('Comida inicial.', 0, 1000),
+      graosFazendeiro: n('Grãos iniciais do fazendeiro.', 0, 10000),
+      peixePescador: n('Peixe inicial do pescador.', 0, 10000),
+      minerioGarimpeiro: n('Minério inicial do garimpeiro.', 0, 10000),
+      estoqueLojaComida: n('Comida na banca do comerciante.', 0, 10000),
+      custoLojaComida: n('Custo da comida na banca.', 0, 1000),
+      estoqueLojaBens: n('Bens na banca do comerciante.', 0, 10000),
+      custoLojaBens: n('Custo dos bens na banca.', 0, 1000),
+      custoUnitarioFazendeiro: n('Custo de produção do fazendeiro.', 0, 1000),
+      custoUnitarioPescador: n('Custo de produção do pescador.', 0, 1000),
+      custoUnitarioGarimpeiro: n('Custo de produção do garimpeiro.', 0, 1000),
+      custoUnitarioOutros: n('Custo de produção dos outros.', 0, 1000),
+      margemLucro: n('Margem de lucro inicial.', 0, 10),
+      precoServicoBase: n('Preço inicial do serviço do artesão (mínimo).', 0, 1000),
+      precoServicoFaixa: n('Preço do serviço: faixa sorteada.', 0, 1000),
+      esforcoBase: n('Esforço mínimo ao nascer ou chegar.', 0, 100),
+      esforcoFaixa: n('Esforço: faixa sorteada.', 0, 100),
+      habilidadeBase: n('Habilidade mínima.', 0, 100),
+      habilidadeFaixa: n('Habilidade: faixa sorteada.', 0, 100),
+      preferenciaTemporalBase: n('Preferência temporal mínima (impaciência).', 0, 100),
+      preferenciaTemporalFaixa: n('Preferência temporal: faixa sorteada.', 0, 100),
+    }),
+    empresa: g('Empresa nova', {
+      proLaboreSobreSalario: n('Pró-labore inicial sobre o salário-base.', 0, 100),
+      valorMercadoMinimo: n('Valor de mercado inicial mínimo.', 0, 1000000),
+      valorMercadoSobreCaixa: n('Valor de mercado sobre o caixa inicial.', 0, 100),
+      receitaInicialSobreSalario: n('Receita do último mês assumida, em salários-base.', 0, 100),
+      custoInsumoPadaria: n('Custo inicial do insumo da padaria.', 0, 1000),
+      custoInsumoOutros: n('Custo inicial do insumo dos outros setores.', 0, 1000),
+      estoqueBensMercado: n('Bens iniciais do mercado.', 0, 10000),
+      custoUnitarioBens: n('Custo dos bens iniciais.', 0, 1000),
+      margemInicial: n('Margem de lucro inicial.', 0, 10),
+    }),
+    empresaSalario: g('Salário-base inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaEstoqueInsumo: g('Insumo inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaEstoqueProduto: g('Produto pronto inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 100000),
+      padaria: n('Padaria.', 0, 100000),
+      fabrica: n('Fábrica.', 0, 100000),
+      luxo: n('Ateliê de luxo.', 0, 100000),
+      mercado: n('Mercado.', 0, 100000),
+      construtora: n('Construtora.', 0, 100000),
+      servicos: n('Prestadora de serviços.', 0, 100000),
+      restaurante: n('Restaurante.', 0, 100000),
+      transportadora: n('Transportadora.', 0, 100000),
+      usina: n('Usina.', 0, 100000),
+      posto: n('Posto.', 0, 100000),
+    }),
+    empresaCustoUnitario: g('Custo unitário inicial por setor', {
+      fazenda_avancada: n('Fazenda.', 0, 1000),
+      padaria: n('Padaria.', 0, 1000),
+      fabrica: n('Fábrica.', 0, 1000),
+      luxo: n('Ateliê de luxo.', 0, 1000),
+      mercado: n('Mercado.', 0, 1000),
+      construtora: n('Construtora.', 0, 1000),
+      servicos: n('Prestadora de serviços.', 0, 1000),
+      restaurante: n('Restaurante.', 0, 1000),
+      transportadora: n('Transportadora.', 0, 1000),
+      usina: n('Usina.', 0, 1000),
+      posto: n('Posto.', 0, 1000),
     }),
   }),
   setores: g('Setores de empresa', {

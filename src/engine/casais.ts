@@ -5,6 +5,7 @@
  * dividido ao meio). Todo dinheiro que muda de mão é rastreável.
  */
 import { aleatorio } from './aleatorio';
+import { R } from '../regras';
 import type { Cidadao, EstadoSimulacao, LogTipo } from './simulation';
 
 export interface CasaisStats {
@@ -34,8 +35,8 @@ export function conjugeDe(estado: EstadoSimulacao, c: Cidadao, porId: Map<number
 /** Bem-estar da vida a dois (casado) ou do luto (viuvez recente), para a satisfação. */
 export function bonusCasal(estado: EstadoSimulacao, c: Cidadao): { casado: number; luto: number } {
   if (!estado.casamentos) return { casado: 0, luto: 0 };
-  const casado = c.conjugeId != null ? 3 : 0;
-  const luto = c.viuvoDia !== undefined && estado.dia - c.viuvoDia < 180 ? 6 * (1 - (estado.dia - c.viuvoDia) / 180) : 0;
+  const casado = c.conjugeId != null ? R.casais.satisfacao.bonusCasado : 0;
+  const luto = c.viuvoDia !== undefined && estado.dia - c.viuvoDia < R.casais.satisfacao.diasLuto ? R.casais.satisfacao.lutoInicial * (1 - (estado.dia - c.viuvoDia) / R.casais.satisfacao.diasLuto) : 0;
   return { casado, luto };
 }
 
@@ -48,14 +49,14 @@ function parentes(a: Cidadao, b: Cidadao): boolean {
 
 /** Cerca de 70% das pessoas querem se casar (fixo por pessoa). */
 function querCasar(c: Cidadao): boolean {
-  return (c.id * 37) % 100 < 70;
+  return (c.id * 37) % 100 < R.casais.geral.percentualQuerCasar;
 }
 
 function disponivel(estado: EstadoSimulacao, c: Cidadao): boolean {
   if (!querCasar(c)) return false;
   if (c.conjugeId != null || c.idadeDias < IDADE_CASAR || c.diasSemComer >= 2) return false;
-  if (c.viuvoDia !== undefined && estado.dia - c.viuvoDia < 180) return false;
-  if (c.divorcioDia !== undefined && estado.dia - c.divorcioDia < 120) return false;
+  if (c.viuvoDia !== undefined && estado.dia - c.viuvoDia < R.casais.geral.diasLutoSemCasar) return false;
+  if (c.divorcioDia !== undefined && estado.dia - c.divorcioDia < R.casais.geral.diasAposDivorcio) return false;
   return true;
 }
 
@@ -64,7 +65,7 @@ function juntarCasas(estado: EstadoSimulacao, a: Cidadao, b: Cidadao): void {
   const [semCasa, comCasa] = a.casaId == null ? [a, b] : b.casaId == null ? [b, a] : [null, null];
   if (!semCasa || !comCasa || comCasa.casaId == null) return;
   const casa = casas.find((h) => h.id === comCasa.casaId);
-  if (!casa || casa.predio || casa.moradoresIds.length >= 5) return;
+  if (!casa || casa.predio || casa.moradoresIds.length >= R.casais.geral.moradoresMaximoCasa) return;
   if (!casa.moradoresIds.includes(semCasa.id)) casa.moradoresIds.push(semCasa.id);
   semCasa.casaId = casa.id;
   semCasa.diasSemCasa = 0;
@@ -89,23 +90,23 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
   }
 
   // 2. Casamentos (a cada 15 dias)
-  if (estado.dia % 15 === 0) {
+  if (estado.dia % R.casais.geral.intervaloCasamentosDias === 0) {
     const solteiros = vivos.filter((c) => disponivel(estado, c));
     const mulheres = solteiros.filter((c) => c.sexo === 'F').sort(() => aleatorio() - 0.5);
     const homens = solteiros.filter((c) => c.sexo === 'M');
     const usados = new Set<number>();
     for (const m of mulheres) {
-      if (aleatorio() > 0.05) continue;
+      if (aleatorio() > R.casais.geral.chanceCasarPorRodada) continue;
       const tm = ORDEM_TIER[m.tier] ?? 1;
       let melhor: Cidadao | null = null;
       let melhorScore = -Infinity;
-      for (let i = 0; i < 10 && homens.length > 0; i++) {
+      for (let i = 0; i < R.casais.geral.candidatosAvaliados && homens.length > 0; i++) {
         const h = homens[Math.floor(aleatorio() * homens.length)];
         if (usados.has(h.id) || parentes(m, h)) continue;
         const dIdade = Math.abs(m.idadeDias - h.idadeDias) / 365;
         const dTier = Math.abs(tm - (ORDEM_TIER[h.tier] ?? 1));
-        if (dIdade > 12 || dTier > 1) continue;
-        const score = -dIdade - Math.abs(m.altruismo - h.altruismo) * 0.05 - dTier * 2;
+        if (dIdade > R.casais.geral.diferencaIdadeMaxima || dTier > R.casais.geral.diferencaClasseMaxima) continue;
+        const score = -dIdade - Math.abs(m.altruismo - h.altruismo) * R.casais.geral.pesoAltruismo - dTier * R.casais.geral.pesoClasse;
         if (score > melhorScore) {
           melhorScore = score;
           melhor = h;
@@ -120,7 +121,7 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
       m.viuvoDia = melhor.viuvoDia = undefined;
       // Cartório e festa: cada um paga uma fatia pequena ao caixa do Estado
       for (const x of [m, melhor]) {
-        const taxa = Math.min(x.dinheiro * 0.04, 10);
+        const taxa = Math.min(x.dinheiro * R.casais.cartorio.fracaoDinheiro, R.casais.cartorio.maximo);
         x.dinheiro -= taxa;
         x.totalGasto += taxa;
         estado.caixaGoverno += taxa;
@@ -129,14 +130,14 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
       m.ultimaAcao = `Casou-se com ${melhor.nome.split(' ')[0]}`;
       melhor.ultimaAcao = `Casou-se com ${m.nome.split(' ')[0]}`;
       estado.totalCasamentos = (estado.totalCasamentos ?? 0) + 1;
-      if (estado.totalCasamentos <= 6 || estado.totalCasamentos % 5 === 0) {
+      if (estado.totalCasamentos <= R.casais.log.casamentosSempre || estado.totalCasamentos % R.casais.log.casamentosACada === 0) {
         log(estado, 'social', `Dia ${estado.dia}: ${m.nome.split(' ')[0]} e ${melhor.nome.split(' ')[0]} se casaram (${estado.totalCasamentos}º casamento).`);
       }
     }
   }
 
   // 3. Mensal: ajuda entre cônjuges e separações
-  if (estado.dia % 30 === 0) {
+  if (estado.dia % R.casais.geral.intervaloMensalDias === 0) {
     const vistos = new Set<number>();
     for (const a of vivos) {
       if (a.conjugeId == null || vistos.has(a.id)) continue;
@@ -145,17 +146,17 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
       vistos.add(a.id);
       vistos.add(b.id);
       const [rico, pobre] = a.dinheiro >= b.dinheiro ? [a, b] : [b, a];
-      const preco = Math.max(1, estado.precoMedioComida || 4);
-      if (pobre.diasSemComer > 0 || pobre.dinheiro < preco * 5) {
-        const ajuda = Math.max(0, (rico.dinheiro - pobre.dinheiro) * 0.25);
+      const preco = Math.max(1, estado.precoMedioComida || R.casais.ajuda.precoComidaPadrao);
+      if (pobre.diasSemComer > 0 || pobre.dinheiro < preco * R.casais.ajuda.refeicoesDoPobre) {
+        const ajuda = Math.max(0, (rico.dinheiro - pobre.dinheiro) * R.casais.ajuda.fracaoDaDiferenca);
         if (ajuda > 0) {
           rico.dinheiro -= ajuda;
           pobre.dinheiro += ajuda;
         }
       }
       const media = ((a.satisfacao ?? 60) + (b.satisfacao ?? 60)) / 2;
-      const estresse = (a.diasSemComer > 0 || b.diasSemComer > 0 ? 0.012 : 0) + (estado.dinamicaSocial && media < 35 ? 0.01 : 0);
-      if (aleatorio() < 0.004 + estresse) {
+      const estresse = (a.diasSemComer > 0 || b.diasSemComer > 0 ? R.casais.separacao.estresseFome : 0) + (estado.dinamicaSocial && media < R.casais.separacao.satisfacaoBaixa ? R.casais.separacao.estresseInsatisfacao : 0);
+      if (aleatorio() < R.casais.separacao.chanceBase + estresse) {
         const total = a.dinheiro + b.dinheiro;
         a.dinheiro = b.dinheiro = total / 2;
         a.conjugeId = b.conjugeId = null;
@@ -163,7 +164,7 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
         a.ultimaAcao = `Separou-se de ${b.nome.split(' ')[0]}`;
         b.ultimaAcao = `Separou-se de ${a.nome.split(' ')[0]}`;
         estado.totalDivorcios = (estado.totalDivorcios ?? 0) + 1;
-        if (estado.totalDivorcios <= 4) log(estado, 'social', `Dia ${estado.dia}: ${a.nome.split(' ')[0]} e ${b.nome.split(' ')[0]} se separaram.`);
+        if (estado.totalDivorcios <= R.casais.log.divorciosSempre) log(estado, 'social', `Dia ${estado.dia}: ${a.nome.split(' ')[0]} e ${b.nome.split(' ')[0]} se separaram.`);
       }
     }
   }
@@ -175,6 +176,6 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
     casados,
     pctCasados: adultos.length > 0 ? Number(((casados / adultos.length) * 100).toFixed(1)) : 0,
     solteiros: adultos.length - casados,
-    viuvos: adultos.filter((c) => c.viuvoDia !== undefined && c.conjugeId == null && estado.dia - c.viuvoDia < 365 * 5).length,
+    viuvos: adultos.filter((c) => c.viuvoDia !== undefined && c.conjugeId == null && estado.dia - c.viuvoDia < 365 * R.casais.geral.anosViuvoContado).length,
   };
 }
