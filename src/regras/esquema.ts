@@ -1172,6 +1172,16 @@ export interface Regras {
     diasAteTenda: number;
     aluguelSobreValorMes: number;
     diasComidaDeFolga: number;
+    chanceTrocarBarraco: number;
+    esperaCasaLotadaDias: number;
+    esperaFilhoAdultoDias: number;
+    chanceAlugarAoSair: number;
+    minBarracosParaAgrupar: number;
+    chanceBarracoPerto: number;
+    chanceAgirNoDia: number;
+    precoCasaVelhaSobreValor: number;
+    chancePredioQuandoAmbos: number;
+    operariosPorObra: number;
     fracaoPatrimonioNaCompra: number;
     precoVendaSobreValor: number;
     precoHerancaVacanteSobreValor: number;
@@ -1215,6 +1225,21 @@ export interface Regras {
     habitantesPorCasaDeLazer: number;
     populacaoMinimaTeatro: number;
     habitantesPorTeatro: number;
+    folgaRefeicoes: number;
+    animoMaximoParaSair: number;
+    comidaMinimaParaSair: number;
+    vontadeMinima: number;
+    vontadeImpaciencia: number;
+    pesoQualidade: number;
+    pesoDistancia: number;
+    ruidoEscolha: number;
+    verbaMinimaSubsidio: number;
+    lotacaoEquipeAlta: number;
+    lotacaoEquipeMedia: number;
+    multiplicadorEquipeAlta: number;
+    multiplicadorEquipeMedia: number;
+    ganhoMinimoAutonomo: number;
+    reservaMesesCusto: number;
   };
   banco: {
     alavancagemPadrao: number;
@@ -2648,6 +2673,16 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     diasAteTenda: int('Dias sem casa até a pessoa montar uma tenda.', 0, 365, { unidade: 'dias' }),
     aluguelSobreValorMes: fracao('Aluguel mensal de uma casa avulsa como fração do valor dela (0,08 = 8% ao mês).'),
     diasComidaDeFolga: n('Dias de comida que a pessoa guarda além do preço do imóvel ao comprar ou construir.', 0, 365, { unidade: 'dias' }),
+    chanceTrocarBarraco: fracao('Chance por dia de quem mora num barraco próprio e juntou dinheiro procurar uma casa melhor.'),
+    esperaCasaLotadaDias: n('Dias que um adulto espera na casa dos pais lotada (4 ou mais moradores) antes de sair.', 0, 3650),
+    esperaFilhoAdultoDias: n('Dias que um adulto de 24 anos ou mais espera na casa dos pais antes de sair.', 0, 3650),
+    chanceAlugarAoSair: fracao('Chance de alugar (em vez de erguer um barraco) quando há aluguel que cabe no bolso.'),
+    minBarracosParaAgrupar: n('Quantos barracos precisam existir para um novo ser erguido perto deles.', 0, 1000),
+    chanceBarracoPerto: fracao('Chance de o novo barraco ser erguido junto de outros barracos.'),
+    chanceAgirNoDia: fracao('Chance por dia de quem quer mudar de casa de fato procurar uma.'),
+    precoCasaVelhaSobreValor: n('Preço de venda da casa antiga, em múltiplo do valor, quando o dono se muda para outra.', 0.1, 10),
+    chancePredioQuandoAmbos: fracao('Chance de o construtor fazer um prédio quando há demanda por casa e por prédio.'),
+    operariosPorObra: n('Quantos operários sorteados dividem o pagamento de uma obra (casa ou casa de lazer).', 1, 100),
     fracaoPatrimonioNaCompra: fracao('Fração do patrimônio que a pessoa aceita gastar numa casa.'),
     precoVendaSobreValor: n('Preço pedido por uma casa herdada ou deixada para trás, sobre o valor.', 0, 5),
     precoHerancaVacanteSobreValor: n('Preço de uma casa sem herdeiro (vai a leilão), sobre o valor.', 0, 5),
@@ -2691,6 +2726,21 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
     populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
     habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
+    folgaRefeicoes: n('Quantas refeições a pessoa mantém de folga ao gastar com lazer.', 0, 365),
+    animoMaximoParaSair: n('Só sai para se divertir quem está com ânimo (barra de lazer) abaixo disto.', 0, 100),
+    comidaMinimaParaSair: n('Comida mínima em casa para a pessoa sair.', 0, 100),
+    vontadeMinima: n('Parte fixa da vontade de sair, antes de somar a impaciência.', 0, 5),
+    vontadeImpaciencia: n('Quanto a impaciência (preferência pelo presente) soma à vontade de sair.', 0, 5),
+    pesoQualidade: n('Peso da qualidade do local na escolha de aonde ir.', 0, 10000),
+    pesoDistancia: n('Quanto a distância (em células) desconta na escolha do local.', 0, 10000),
+    ruidoEscolha: n('Sorteio somado à nota de cada local na escolha.', 0, 10000),
+    verbaMinimaSubsidio: n('O cofre precisa ter este múltiplo do subsídio do ingresso para subsidiar.', 0, 1000),
+    lotacaoEquipeAlta: fracao('Lotação mensal acima da qual a casa de lazer contrata a equipe ampliada.'),
+    lotacaoEquipeMedia: fracao('Lotação mensal acima da qual a casa de lazer contrata um pouco mais de gente.'),
+    multiplicadorEquipeAlta: n('Equipe em múltiplo da básica quando a lotação é alta.', 1, 10),
+    multiplicadorEquipeMedia: n('Equipe em múltiplo da básica quando a lotação é média.', 1, 10),
+    ganhoMinimoAutonomo: n('Autônomo só vai trabalhar no lazer se o salário for este múltiplo da renda dele.', 0, 100),
+    reservaMesesCusto: n('Meses de custo que o dono deixa no caixa antes de sacar o excedente.', 0, 120),
   }),
   banco: g('Banco Central e crédito', {
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
