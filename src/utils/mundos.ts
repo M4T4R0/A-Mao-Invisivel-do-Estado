@@ -78,7 +78,8 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
   corrigirNomesPorSexo(estado.cidadaos);
   // O deslocamento agora sempre conta; casamento vem ligado em quem nunca mexeu nele
   estado.custoDeslocamento = true;
-  if (r.casamentos === undefined) estado.casamentos = true;
+  // Saves de antes da rede de estradas foram criados com o casamento desligado por padrão: liga agora
+  if (r.casamentos === undefined || !(r as { estradas?: unknown }).estradas) estado.casamentos = true;
   // Os painéis leem as regras já com os ajustes deste mundo, antes mesmo do primeiro dia rodar
   ativarRegras(estado.regrasAjustes);
   // Saves de antes da rede de estradas: traça a rede ligando as empresas e os bairros que já existem
