@@ -40,6 +40,14 @@ export interface Regras {
     bonusEquipeMax: number;
   };
   familias: {
+    consumoRicos: {
+      folgaMinima: number;
+      folgaRefeicoes: number;
+      multiploDaFolga: number;
+      gastoSobreExcesso: number;
+      gastoMinimo: number;
+      parteServicos: number;
+    };
     maxEstoqueComida: number;
     cestaCustoVida: { comida: number; moradia: number; bens: number; lazer: number; servicos: number };
     decaimentoBensDia: number;
@@ -221,6 +229,64 @@ export interface Regras {
     };
   };
   empresas: {
+    abertura: {
+      empresasMinimo: number;
+      empresasPorHabitante: number;
+      giganteFuncionarios: number;
+      giganteMargem: number;
+      juroCreditoDificil: number;
+      juroFaixa: number;
+      tentativasExtrasComCreditoFacil: number;
+      diasSemAberturaSobrevivencia: number;
+      habilidadeParaSairDeGigante: number;
+      ambicaoMinima: number;
+      dinheiroMinimo: number;
+      pesoDinheiro: number;
+      chanceComGigante: number;
+      chanceNormal: number;
+      mercadosMinimo: number;
+      transportadoraCargaAPeMes: number;
+      transportadoraOcupacao: number;
+      transportadoraPassageirosDia: number;
+      postoCarrosMinimo: number;
+      postoCarrosPorPosto: number;
+      encalheMaximoSetor: number;
+      saquePoupancaMaximo: number;
+      dinheiroParaEscolherSetor: number;
+      sobraDonoAVista: number;
+      entradaMinima: number;
+      entradaSobreDinheiro: number;
+      topaJuroBase: number;
+      topaJuroMinimo: number;
+      salarioPadraoSobrePiso: number;
+      salarioSobreMedia: number;
+      precoFatorComGigante: number;
+      precoFatorNormal: number;
+    };
+    habitantesPorEmpresa: {
+      padaria: number;
+      mercado: number;
+      fazenda_avancada: number;
+      fabrica: number;
+      luxo: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      porto: number;
+    };
+    custoAbertura: {
+      fazenda_avancada: number;
+      mercado: number;
+      padaria: number;
+      fabrica: number;
+      construtora: number;
+      servicos: number;
+      restaurante: number;
+      transportadora: number;
+      posto: number;
+      outros: number;
+    };
     vale: {
       dinheiroCriticoRefeicoes: number;
       refeicoesFuncionario: number;
@@ -233,6 +299,14 @@ export interface Regras {
       saqueCaixaApertado: number;
     };
     salario: {
+      corteComExcessoDeGente: number;
+      disputaTetoSobreReceitaPorPessoa: number;
+      disputaTetoSobreCaixa: number;
+      disputaDesempregoMaximoPct: number;
+      disputaCaixaSalarios: number;
+      disputaAumentoMinimo: number;
+      disputaAumentoBase: number;
+      disputaAumentoSorteio: number;
       referencia: number;
       pisoAbsoluto: number;
       tetoSobreReceitaPorPessoa: number;
@@ -321,6 +395,24 @@ export interface Regras {
       prestadoresPagos: number;
     };
     mercadoTrabalho: {
+      desempregoExcessoPct: number;
+      desempregadosSobreVagas: number;
+      chanceEncontrarVagaBase: number;
+      chanceEncontrarVagaSorte: number;
+      autonomoQuerSobreRenda: number;
+      autonomoMesmaProfissao: number;
+      autonomoOutraProfissao: number;
+      preferenciaDesempregado: number;
+      pesoSorte: number;
+      pesoHabilidade: number;
+      pesoAcaso: number;
+      habilidadeOperario: number;
+      adiantamentoSeRefeicoesAbaixo: number;
+      adiantamentoCaixaSalarios: number;
+      adiantamentoSobreSalario: number;
+      adiantamentoSobreCaixa: number;
+      adiantamentoMinimo: number;
+      trocaDeEmpregoSobreSalario: number;
       aposentaSePensaoRepoe: number;
       beneficioSobreSalarioParaSair: number;
       chanceSairPorBeneficio: number;
@@ -722,6 +814,14 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     bonusEquipeMax: n('Ganho máximo de escala da equipe (0,6 = +60%).', 0, 5),
   }),
   familias: g('Orçamento e necessidades das famílias', {
+    consumoRicos: g('Gasto de quem tem muito mais do que precisa', {
+      folgaMinima: n('Folga mínima de dinheiro.', 0, 1000000),
+      folgaRefeicoes: n('Folga em refeições.', 0, 100000),
+      multiploDaFolga: n('Gasta quem tem riqueza acima da folga vezes isso.', 0, 100),
+      gastoSobreExcesso: fracao('Parte do excesso gasta por mês.'),
+      gastoMinimo: n('Gasto mínimo.', 0, 100000),
+      parteServicos: fracao('Parte do gasto que vai para serviços (o resto para bens), se há os dois.'),
+    }),
     maxEstoqueComida: int('Dias de comida que uma pessoa guarda em casa.', 1, 60, { unidade: 'dias' }),
     cestaCustoVida: mapa('Quantidades da cesta de custo de vida de um adulto por mês, como num IPCA.', n('Quantidade por mês', 0, 100)),
     decaimentoBensDia: n('Quanto a barra de bens (roupas, ferramentas) cai por dia.', 0, 20),
@@ -919,6 +1019,64 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   empresas: g('Empresas: ciclo do mês (salário, folha, dívidas, contratação)', {
+    abertura: g('Abertura de empresas', {
+      empresasMinimo: n('Número máximo de empresas, no mínimo.', 0, 10000),
+      empresasPorHabitante: fracao('Número máximo de empresas por habitante.'),
+      giganteFuncionarios: n('Funcionários para uma empresa contar como gigante (estimula concorrentes).', 0, 1000),
+      giganteMargem: n('Margem para uma empresa contar como gigante.', 0, 10),
+      juroCreditoDificil: fracao('Juro mensal a partir do qual o crédito não estimula abrir negócio.'),
+      juroFaixa: n('Faixa de juro em que o crédito vai de fácil a difícil.', 0.001, 1),
+      tentativasExtrasComCreditoFacil: n('Tentativas extras de abrir negócio por mês com crédito fácil.', 0, 100),
+      diasSemAberturaSobrevivencia: n('No modo sobrevivência, dias sem abrir empresa no início.', 0, 3650),
+      habilidadeParaSairDeGigante: n('Habilidade para deixar uma empresa gigante e abrir a própria.', 0, 100),
+      ambicaoMinima: n('Ambição mínima para abrir negócio.', 0, 100),
+      dinheiroMinimo: n('Dinheiro + poupança mínimos para abrir negócio.', 0, 100000),
+      pesoDinheiro: n('Peso do dinheiro (junto da ambição) para escolher quem abre.', 0, 10),
+      chanceComGigante: fracao('Chance mensal de abrir quando há gigante.'),
+      chanceNormal: fracao('Chance mensal de abrir.'),
+      mercadosMinimo: n('Número máximo de mercados, no mínimo.', 0, 100),
+      transportadoraCargaAPeMes: n('Abre transportadora se tantas unidades foram a pé no mês.', 0, 100000),
+      transportadoraOcupacao: fracao('Ou se as transportadoras estão mais ocupadas que isso.'),
+      transportadoraPassageirosDia: n('Ou se há tantos passageiros por dia esperando ônibus.', 0, 10000),
+      postoCarrosMinimo: n('Carros na ilha para abrir posto.', 0, 100000),
+      postoCarrosPorPosto: n('Carros por posto.', 1, 100000),
+      encalheMaximoSetor: n('Encalhe médio (dias) acima do qual ninguém abre no setor.', 0, 365),
+      saquePoupancaMaximo: n('Saque máximo da poupança para abrir negócio.', 0, 1000000),
+      dinheiroParaEscolherSetor: n('Dinheiro a partir do qual sorteia o setor entre os livres (senão o preferido).', 0, 1000000),
+      sobraDonoAVista: n('Sobra que o dono quer depois de pagar à vista.', 0, 100000),
+      entradaMinima: n('Entrada mínima do dono no negócio financiado.', 0, 100000),
+      entradaSobreDinheiro: fracao('Entrada como parte do dinheiro do dono.'),
+      topaJuroBase: n('Chance base de topar o financiamento (antes do juro).', 0, 10),
+      topaJuroMinimo: fracao('Chance mínima de topar o financiamento.'),
+      salarioPadraoSobrePiso: n('Salário médio assumido (sobre o piso) se ainda não há salário médio.', 0, 10),
+      salarioSobreMedia: n('Salário inicial da empresa nova sobre a média.', 0, 10),
+      precoFatorComGigante: n('Fator de preço da empresa nova quando há gigante (entra barata).', 0, 10),
+      precoFatorNormal: n('Fator de preço da empresa nova.', 0, 10),
+    }),
+    habitantesPorEmpresa: g('Habitantes por empresa de cada setor (limite de empresas)', {
+      padaria: n('Padaria.', 1, 100000),
+      mercado: n('Mercado.', 1, 100000),
+      fazenda_avancada: n('Fazenda.', 1, 100000),
+      fabrica: n('Fábrica.', 1, 100000),
+      luxo: n('Ateliê de luxo.', 1, 100000),
+      construtora: n('Construtora.', 1, 100000),
+      servicos: n('Prestadora de serviços.', 1, 100000),
+      restaurante: n('Restaurante.', 1, 100000),
+      transportadora: n('Transportadora (quando há carga ou passageiros).', 1, 100000),
+      porto: n('Porto de pesca.', 1, 100000),
+    }),
+    custoAbertura: g('Custo para abrir empresa de cada setor', {
+      fazenda_avancada: n('Fazenda.', 0, 1000000),
+      mercado: n('Mercado.', 0, 1000000),
+      padaria: n('Padaria.', 0, 1000000),
+      fabrica: n('Fábrica.', 0, 1000000),
+      construtora: n('Construtora.', 0, 1000000),
+      servicos: n('Prestadora de serviços.', 0, 1000000),
+      restaurante: n('Restaurante.', 0, 1000000),
+      transportadora: n('Transportadora.', 0, 1000000),
+      posto: n('Posto.', 0, 1000000),
+      outros: n('Outros setores (ateliê de luxo).', 0, 1000000),
+    }),
     vale: g('Vale de emergência quando falta comida (funcionário e dono)', {
       dinheiroCriticoRefeicoes: n('Recebe vale quem está sem comer e tem menos dinheiro que tantas refeições.', 0, 100),
       refeicoesFuncionario: n('Vale do funcionário, em refeições.', 0, 100),
@@ -931,6 +1089,14 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       saqueCaixaApertado: fracao('Parte máxima do caixa que o dono saca com caixa apertado.'),
     }),
     salario: g('Salários: piso e ajuste mensal', {
+      corteComExcessoDeGente: fracao('Salário das vagas abertas quando sobra gente, sobre o anterior.'),
+      disputaTetoSobreReceitaPorPessoa: n('Ao disputar gente: teto do salário como parte da receita por pessoa.', 0, 10),
+      disputaTetoSobreCaixa: fracao('Ao disputar gente: teto do salário como parte do caixa.'),
+      disputaDesempregoMaximoPct: n('Só disputa gente com salário maior se o desemprego (%) está abaixo disso.', 0, 100),
+      disputaCaixaSalarios: n('Caixa mínimo (em salários) para disputar gente.', 0, 100),
+      disputaAumentoMinimo: n('Aumento mínimo do salário ao disputar gente.', 0, 100000),
+      disputaAumentoBase: n('Aumento ao disputar gente, sem sorteio.', 1, 10),
+      disputaAumentoSorteio: fracao('Aumento extra sorteado.'),
       referencia: n('Salário de referência (antes da pressão monetária); o salário mínimo do modo fiscal é uma % dele.', 0, 100000),
       pisoAbsoluto: n('Salário mínimo de sobrevivência que nenhuma empresa paga abaixo.', 0, 100000),
       tetoSobreReceitaPorPessoa: n('Teto do salário-base como parte da receita por pessoa.', 0, 10),
@@ -1019,6 +1185,24 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       prestadoresPagos: n('Pessoas que recebem o custo administrativo (prestadores de serviço).', 1, 100),
     }),
     mercadoTrabalho: g('Aposentadoria e saída do emprego', {
+      desempregoExcessoPct: n('Desemprego (%) a partir do qual há gente sobrando e salários das vagas caem.', 0, 100),
+      desempregadosSobreVagas: n('Também sobra gente se há mais desempregados que vagas vezes isso.', 0, 100),
+      chanceEncontrarVagaBase: fracao('Chance mensal de um desempregado achar as vagas, sem sorte.'),
+      chanceEncontrarVagaSorte: fracao('Chance extra com sorte máxima.'),
+      autonomoQuerSobreRenda: n('O autônomo quer um salário acima da renda dele vezes isso.', 0, 10),
+      autonomoMesmaProfissao: n('Aceita um pouco menos (sobre o que quer) em vaga da mesma profissão ou se ganha pouco.', 0, 10),
+      autonomoOutraProfissao: n('Para mudar de profissão quer um pouco mais.', 0, 10),
+      preferenciaDesempregado: n('Pontos de preferência de quem está desempregado na fila de contratação.', 0, 1000),
+      pesoSorte: n('Peso da sorte na fila de contratação.', 0, 10),
+      pesoHabilidade: n('Peso da habilidade na fila de contratação.', 0, 10),
+      pesoAcaso: n('Pontos sorteados na fila de contratação.', 0, 1000),
+      habilidadeOperario: n('Habilidade mínima para entrar como operário (senão aprendiz).', 0, 100),
+      adiantamentoSeRefeicoesAbaixo: n('Contratado com menos dinheiro que tantas refeições recebe adiantamento.', 0, 1000),
+      adiantamentoCaixaSalarios: n('Caixa mínimo (em salários) para dar adiantamento.', 0, 100),
+      adiantamentoSobreSalario: fracao('Adiantamento máximo como parte do salário.'),
+      adiantamentoSobreCaixa: fracao('Adiantamento máximo como parte do caixa.'),
+      adiantamentoMinimo: n('Adiantamento mínimo.', 0, 100000),
+      trocaDeEmpregoSobreSalario: n('Troca de emprego por salário acima do atual vezes isso.', 1, 10),
       aposentaSePensaoRepoe: n('Aposenta quando a pensão repõe esta parte da renda do trabalho.', 0, 10),
       beneficioSobreSalarioParaSair: n('Deixa o emprego se os benefícios passam do salário vezes isso.', 0, 10),
       chanceSairPorBeneficio: fracao('Chance de deixar o emprego nesse caso.'),
