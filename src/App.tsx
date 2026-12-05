@@ -16,6 +16,8 @@ import {
   alterarFreteFisico,
   alterarTetoEnergia,
   alterarImpostoCombustivel,
+  criarLinhaOnibusPublica,
+  alterarTarifaOnibusPublico,
   construirUsinaPublica,
   alterarPoliticaFiscal,
   darCalote,
@@ -371,6 +373,14 @@ export default function App() {
 
   const handleTetoEnergia = useCallback((teto: number) => {
     setEstado((prev) => alterarTetoEnergia(prev, teto));
+  }, []);
+
+  const handleCriarLinhaPublica = useCallback(() => {
+    setEstado((prev) => criarLinhaOnibusPublica(prev));
+  }, []);
+
+  const handleTarifaPublica = useCallback((pct: number) => {
+    setEstado((prev) => alterarTarifaOnibusPublico(prev, pct));
   }, []);
 
   const handleImpostoCombustivel = useCallback((pct: number) => {
@@ -995,7 +1005,7 @@ export default function App() {
               ),
               infra: (
                 <>
-                  <FretePanel estado={estado} onToggle={handleToggleFrete} />
+                  <FretePanel estado={estado} onToggle={handleToggleFrete} onCriarLinhaPublica={handleCriarLinhaPublica} onTarifaPublica={handleTarifaPublica} deslocLigado={custoDesloc} />
                   <EnergiaPanel estado={estado} onConstruirUsina={handleConstruirUsina} onChangeTeto={handleTetoEnergia} />
                   <CarrosPanel estado={estado} onChangeImposto={handleImpostoCombustivel} />
                 </>

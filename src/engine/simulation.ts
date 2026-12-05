@@ -319,6 +319,12 @@ export interface EstatFrete {
   receitaOnibusUltimoMes?: number;
   demandaOnibusMes?: number;
   demandaOnibusUltimoMes?: number;
+  /** Empregados que moram a mais de 45 min a pé do trabalho (dias-pessoa no mês). */
+  moramLongeMes?: number;
+  moramLongeUltimoMes?: number;
+  /** Desses, quantos foram de carro. */
+  vaoDeCarroMes?: number;
+  vaoDeCarroUltimoMes?: number;
   /** Horas médias de ida e volta: a pé e de ônibus (de quem foi de ônibus). */
   horasPeOnibusMes?: number;
   horasBusMes?: number;
@@ -807,6 +813,8 @@ export interface EstadoSimulacao {
   /** Rede elétrica: oferta e demanda do dia, racionamento e contas do mês. */
   energia?: EstatEnergia;
   carros?: EstatCarros;
+  /** Passagem da linha pública de ônibus, em % da passagem de referência (0 = de graça). */
+  tarifaOnibusPublicoPct?: number;
   /** Imposto sobre combustível, em % do preço de importação (padrão 20). */
   impostoCombustivelPct?: number;
   /** Teto do preço da energia (política): 0 = preço de mercado. */
@@ -4315,6 +4323,51 @@ export function fiscalAvancado(estado: EstadoSimulacao): PoliticaFiscal | null {
   return estado.fiscal && estado.fiscal.avancado ? estado.fiscal : null;
 }
 
+/** Quanto o Tesouro ainda pode emitir de dívida (o mesmo teto do orçamento: 10 meses de arrecadação). */
+export function espacoDividaPublica(estado: EstadoSimulacao): number {
+  if (creditoPublicoBloqueado(estado)) return 0;
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  const teto =
+    estado.arrecadacaoUltimoMes > 0
+      ? Math.max(1500, estado.arrecadacaoUltimoMes * 10)
+      : Math.max(3000, vivos.reduce((a, c) => a + c.dinheiro, 0) * 0.5);
+  return Math.max(0, teto - estado.dividaPublica);
+}
+
+/** Dinheiro que o Estado pode usar já: caixa, o que o Tesouro tem aplicado no banco e o espaço para emitir dívida. */
+export function recursosGoverno(estado: EstadoSimulacao): number {
+  return (
+    Math.max(0, estado.caixaGoverno) +
+    Math.min(Math.max(0, estado.depositoTesouro || 0), Math.max(0, estado.reservaBanco)) +
+    espacoDividaPublica(estado)
+  );
+}
+
+/**
+ * Põe no caixa o que faltar para pagar `valor`: primeiro resgata o que o Tesouro tem no banco,
+ * depois emite dívida (dentro do teto). Devolve se o caixa cobre.
+ */
+function resgatarTesouro(estado: EstadoSimulacao, valor: number): boolean {
+  let falta = valor - estado.caixaGoverno;
+  if (falta > 0 && (estado.depositoTesouro || 0) > 0) {
+    const resgate = Math.min(falta, estado.depositoTesouro, Math.max(0, estado.reservaBanco));
+    if (resgate > 0) {
+      estado.depositoTesouro -= resgate;
+      estado.reservaBanco -= resgate;
+      estado.caixaGoverno += resgate;
+      falta -= resgate;
+    }
+  }
+  if (falta > 0) {
+    const emitido = Math.min(falta, espacoDividaPublica(estado));
+    if (emitido >= falta) {
+      estado.dividaPublica += emitido;
+      estado.caixaGoverno += emitido;
+    }
+  }
+  return estado.caixaGoverno >= valor;
+}
+
 function registrarFiscal(estado: EstadoSimulacao, chave: keyof ArrecadacaoFiscal, valor: number, aoCaixa = true): void {
   if (valor <= 0) return;
   if (!estado.arrecadacaoFiscal) estado.arrecadacaoFiscal = arrecadacaoFiscalVazia();
@@ -6035,7 +6088,7 @@ export function velocidadeOnibus(estado: EstadoSimulacao): number {
 }
 
 export function tarifaOnibus(estado: EstadoSimulacao, t: Empresa | null, indice: number): number {
-  return TARIFA_ONIBUS_REF * Math.max(0.85, indice) * (t ? t.precoFator : 1);
+  return TARIFA_ONIBUS_REF * Math.max(0.85, indice) * (t ? (t.estatal ? Math.max(0, (estado.tarifaOnibusPublicoPct ?? 50) / 100) : t.precoFator) : 1);
 }
 
 /** Ida e volta de ônibus (com a espera no ponto): fração do expediente aproveitada. */
@@ -6082,11 +6135,15 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
     if (c.empresaId === null || c.idadeDias < 16 * 365) continue;
     if (c.cargo === 'Político' || c.cargo === 'Servidor Público' || c.cargo === 'Autônomo' || c.cargo === 'Desempregado') continue;
     const emp = empById.get(c.empresaId);
-    if (!emp || !emp.ativa || emp.estatal) continue;
+    if (!emp || !emp.ativa) continue;
     if (emp.motoristasIds?.includes(c.id) || (emp.setor === 'transportadora')) continue;
-    if (c.carroDia === estado.dia) continue; // foi de carro
     const pe = fatorDeslocamento(estado, c.homeX, c.homeY, emp.x, emp.y, infraFator);
     if (pe.horas < 0.75) continue;
+    fr.moramLongeMes = (fr.moramLongeMes ?? 0) + 1;
+    if (c.carroDia === estado.dia) {
+      fr.vaoDeCarroMes = (fr.vaoDeCarroMes ?? 0) + 1;
+      continue; // foi de carro
+    }
     const bus = fatorDeslocamentoOnibus(estado, c.homeX, c.homeY, emp.x, emp.y);
     const ganhoFrac = bus.fator - pe.fator;
     if (ganhoFrac <= 0) continue;
@@ -6154,11 +6211,15 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
 }
 
 /** Virada do mês dos ônibus: compra ônibus quando sobra passageiro sem lugar, vende quando roda vazio. */
-function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number): void {
+function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number, vivosById?: Map<number, Cidadao>): void {
   const fr = statsFrete(estado);
   fr.passageirosUltimoMes = fr.passageirosMes ?? 0;
   fr.receitaOnibusUltimoMes = fr.receitaOnibusMes ?? 0;
   fr.demandaOnibusUltimoMes = fr.demandaOnibusMes ?? 0;
+  fr.moramLongeUltimoMes = fr.moramLongeMes ?? 0;
+  fr.vaoDeCarroUltimoMes = fr.vaoDeCarroMes ?? 0;
+  fr.moramLongeMes = 0;
+  fr.vaoDeCarroMes = 0;
   fr.horasPeUltimoMes = (fr.passageirosMes ?? 0) > 0 ? (fr.horasPeOnibusMes ?? 0) / (fr.passageirosMes ?? 1) : 0;
   fr.horasBusUltimoMes = (fr.passageirosMes ?? 0) > 0 ? (fr.horasBusMes ?? 0) / (fr.passageirosMes ?? 1) : 0;
   fr.passageirosMes = 0;
@@ -6175,6 +6236,21 @@ function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number): void {
     t.passageirosUltimoCiclo = t.passageirosCiclo ?? 0;
     t.passageirosCiclo = 0;
     const frota = t.onibus ?? 0;
+    if (t.estatal) {
+      // linha pública: a passagem é a que o Estado fixou; põe van nova (pagando com o caixa do governo) quando falta lugar
+      t.precoFator = Math.max(0, (estado.tarifaOnibusPublicoPct ?? 50) / 100);
+      if (!comprou && semLugarDia >= 3 && recursosGoverno(estado) >= custoOnibus + t.salarioBase * 2 && resgatarTesouro(estado, custoOnibus)) {
+        estado.caixaGoverno -= custoOnibus;
+        registrarFiscal(estado, 'aportesEstatais', custoOnibus, false);
+        t.onibus = frota + 1;
+        t.valorMercado += custoOnibus * 0.8;
+        pagarCaminhao(estado, custoOnibus);
+        if (vivosById) contratarMotorista(estado, t, vivosById);
+        comprou = true;
+        adicionarLog(estado, 'politica', `Dia ${estado.dia}: a linha pública ${t.nome} pôs mais uma van na rua; ${Math.round(semLugarDia)} passageiros por dia ficavam sem lugar.`);
+      }
+      continue;
+    }
     if (!comprou && semLugarDia >= 5 && (t.mesesSemPagarJuros ?? 0) === 0) {
       if (t.caixa < custoOnibus + t.salarioBase) emprestarParaEmpresa(estado, t, Math.round(custoOnibus + t.salarioBase - t.caixa));
       if (t.caixa >= custoOnibus + t.salarioBase * 0.5) {
@@ -6380,7 +6456,7 @@ function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indic
     else if ((u.ocupacaoServico ?? 0) < 0.5 && u.lucroUltimoCiclo > u.salarioBase * 0.3) u.precoFator = Math.max(0.6, u.precoFator * 0.96);
     if ((u.diasSobrecarga ?? 0) >= 20) {
       if (!u.estatal && u.caixa < custoGerador + u.salarioBase) emprestarParaEmpresa(estado, u, Math.round(custoGerador + u.salarioBase - u.caixa));
-      const podePagar = u.estatal ? estado.caixaGoverno >= custoGerador : u.caixa >= custoGerador;
+      const podePagar = u.estatal ? resgatarTesouro(estado, custoGerador) : u.caixa >= custoGerador;
       if (podePagar) {
         if (u.estatal) estado.caixaGoverno -= custoGerador;
         else u.caixa -= custoGerador;
@@ -6465,14 +6541,73 @@ export function construirUsinaPublica(estadoAtual: EstadoSimulacao): EstadoSimul
     cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c })),
   };
   const custo = custoUsinaPublica(estado);
-  if (estado.caixaGoverno < custo) return estadoAtual;
+  if (recursosGoverno(estado) < custo) return estadoAtual;
   const gestor = estado.cidadaos
     .filter((c) => c.vivo && c.idadeDias >= 25 * 365 && (c.cargo === 'Desempregado' || c.cargo === 'Servidor Público' || c.cargo === 'Autônomo'))
     .sort((a, b) => b.habilidade - a.habilidade)[0];
   if (!gestor) return estadoAtual;
+  if (!resgatarTesouro(estado, custo)) return estadoAtual;
   estado.caixaGoverno -= custo;
   if (gestor.cargo === 'Servidor Público') gestor.empresaId = null;
   abrirUsina(estado, gestor, custo, 0, true);
+  return estado;
+}
+
+export function custoLinhaOnibusPublica(estado: EstadoSimulacao): number {
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  const pc = vivos.length > 0 ? dinheiroTotalEconomia(estado) / vivos.length : 0;
+  const indice = Math.max(0.85, pc / Math.max(1, estado.dinheiroPerCapitaBase));
+  return Math.round(CUSTO_ONIBUS_REF * indice);
+}
+
+/** O Estado cria uma linha pública de ônibus: compra a van e nomeia um motorista (a folha sai do caixa público). */
+export function criarLinhaOnibusPublica(estadoAtual: EstadoSimulacao): EstadoSimulacao {
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    logs: [...estadoAtual.logs],
+    empresas: estadoAtual.empresas.map((e) => ({ ...e, funcionariosIds: [...e.funcionariosIds] })),
+    cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c })),
+  };
+  if (estado.empresas.some((e) => e.ativa && e.estatal && e.setor === 'transportadora')) return estadoAtual;
+  const custo = custoLinhaOnibusPublica(estado);
+  if (recursosGoverno(estado) < custo) return estadoAtual;
+  const motorista = estado.cidadaos
+    .filter((c) => c.vivo && c.idadeDias >= 20 * 365 && c.idadeDias < 62 * 365 && (c.cargo === 'Desempregado' || c.cargo === 'Autônomo'))
+    .sort(
+      (a, b) =>
+        (a.cargo === 'Desempregado' ? -1 : 0) - (b.cargo === 'Desempregado' ? -1 : 0) ||
+        (a.rendaAutonomaUltimoMes ?? 0) - (b.rendaAutonomaUltimoMes ?? 0)
+    )[0];
+  if (!motorista) return estadoAtual;
+  if (!resgatarTesouro(estado, custo)) return estadoAtual;
+  estado.caixaGoverno -= custo;
+  registrarFiscal(estado, 'aportesEstatais', custo, false);
+  const t = criarEmpresaInicial(estado.nextEmpresaId++, motorista, 'transportadora', custo, 0, estado, 0, 1.0);
+  t.estatal = true;
+  t.margemLucro = 0.02;
+  t.caminhoes = 0;
+  t.onibus = 1;
+  t.caixa = t.salarioBase + t.proLabore;
+  t.valorMercado = custo * 0.8;
+  t.nome = 'Linha Pública ' + motorista.nome.split(' ')[0];
+  t.precoFator = Math.max(0, (estado.tarifaOnibusPublicoPct ?? 50) / 100);
+  pagarCaminhao(estado, custo);
+  // a garagem fica no meio dos bairros
+  const moradores = estado.cidadaos.filter((c) => c.vivo);
+  if (moradores.length > 0) {
+    t.x = Math.max(0.1, Math.min(0.9, moradores.reduce((a, c) => a + c.homeX, 0) / moradores.length));
+    t.y = Math.max(0.1, Math.min(0.9, moradores.reduce((a, c) => a + c.homeY, 0) / moradores.length));
+  }
+  estado.empresas.push(t);
+  motorista.ultimaAcao = 'Nomeado motorista da ' + t.nome;
+  adicionarLog(estado, 'politica', 'Dia ' + estado.dia + ': o Estado criou a ' + t.nome + ': uma van leva ao trabalho quem mora longe ($' + custo.toFixed(0) + ').');
+  return estado;
+}
+
+export function alterarTarifaOnibusPublico(estadoAtual: EstadoSimulacao, pct: number): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs], empresas: estadoAtual.empresas.map((e) => ({ ...e })) };
+  estado.tarifaOnibusPublicoPct = Math.max(0, Math.min(200, pct));
+  for (const e of estado.empresas) if (e.ativa && e.estatal && e.setor === 'transportadora') e.precoFator = estado.tarifaOnibusPublicoPct / 100;
   return estado;
 }
 
@@ -6899,7 +7034,7 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
   fr.horasDisponiveisMes = 0;
   const custoCaminhao = CUSTO_CAMINHAO_REF * Math.max(0.85, indice);
   for (const t of estado.empresas) {
-    if (!t.ativa || t.setor !== 'transportadora') continue;
+    if (!t.ativa || t.setor !== 'transportadora' || t.estatal) continue;
     const ocup = t.ocupacaoServico ?? 0;
     // agenda cheia: frete sobe; caminhão parado: frete cai
     if (ocup > 0.85 || (t.demandaReprimidaServico ?? 0) > 0.3) t.precoFator = Math.min(2.5, t.precoFator * 1.05);
@@ -7080,7 +7215,7 @@ function executarUmDiaMutavel(
   estado.salarioMedioPrivado = salPrivRefDia;
   if (estado.dia % 30 === 0) {
     atualizarFreteMensal(estado, indiceMonetario);
-    atualizarOnibusMensal(estado, indiceMonetario);
+    atualizarOnibusMensal(estado, indiceMonetario, vivosById);
     atualizarEnergiaMensal(estado, vivos, indiceMonetario);
     atualizarCarrosMensal(estado, vivos, indiceMonetario);
   }
@@ -8843,6 +8978,14 @@ function executarUmDiaMutavel(
         dono.dinheiro += proVale;
         dono.totalGanho += proVale;
         dono.adiantamentoCiclo += proVale;
+      } else if (emp.estatal && resgatarTesouro(estado, avgPriceTemp * 3.0)) {
+        // empresa pública sem receita (linha de ônibus de graça): o Tesouro adianta o pró-labore do gestor
+        const proVale = avgPriceTemp * 3.0;
+        estado.caixaGoverno -= proVale;
+        registrarFiscal(estado, 'aportesEstatais', proVale, false);
+        dono.dinheiro += proVale;
+        dono.totalGanho += proVale;
+        dono.adiantamentoCiclo += proVale;
       } else if (dono.diasSemComer >= 2) {
         contarFechamento(estado, 'dono_sem_comer', emp);
         emp.ativa = false;
@@ -8955,6 +9098,17 @@ function executarUmDiaMutavel(
       (vivos.length * 12 * escalaNominal * (estado.investimentoInfraPct / 100)).toFixed(2)
     );
 
+    // Empresas públicas sem receita suficiente (linha de ônibus barata, usina a preço de custo): a folha
+    // do mês entra no orçamento, financiada como o resto (caixa, Tesouro, dívida ou emissão)
+    const salarioDe = new Map(vivos.map((c) => [c.id, c.salarioMensal] as [number, number]));
+    const aportesEstatais = estado.empresas
+      .filter((e) => e.ativa && e.estatal)
+      .map((e) => ({
+        e,
+        v: Math.max(0, e.proLabore + e.funcionariosIds.reduce((a, id) => a + (salarioDe.get(id) ?? 0), 0) - e.caixa),
+      }))
+      .filter((x) => x.v > 0);
+    const gastoEstatais = aportesEstatais.reduce((a, x) => a + x.v, 0);
     const gastosProgramados =
       gastoPoliticos +
       gastoServidores +
@@ -8962,7 +9116,8 @@ function executarUmDiaMutavel(
       gastoPrevidencia +
       gastoSaude +
       gastoEducacao +
-      gastoInfraestrutura;
+      gastoInfraestrutura +
+      gastoEstatais;
     const totalGastosMes = gastosProgramados + jurosDividaMes;
 
     let dividaEmitidaMes = 0;
@@ -8992,6 +9147,10 @@ function executarUmDiaMutavel(
       estado.dividaPublica += emitido;
       dividaEmitidaMes = emitido;
       moedaImpressaJurosMes = monetizado;
+    }
+    for (const { e, v } of aportesEstatais) {
+      e.caixa += v;
+      registrarFiscal(estado, 'aportesEstatais', v, false);
     }
 
     // Disburse Priority 1: Politicians & Civil Servants
@@ -9150,7 +9309,7 @@ function executarUmDiaMutavel(
       gastoPrevidencia: Number(gastoPrevidencia.toFixed(2)),
       gastoSaude,
       gastoEducacao,
-      gastoInfraestrutura: Number((gastoInfraestrutura + gastoObras).toFixed(2)),
+      gastoInfraestrutura: Number((gastoInfraestrutura + gastoObras + gastoEstatais).toFixed(2)),
       jurosDivida: Number(jurosDividaMes.toFixed(2)),
       totalGastos: Number(totalComObras.toFixed(2)),
       saldo: Number((estado.arrecadacaoUltimoMes - totalComObras).toFixed(2)),
@@ -9304,6 +9463,7 @@ function executarUmDiaMutavel(
       if (emp.estatal) {
         const necessario = somaSalarios + emp.proLabore;
         if (emp.caixa < necessario) {
+          resgatarTesouro(estado, necessario - emp.caixa);
           const aporte = Math.min(necessario - emp.caixa, Math.max(0, estado.caixaGoverno));
           if (aporte > 0) {
             emp.caixa += aporte;
@@ -9724,6 +9884,7 @@ function executarUmDiaMutavel(
       // Juro baixo = muitas pegam; juro alto = quase nenhuma (canal clássico de crédito)
       if (
         empresaSaudavelParaCrescer &&
+        !emp.estatal &&
         emp.caixa < emp.salarioBase * 2.6 &&
         emp.dividaBanco < emp.valorMercado * 0.6 &&
         Math.random() < limitar(1.2 - estado.jurosEmprestimoMes * 20, 0, 0.8)

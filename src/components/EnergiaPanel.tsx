@@ -6,6 +6,7 @@ import {
   EstadoSimulacao,
   GANHO_ENERGIA,
   NOMES_SETOR_EMPRESA,
+  recursosGoverno,
   SetorEmpresa,
 } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
@@ -23,7 +24,7 @@ export const EnergiaPanel: React.FC<EnergiaPanelProps> = ({ estado, onConstruirU
   const geradores = usinas.reduce((s, u) => s + (u.geradores ?? 1), 0);
   const operadores = usinas.reduce((s, u) => s + u.funcionariosIds.length + 1, 0);
   const custo = custoUsinaPublica(estado);
-  const podeConstruir = estado.caixaGoverno >= custo;
+  const podeConstruir = recursosGoverno(estado) >= custo;
   const teto = estado.tetoEnergia ?? 0;
   const servido = (en?.servidoFrac ?? 0) * 100;
   const temPublica = usinas.some((u) => u.estatal);
@@ -121,7 +122,7 @@ export const EnergiaPanel: React.FC<EnergiaPanelProps> = ({ estado, onConstruirU
           {temPublica ? 'Usina pública já existe' : `Construir usina pública (${moedaCurta(custo)})`}
         </button>
         {!podeConstruir && !temPublica && (
-          <span className="text-[11px] text-slate-500">Caixa do governo insuficiente ({moedaCurta(estado.caixaGoverno)}).</span>
+          <span className="text-[11px] text-slate-500">O Estado não tem caixa nem espaço para emitir dívida ({moedaCurta(recursosGoverno(estado))} disponíveis).</span>
         )}
       </div>
     </section>
