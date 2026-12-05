@@ -1,11 +1,28 @@
 {
-  "caminhao": { "capacidade": 40, "velTrilha": 110, "velAsfalto": 220, "custoRef": 420, "diasEspera": 2 },
+  "caminhao": {
+    "capacidade": 40,
+    "velTrilha": 110,
+    "velAsfalto": 220,
+    "custoRef": 420,
+    "diasEspera": 2
+  },
   "horasMotoristaDia": 8,
   "horasCargaDescarga": 0.5,
   "horasAPeDia": 4,
   "freteBaseUn": 0.03,
   "fretePorCelulaUn": 0.0025,
-  "onibus": { "passageirosDia": 20, "velTrilha": 90, "velAsfalto": 170, "esperaHoras": 0.25, "tarifaRef": 0.3, "custoRef": 480 },
+  "onibus": {
+    "passageirosDia": 20,
+    "velTrilha": 90,
+    "velAsfalto": 170,
+    "esperaHoras": 0.25,
+    "tarifaRef": 0.3,
+    "custoRef": 480,
+    "horasAPeMinimas": 0.75,
+    "semLugarDiaPublico": 3,
+    "semLugarDiaPrivado": 5,
+    "usoMinimo": 0.25
+  },
   "descontoValeTransporteSalario": 0.06,
   "carro": {
     "custoRef": 900,
@@ -15,7 +32,37 @@
     "celulasPorGalao": 50,
     "manutencaoMes": 0.004,
     "vidaAnos": 15,
-    "mesesFinanciamento": 36
+    "mesesFinanciamento": 36,
+    "horasAPeMinimas": 0.3,
+    "mesesDepreciacao": 60,
+    "compraSeGanhoCobre": 0.9,
+    "luxoRiquezaSobrePreco": 3.5,
+    "luxoRendaSobrePreco": 0.15,
+    "chanceCompraMesCompensa": 0.25,
+    "chanceCompraMesLuxo": 0.08,
+    "aVistaSeRiquezaSobrePreco": 1.5,
+    "entrada": 0.2,
+    "parcelaMaximaRenda": 0.25,
+    "parcelasAtrasoRetomada": 3
   },
-  "posto": { "margem": 0.25, "agioSemPosto": 1.5, "atendimentosFrentistaDia": 12 }
+  "posto": {
+    "margem": 0.25,
+    "agioSemPosto": 1.5,
+    "atendimentosFrentistaDia": 12
+  },
+  "pisoIndicePrecos": 0.85,
+  "valorMercadoSobreCusto": 0.8,
+  "revendaSobreCusto": 0.4,
+  "mesesOciosoAteVender": 3,
+  "perdaMaximaExpediente": 0.6,
+  "ganhoVelocidadeInfra": 0.45,
+  "asfalto": {
+    "infraInicioPct": 10,
+    "infraParaTudoPct": 50
+  },
+  "unidadesPorViagemAPe": 6,
+  "frotaPropria": {
+    "mesesAmortizacao": 36,
+    "usoMinimo": 0.35
+  }
 }
