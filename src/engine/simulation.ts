@@ -5481,7 +5481,7 @@ const zeroBens = (): Record<BemComerciavel, number> => ({ graos: 0, minerio: 0, 
 export function comercioDe(estado: EstadoSimulacao): ComercioExterior {
   if (!estado.comercio) {
     // Mundo novo ou save antigo: o câmbio começa no nível de preços da ilha (grão ~0,66 no início)
-    const nivel = Math.max(0.2, (estado.precoMedioGraos || 0.66) / 0.66);
+    const nivel = Math.max(0.2, (estado.precoMedioGraos || R.comercioExterior.precoGraoIlhaRef) / R.comercioExterior.precoGraoIlhaRef);
     estado.comercio = {
       cambio: Number(nivel.toFixed(3)),
       precoMundial: { ...R.comercioExterior.precoMundialInicial },
@@ -5520,8 +5520,8 @@ export function precoImportacao(estado: EstadoSimulacao, bem: BemComerciavel): n
 /** Unidades por dia que o porto da ilha movimenta em cada sentido. */
 function capacidadePortoDia(estado: EstadoSimulacao, bem: BemComerciavel): number {
   const portos = estado.empresas.filter((e) => e.ativa && e.porto).length;
-  const base = bem === 'graos' ? 10 : 4;
-  return Math.round(base * escalaMundo(estado) * (1 + 0.5 * portos));
+  const base = bem === 'graos' ? R.comercioExterior.porto.graosDia : R.comercioExterior.porto.outrosDia;
+  return Math.round(base * escalaMundo(estado) * (1 + R.comercioExterior.porto.ganhoPorPorto * portos));
 }
 
 function registrarImportacao(estado: EstadoSimulacao, bem: BemComerciavel, precoPago: number): void {
@@ -5539,7 +5539,7 @@ function registrarImportacao(estado: EstadoSimulacao, bem: BemComerciavel, preco
 }
 
 function podeImportar(estado: EstadoSimulacao, bem: BemComerciavel): boolean {
-  return comercioDe(estado).usadoHoje[bem] < capacidadePortoDia(estado, bem) * 2;
+  return comercioDe(estado).usadoHoje[bem] < capacidadePortoDia(estado, bem) * R.comercioExterior.porto.importacaoSobreCapacidade;
 }
 
 /** Fim do mês: câmbio, preços mundiais e fechamento da balança. */
@@ -6889,24 +6889,24 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
 
 function atualizarComercioMensal(estado: EstadoSimulacao): void {
   const c = comercioDe(estado);
-  const inflMundialMes = 0.0017; // ~2% ao ano
+  const inflMundialMes = R.comercioExterior.inflacaoMundialMes;
   c.indiceMundial *= 1 + inflMundialMes;
   // Âncora de longo prazo (paridade do poder de compra): nível de preços da ilha / nível de preços do mundo.
   // Imprimir dinheiro sobe os preços da ilha e, com eles, o câmbio (a moeda perde valor lá fora).
   const nivelIlha =
-    (Math.max(0.01, estado.precoMedioGraos || 0.66) / 0.66 + Math.max(0.01, estado.precoMedioComida || precoComidaRef()) / precoComidaRef()) / 2;
+    (Math.max(0.01, estado.precoMedioGraos || R.comercioExterior.precoGraoIlhaRef) / R.comercioExterior.precoGraoIlhaRef + Math.max(0.01, estado.precoMedioComida || precoComidaRef()) / precoComidaRef()) / 2;
   const ppp = nivelIlha / c.indiceMundial;
   // Pressão da balança: superávit seguido valoriza a moeda (câmbio cai), déficit desvaloriza
-  const giro = c.exportMes + c.importMes + 20 * escalaMundo(estado);
+  const giro = c.exportMes + c.importMes + R.comercioExterior.cambio.giroMinimo * escalaMundo(estado);
   const saldoRel = (c.importMes - c.exportMes) / giro;
-  c.pressaoBalanca = limitar((c.pressaoBalanca ?? 0) * 0.85 + saldoRel * 0.15, -0.6, 0.6);
-  const alvo = ppp * (1 + 0.6 * c.pressaoBalanca);
+  c.pressaoBalanca = limitar((c.pressaoBalanca ?? 0) * R.comercioExterior.cambio.memoriaBalanca + saldoRel * R.comercioExterior.cambio.pesoBalancaDoMes, -R.comercioExterior.cambio.pressaoMaxima, R.comercioExterior.cambio.pressaoMaxima);
+  const alvo = ppp * (1 + R.comercioExterior.cambio.efeitoBalanca * c.pressaoBalanca);
   // o câmbio anda 15% do caminho até o alvo por mês, no máximo 8%
-  const fator = limitar(1 + ((alvo - c.cambio) / c.cambio) * 0.15, 0.92, 1.08);
-  c.cambio = Number(Math.max(0.05, c.cambio * fator).toFixed(4));
+  const fator = limitar(1 + ((alvo - c.cambio) / c.cambio) * R.comercioExterior.cambio.velocidade, R.comercioExterior.cambio.fatorMinimoMes, R.comercioExterior.cambio.fatorMaximoMes);
+  c.cambio = Number(Math.max(R.comercioExterior.cambio.minimo, c.cambio * fator).toFixed(4));
   for (const b of ['graos', 'minerio', 'bens'] as BemComerciavel[]) {
     const ref = R.comercioExterior.precoMundialInicial[b] * c.indiceMundial;
-    c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (aleatorio() - 0.5) * 0.05), ref * 0.7, ref * 1.4).toFixed(3));
+    c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (aleatorio() - 0.5) * R.comercioExterior.variacaoPrecoMundialMes), ref * R.comercioExterior.precoMundialMinSobreRef, ref * R.comercioExterior.precoMundialMaxSobreRef).toFixed(3));
   }
   c.exportUltimoMes = c.exportMes;
   c.importUltimoMes = c.importMes;
@@ -6941,7 +6941,7 @@ function exportarSobras(estado: EstadoSimulacao, ofertas: OfertaExportavel[], bl
     const preco = precoExportacao(estado, bem);
     if (of.baseSemImposto > preco) continue;
     // Quem planta guarda para comer; empresa guarda um pouco do estoque para o mercado local
-    const reserva = of.empresa ? Math.ceil(of.estoqueInicial * 0.25) : bem === 'graos' ? 6 : 1;
+    const reserva = of.empresa ? Math.ceil(of.estoqueInicial * R.comercioExterior.reservaExportacao.empresa) : bem === 'graos' ? R.comercioExterior.reservaExportacao.graosProdutor : R.comercioExterior.reservaExportacao.outrosProdutor;
     const cap = capacidadePortoDia(estado, bem);
     while (of.estoqueRestante > reserva && c.usadoHoje[bem] < cap) {
       of.estoqueRestante -= 1;

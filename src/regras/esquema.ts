@@ -216,6 +216,24 @@ export interface Regras {
     tarifaImportacaoPadrao: number;
     precoMundialCombustivel: number;
     impostoCombustivelPadrao: number;
+    precoGraoIlhaRef: number;
+    inflacaoMundialMes: number;
+    variacaoPrecoMundialMes: number;
+    precoMundialMinSobreRef: number;
+    precoMundialMaxSobreRef: number;
+    porto: { graosDia: number; outrosDia: number; ganhoPorPorto: number; importacaoSobreCapacidade: number };
+    cambio: {
+      giroMinimo: number;
+      memoriaBalanca: number;
+      pesoBalancaDoMes: number;
+      pressaoMaxima: number;
+      efeitoBalanca: number;
+      velocidade: number;
+      fatorMinimoMes: number;
+      fatorMaximoMes: number;
+      minimo: number;
+    };
+    reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
   };
   transporte: {
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
@@ -511,6 +529,33 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     tarifaImportacaoPadrao: n('Tarifa de importação inicial.', 0, 1000, { unidade: '%' }),
     precoMundialCombustivel: n('Preço mundial do galão de combustível (moeda de fora).', 0, 1000),
     impostoCombustivelPadrao: n('Imposto inicial sobre o combustível.', 0, 1000, { unidade: '%' }),
+    precoGraoIlhaRef: n('Preço do grão na ilha no começo do jogo: régua do câmbio inicial e do nível de preços.', 0.01, 100),
+    inflacaoMundialMes: n('Inflação do resto do mundo por mês (0,0017 = ~2% ao ano).', 0, 0.5, { unidade: 'fração ao mês' }),
+    variacaoPrecoMundialMes: fracao('Oscilação sorteada dos preços mundiais por mês.'),
+    precoMundialMinSobreRef: n('Menor preço mundial como fração do de referência.', 0, 10),
+    precoMundialMaxSobreRef: n('Maior preço mundial como fração do de referência.', 0, 100),
+    porto: g('Capacidade do porto', {
+      graosDia: n('Grãos exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      outrosDia: n('Minério ou bens exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      ganhoPorPorto: n('Capacidade extra por porto de pesca (0,5 = +50%).', 0, 100),
+      importacaoSobreCapacidade: n('Importação máxima como múltiplo da capacidade de exportação.', 0, 100),
+    }),
+    cambio: g('Câmbio', {
+      giroMinimo: n('Comércio mínimo usado para medir a balança, para a vila de 60 habitantes.', 0.01, 100000),
+      memoriaBalanca: fracao('Peso dos meses anteriores na pressão da balança comercial.'),
+      pesoBalancaDoMes: fracao('Peso do mês atual na pressão da balança comercial.'),
+      pressaoMaxima: fracao('Maior pressão da balança, para cima ou para baixo.'),
+      efeitoBalanca: n('Quanto a balança desloca o câmbio de equilíbrio.', 0, 10),
+      velocidade: fracao('Fração do caminho até o câmbio de equilíbrio que ele anda por mês.'),
+      fatorMinimoMes: n('Maior queda do câmbio num mês (0,92 = −8%).', 0, 1),
+      fatorMaximoMes: n('Maior alta do câmbio num mês (1,08 = +8%).', 1, 10),
+      minimo: n('Menor câmbio possível.', 0.0001, 100),
+    }),
+    reservaExportacao: g('O que fica na ilha antes de exportar', {
+      empresa: fracao('Fração do estoque que a empresa guarda para o mercado local.'),
+      graosProdutor: n('Grãos que o produtor guarda para comer.', 0, 1000),
+      outrosProdutor: n('Unidades de minério ou peixe que o produtor guarda.', 0, 1000),
+    }),
   }),
   transporte: g('Frete, ônibus e carros', {
     caminhao: g('Caminhão', {
