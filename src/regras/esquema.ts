@@ -86,6 +86,29 @@ export interface Regras {
     };
   };
   setores: {
+    transformacao: {
+      produtividadeBase: number;
+      esforcoPorPonto: number;
+      habilidadePorPonto: number;
+      portoEstoqueMinimo: number;
+      portoEstoquePorMembro: number;
+      portoPescaPorProdutividade: number;
+      portoCustoPescaMinimo: number;
+      portoCustoPescaSobreTrabalho: number;
+      padariaCapacidadeMinima: number;
+      padariaPorProdutividade: number;
+      fabricaCapacidadeMinima: number;
+      fabricaPorProdutividade: number;
+      luxoCapacidadeMinima: number;
+      luxoPorProdutividade: number;
+      armazemMinimo: number;
+      armazemPorMembro: number;
+      maoDeObraMinima: number;
+      maoDeObraMaxima: number;
+      capacidadeMinimaRateio: number;
+      portoDescontoMaoDeObra: number;
+      fracaoEstoqueParaCarros: number;
+    };
     fazenda: {
       produtividadeBase: number;
       esforcoPorPonto: number;
@@ -479,6 +502,29 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   setores: g('Setores de empresa', {
+    transformacao: g('Transformação: padaria, fábrica, luxo e porto', {
+      produtividadeBase: n('Produtividade mínima de cada membro (sem esforço nem habilidade).', 0, 10),
+      esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),
+      habilidadePorPonto: n('Pontos de habilidade para +1 de produtividade.', 1, 10000),
+      portoEstoqueMinimo: n('Peixe que o porto guarda no mínimo (antes do fator da comida).', 0, 100000),
+      portoEstoquePorMembro: n('Peixe guardado por membro do porto (antes do fator).', 0, 10000),
+      portoPescaPorProdutividade: n('Peixe por dia que a frota do porto traz por ponto de produtividade (antes do fator).', 0, 1000),
+      portoCustoPescaMinimo: n('Custo mínimo do peixe da frota própria (antes do fator e do índice de preços).', 0, 100),
+      portoCustoPescaSobreTrabalho: n('Custo do peixe da frota sobre o custo do trabalho da comida.', 0, 10),
+      padariaCapacidadeMinima: n('Comida pronta mínima por dia de uma padaria (antes do fator).', 0, 10000),
+      padariaPorProdutividade: n('Comida pronta por ponto de produtividade (antes do fator).', 0, 1000),
+      fabricaCapacidadeMinima: n('Bens mínimos por dia de uma fábrica.', 0, 10000),
+      fabricaPorProdutividade: n('Bens por dia por ponto de produtividade da fábrica.', 0, 1000),
+      luxoCapacidadeMinima: n('Itens de luxo mínimos por dia.', 0, 10000),
+      luxoPorProdutividade: n('Itens de luxo por ponto de produtividade.', 0, 1000),
+      armazemMinimo: n('Produto pronto que o armazém guarda no mínimo.', 0, 100000),
+      armazemPorMembro: n('Produto pronto guardado por membro.', 0, 10000),
+      maoDeObraMinima: n('Custo mínimo de mão de obra por unidade (antes do fator e do índice).', 0, 100),
+      maoDeObraMaxima: n('Custo máximo de mão de obra por unidade (antes do fator e do índice).', 0, 100),
+      capacidadeMinimaRateio: n('Produção mínima usada para dividir a folha por unidade.', 1, 10000),
+      portoDescontoMaoDeObra: n('Mão de obra do porto sobre a das outras padarias.', 0, 10),
+      fracaoEstoqueParaCarros: fracao('Parte do estoque da fábrica que pode ir para montar carros encomendados.'),
+    }),
     fazenda: g('Fazenda com equipe', {
       produtividadeBase: n('Produtividade de um membro sem esforço nem habilidade (multiplica as duas partes).', 0, 10),
       esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),

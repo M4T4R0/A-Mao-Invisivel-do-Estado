@@ -1,4 +1,27 @@
 {
+  "transformacao": {
+    "produtividadeBase": 0.8,
+    "esforcoPorPonto": 115,
+    "habilidadePorPonto": 135,
+    "portoEstoqueMinimo": 24,
+    "portoEstoquePorMembro": 11,
+    "portoPescaPorProdutividade": 3.2,
+    "portoCustoPescaMinimo": 1.2,
+    "portoCustoPescaSobreTrabalho": 0.55,
+    "padariaCapacidadeMinima": 10,
+    "padariaPorProdutividade": 6.8,
+    "fabricaCapacidadeMinima": 3,
+    "fabricaPorProdutividade": 2.8,
+    "luxoCapacidadeMinima": 2,
+    "luxoPorProdutividade": 2.0,
+    "armazemMinimo": 28,
+    "armazemPorMembro": 11,
+    "maoDeObraMinima": 1.45,
+    "maoDeObraMaxima": 2.7,
+    "capacidadeMinimaRateio": 5,
+    "portoDescontoMaoDeObra": 0.9,
+    "fracaoEstoqueParaCarros": 0.7
+  },
   "fazenda": {
     "produtividadeBase": 0.8,
     "esforcoPorPonto": 115,

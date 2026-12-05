@@ -7891,34 +7891,34 @@ function executarUmDiaMutavel(
     const fatorEquipe = bonusEquipe(membros.length);
     let prodTotal = 0;
     for (const m of membros) {
-      prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
+      prodTotal += (R.setores.transformacao.produtividadeBase + m.esforco / R.setores.transformacao.esforcoPorPonto) * (R.setores.transformacao.produtividadeBase + m.habilidade / R.setores.transformacao.habilidadePorPonto) * fDesloc(m, emp);
     }
     prodTotal *= fatorEquipe * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
 
     // Frota do porto: os barcos do próprio porto saem ao mar e trazem peixe para o armazém
     if (emp.porto) {
-      const alvoMax = Math.round(Math.max(24, membros.length * 11) * R.economia.fatorProdutividadeComida);
+      const alvoMax = Math.round(Math.max(R.setores.transformacao.portoEstoqueMinimo, membros.length * R.setores.transformacao.portoEstoquePorMembro) * R.economia.fatorProdutividadeComida);
       const pesca = Math.min(
-        Math.max(0, Math.round(prodTotal * 3.2 * R.economia.fatorProdutividadeComida * fatorMar)),
+        Math.max(0, Math.round(prodTotal * R.setores.transformacao.portoPescaPorProdutividade * R.economia.fatorProdutividadeComida * fatorMar)),
         Math.max(0, alvoMax - emp.estoqueInsumo)
       );
       if (pesca >= 1) {
         // Frota própria sai mais barata que comprar de terceiros: peixe do barco do porto custa só o trabalho
-        const custoPescaFrota = Math.max((1.2 / R.economia.fatorProdutividadeComida) * indiceMonetario, custoTrabalhoComida * 0.55);
+        const custoPescaFrota = Math.max((R.setores.transformacao.portoCustoPescaMinimo / R.economia.fatorProdutividadeComida) * indiceMonetario, custoTrabalhoComida * R.setores.transformacao.portoCustoPescaSobreTrabalho);
         emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, pesca, custoPescaFrota);
         emp.estoqueInsumo += pesca;
       }
     }
     const capProd =
       emp.setor === 'padaria'
-        ? Math.max(Math.round(10 * R.economia.fatorProdutividadeComida), Math.round(prodTotal * 6.8 * R.economia.fatorProdutividadeComida))
+        ? Math.max(Math.round(R.setores.transformacao.padariaCapacidadeMinima * R.economia.fatorProdutividadeComida), Math.round(prodTotal * R.setores.transformacao.padariaPorProdutividade * R.economia.fatorProdutividadeComida))
         : emp.setor === 'fabrica'
-          ? Math.max(3, Math.round(prodTotal * 2.8))
-          : Math.max(2, Math.round(prodTotal * 2.0));
+          ? Math.max(R.setores.transformacao.fabricaCapacidadeMinima, Math.round(prodTotal * R.setores.transformacao.fabricaPorProdutividade))
+          : Math.max(R.setores.transformacao.luxoCapacidadeMinima, Math.round(prodTotal * R.setores.transformacao.luxoPorProdutividade));
 
     const espacoArmazem = Math.max(
       0,
-      Math.round(Math.max(28, membros.length * 11) * infraFator * (emp.setor === 'padaria' ? R.economia.fatorProdutividadeComida : 1)) - emp.estoqueProduto
+      Math.round(Math.max(R.setores.transformacao.armazemMinimo, membros.length * R.setores.transformacao.armazemPorMembro) * infraFator * (emp.setor === 'padaria' ? R.economia.fatorProdutividadeComida : 1)) - emp.estoqueProduto
     );
     const qtdTransformar = Math.min(espacoArmazem, capProd, Math.floor(emp.estoqueInsumo));
 
@@ -7929,10 +7929,10 @@ function executarUmDiaMutavel(
         30;
       const fComida = emp.setor === 'padaria' ? R.economia.fatorProdutividadeComida : 1;
       const custoMaoObraUnit = Math.max(
-        (1.45 / fComida) * indiceMonetario,
-        Math.min((2.7 / fComida) * indiceMonetario, folhaDiaria / Math.max(5, capProd))
+        (R.setores.transformacao.maoDeObraMinima / fComida) * indiceMonetario,
+        Math.min((R.setores.transformacao.maoDeObraMaxima / fComida) * indiceMonetario, folhaDiaria / Math.max(R.setores.transformacao.capacidadeMinimaRateio, capProd))
       );
-      const custoUnidadePronta = emp.custoInsumoMedio + custoMaoObraUnit * (emp.porto ? 0.9 : 1);
+      const custoUnidadePronta = emp.custoInsumoMedio + custoMaoObraUnit * (emp.porto ? R.setores.transformacao.portoDescontoMaoDeObra : 1);
 
       emp.custoUnitario = atualizarCustoMedio(
         emp.estoqueProduto,
@@ -7945,7 +7945,7 @@ function executarUmDiaMutavel(
     }
     // carros vendidos: a fábrica monta com o que produz (sai do estoque antes das lojas comprarem)
     if ((emp.encomendaBens ?? 0) > 0 && emp.estoqueProduto >= 1) {
-      const q = Math.min(Math.floor(emp.estoqueProduto * 0.7), emp.encomendaBens ?? 0);
+      const q = Math.min(Math.floor(emp.estoqueProduto * R.setores.transformacao.fracaoEstoqueParaCarros), emp.encomendaBens ?? 0);
       emp.estoqueProduto -= q;
       emp.encomendaBens = Math.max(0, (emp.encomendaBens ?? 0) - q);
     }
