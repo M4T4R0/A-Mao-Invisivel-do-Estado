@@ -85,6 +85,77 @@ export interface Regras {
       ouroEsforco: number;
     };
   };
+  atacado: {
+    varejo: {
+      prateleiraMinima: number;
+      prateleiraSobreDemanda: number;
+      pesoEmTransito: number;
+      manuseioLoja: number;
+      manuseioBanca: number;
+      margemMinimaPrateleira: number;
+      caixaParaReporNoPrejuizo: number;
+      bensMinimo: number;
+      bensPorMembro: number;
+      folgaCaixaBens: number;
+      despensaMinima: number;
+      despensaSobreAtendimentos: number;
+      caixaRestauranteSobrePreco: number;
+      bancaComidaMinima: number;
+      bancaSobreDemanda: number;
+      bancaBensMinimo: number;
+      bancaReservaRefeicoes: number;
+    };
+    insumos: {
+      ruidoOrdemOfertas: number;
+      encalheMinimo: number;
+      encalhePorMembro: number;
+      usinaDiasEstoque: number;
+      usinaFolga: number;
+      padariaMinimo: number;
+      padariaPorMembro: number;
+      outrosMinimo: number;
+      outrosPorMembro: number;
+    };
+    margemProdutor: {
+      margemTeto: number;
+      margemMaximaBase: number;
+      margemMaximaInflacao: number;
+      indiceInflacaoAlta: number;
+      altaComInflacao: number;
+      altaNormal: number;
+      sobraParaCortar: number;
+      taxaVendaRuim: number;
+      corteBase: number;
+      corteExtraMaximo: number;
+      corteSobreEncalhe: number;
+      margemMinima: number;
+      custoMinimoFazenda: number;
+      pesoCustoAntigo: number;
+      pesoCustoTrabalho: number;
+    };
+    margemFornecedor: {
+      margemTeto: number;
+      margemMaximaBase: number;
+      margemMaximaInflacao: number;
+      indiceInflacaoAlta: number;
+      altaComInflacao: number;
+      altaNormal: number;
+      taxaVendaBoa: number;
+      sobraParaCortar: number;
+      corteBase: number;
+      corteExtraMaximo: number;
+      corteSobreEncalhe: number;
+      margemMinima: number;
+      encalhePorMembro: number;
+      encalheTaxaVenda: number;
+      padariaReposicaoMinima: number;
+      padariaInsumoPadrao: number;
+      padariaMaoDeObra: number;
+      padariaGatilhoReposicao: number;
+      padariaPesoCustoAntigo: number;
+      padariaPesoReposicao: number;
+    };
+  };
   setores: {
     transformacao: {
       produtividadeBase: number;
@@ -499,6 +570,77 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       estoqueMaximo: n('Minério que o garimpeiro guarda.', 0, 100000),
       ouroBase: n('Ouro por dia sem esforço.', 0, 100),
       ouroEsforco: n('Ouro extra com esforço máximo.', 0, 100),
+    }),
+  }),
+  atacado: g('Atacado: compras entre empresas e margens', {
+    varejo: g('Lojas, bancas e restaurantes comprando no atacado', {
+      prateleiraMinima: n('Comida mínima que a loja quer na prateleira.', 0, 10000),
+      prateleiraSobreDemanda: n('Prateleira da loja sobre a demanda diária por loja.', 0, 20),
+      pesoEmTransito: fracao('Quanto da mercadoria a caminho já conta como estoque ao fazer pedido.'),
+      manuseioLoja: n('Custo de manuseio por unidade na loja (antes do índice de preços).', 0, 100),
+      manuseioBanca: n('Custo de manuseio por unidade na banca do comerciante (antes do índice).', 0, 100),
+      margemMinimaPrateleira: n('Margem mínima sobre o custo na prateleira, para checar o teto do congelamento.', 1, 5),
+      caixaParaReporNoPrejuizo: n('Sob congelamento, só repõe no prejuízo quem tem caixa de tantas unidades.', 0, 1000),
+      bensMinimo: n('Bens mínimos que a loja mantém.', 0, 10000),
+      bensPorMembro: n('Bens que a loja mantém por membro.', 0, 10000),
+      folgaCaixaBens: n('Caixa necessário sobre o preço para comprar bens.', 1, 10),
+      despensaMinima: n('Despensa mínima do restaurante.', 0, 10000),
+      despensaSobreAtendimentos: n('Despensa do restaurante sobre os atendimentos diários.', 0, 20),
+      caixaRestauranteSobrePreco: n('Caixa do restaurante sobre o preço para comprar no atacado.', 0, 100),
+      bancaComidaMinima: n('Comida mínima na banca do comerciante.', 0, 10000),
+      bancaSobreDemanda: n('Comida da banca sobre a demanda diária por vendedor.', 0, 20),
+      bancaBensMinimo: n('A banca compra bens quando tem menos que isso.', 0, 1000),
+      bancaReservaRefeicoes: n('Refeições que o comerciante guarda antes de comprar bens.', 0, 100),
+    }),
+    insumos: g('Padarias, fábricas, ateliês e usinas comprando matéria-prima', {
+      ruidoOrdemOfertas: n('Sorteio na ordem das ofertas de grão e peixe (para não comprar sempre do mesmo).', 0, 10),
+      encalheMinimo: n('Estoque pronto a partir do qual a empresa para de comprar (mínimo).', 0, 100000),
+      encalhePorMembro: n('Estoque pronto por membro a partir do qual para de comprar.', 0, 10000),
+      usinaDiasEstoque: n('Dias de minério que a usina guarda.', 0, 365),
+      usinaFolga: n('Minério extra que a usina guarda.', 0, 10000),
+      padariaMinimo: n('Insumo mínimo da padaria (antes do fator da comida).', 0, 100000),
+      padariaPorMembro: n('Insumo da padaria por membro (antes do fator).', 0, 10000),
+      outrosMinimo: n('Insumo mínimo de fábrica e ateliê.', 0, 100000),
+      outrosPorMembro: n('Insumo de fábrica e ateliê por membro.', 0, 10000),
+    }),
+    margemProdutor: g('Margem de quem vende matéria-prima (roça, pesca, garimpo, fazenda)', {
+      margemTeto: n('Margem máxima absoluta.', 0, 20),
+      margemMaximaBase: n('Margem máxima sem inflação.', 0, 20),
+      margemMaximaInflacao: n('Margem máxima extra por ponto de índice de preços acima de 1.', 0, 20),
+      indiceInflacaoAlta: n('Índice de preços a partir do qual a margem sobe mais rápido.', 0, 100),
+      altaComInflacao: fracao('Alta da margem ao vender tudo, com inflação.'),
+      altaNormal: fracao('Alta da margem ao vender tudo.'),
+      sobraParaCortar: n('Sobra mínima para cortar a margem.', 0, 10000),
+      taxaVendaRuim: fracao('Parte vendida abaixo da qual corta a margem.'),
+      corteBase: fracao('Corte mínimo no preço quando sobra.'),
+      corteExtraMaximo: fracao('Corte extra máximo quando sobra muito.'),
+      corteSobreEncalhe: fracao('Corte extra por parte não vendida.'),
+      margemMinima: n('Margem mínima.', -1, 10),
+      custoMinimoFazenda: n('Custo mínimo da fazenda com equipe ao baixar o custo (antes do índice).', 0, 100),
+      pesoCustoAntigo: fracao('Peso do custo antigo ao baixar o custo da fazenda.'),
+      pesoCustoTrabalho: fracao('Peso do custo do trabalho ao baixar o custo da fazenda.'),
+    }),
+    margemFornecedor: g('Margem de padarias, fábricas e ateliês ao vender para lojas', {
+      margemTeto: n('Margem máxima absoluta.', 0, 20),
+      margemMaximaBase: n('Margem máxima sem inflação.', 0, 20),
+      margemMaximaInflacao: n('Margem máxima extra por ponto de índice de preços acima de 1.', 0, 20),
+      indiceInflacaoAlta: n('Índice de preços a partir do qual a margem sobe mais rápido.', 0, 100),
+      altaComInflacao: fracao('Alta da margem ao vender tudo, com inflação.'),
+      altaNormal: fracao('Alta da margem ao vender tudo.'),
+      taxaVendaBoa: fracao('Parte vendida a partir da qual o encalhe diminui.'),
+      sobraParaCortar: n('Sobra mínima para cortar a margem.', 0, 10000),
+      corteBase: fracao('Corte mínimo no preço quando sobra.'),
+      corteExtraMaximo: fracao('Corte extra máximo quando sobra muito.'),
+      corteSobreEncalhe: fracao('Corte extra por parte não vendida.'),
+      margemMinima: n('Margem mínima.', -1, 10),
+      encalhePorMembro: n('Sobra por membro que conta como dia de encalhe.', 0, 1000),
+      encalheTaxaVenda: fracao('Parte vendida abaixo da qual conta encalhe.'),
+      padariaReposicaoMinima: n('Custo mínimo de reposição da padaria (antes do fator e do índice).', 0, 100),
+      padariaInsumoPadrao: n('Custo de insumo assumido se a padaria não tem histórico (antes do fator e do índice).', 0, 100),
+      padariaMaoDeObra: n('Mão de obra no custo de reposição da padaria (antes do fator e do índice).', 0, 100),
+      padariaGatilhoReposicao: n('Custo acima da reposição a partir do qual a padaria baixa o custo.', 1, 10),
+      padariaPesoCustoAntigo: fracao('Peso do custo antigo ao baixar.'),
+      padariaPesoReposicao: fracao('Peso do custo de reposição ao baixar.'),
     }),
   }),
   setores: g('Setores de empresa', {

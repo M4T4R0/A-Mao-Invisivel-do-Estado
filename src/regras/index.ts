@@ -13,6 +13,7 @@ import economia from './economia.json';
 import energia from './energia.json';
 import familias from './familias.json';
 import autonomos from './autonomos.json';
+import atacado from './atacado.json';
 import governo from './governo.json';
 import investimento from './investimento.json';
 import lazer from './lazer.json';
@@ -30,6 +31,7 @@ export const REGRAS_PADRAO: Regras = Object.freeze({
   economia,
   familias,
   autonomos,
+  atacado,
   setores,
   capital,
   investimento,

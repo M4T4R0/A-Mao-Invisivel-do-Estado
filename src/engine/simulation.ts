@@ -7745,9 +7745,9 @@ function executarUmDiaMutavel(
     }
   }
 
-  ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * 0.22);
+  ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * R.atacado.insumos.ruidoOrdemOfertas);
   ofertasMinerio.sort((a, b) => a.precoVenda - b.precoVenda);
-  ofertasPeixe.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * 0.22);
+  ofertasPeixe.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * R.atacado.insumos.ruidoOrdemOfertas);
 
   let somaGraosValor = 0;
   let somaGraosUn = 0;
@@ -7761,7 +7761,7 @@ function executarUmDiaMutavel(
   );
   for (const emp of empresasElo2) {
     const membrosCount = emp.funcionariosIds.length + 1;
-    const limiteEncalhe = Math.round(Math.max(24, membrosCount * 10) * (emp.setor === 'padaria' ? R.economia.fatorProdutividadeComida : 1));
+    const limiteEncalhe = Math.round(Math.max(R.atacado.insumos.encalheMinimo, membrosCount * R.atacado.insumos.encalhePorMembro) * (emp.setor === 'padaria' ? R.economia.fatorProdutividadeComida : 1));
     if (emp.estoqueProduto >= limiteEncalhe) {
       // Unsold finished goods are piling up because merchants stopped ordering!
       emp.encalheDias += 1;
@@ -7770,11 +7770,11 @@ function executarUmDiaMutavel(
 
     const alvoInsumo =
       emp.setor === 'usina'
-        ? Math.ceil(((estado.energia?.demandaDia ?? 20) / R.energia.porMinerio) * 6) + 4
+        ? Math.ceil(((estado.energia?.demandaDia ?? 20) / R.energia.porMinerio) * R.atacado.insumos.usinaDiasEstoque) + R.atacado.insumos.usinaFolga
         : emp.setor === 'padaria'
-          ? Math.round(Math.max(20, membrosCount * 9) * R.economia.fatorProdutividadeComida)
-          : Math.max(8, membrosCount * 4);
-    const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo - emTransitoDe(emp, 'estoqueInsumo') * 0.5));
+          ? Math.round(Math.max(R.atacado.insumos.padariaMinimo, membrosCount * R.atacado.insumos.padariaPorMembro) * R.economia.fatorProdutividadeComida)
+          : Math.max(R.atacado.insumos.outrosMinimo, membrosCount * R.atacado.insumos.outrosPorMembro);
+    const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo - emTransitoDe(emp, 'estoqueInsumo') * R.atacado.varejo.pesoEmTransito));
     const listaOfertas = emp.porto
       ? ofertasPeixe
       : emp.setor === 'padaria'
@@ -7853,20 +7853,20 @@ function executarUmDiaMutavel(
   exportarSobras(estado, [...ofertasGraos, ...ofertasMinerio, ...ofertasPeixe], escassezReal || sinalAltaPreco);
 
   // Update Elo 1 margins dynamically: scarce raises margin, excess stock aggressively cuts price by 10%-20%!
-  const maxMargemDinamica = Math.min(1.65, 0.65 + Math.max(0, indiceMonetario - 1) * 0.45);
+  const maxMargemDinamica = Math.min(R.atacado.margemProdutor.margemTeto, R.atacado.margemProdutor.margemMaximaBase + Math.max(0, indiceMonetario - 1) * R.atacado.margemProdutor.margemMaximaInflacao);
   for (const of of [...ofertasGraos, ...ofertasMinerio, ...ofertasPeixe]) {
     const vendido = of.estoqueInicial - of.estoqueRestante;
     const selRate = vendido / Math.max(1, of.estoqueInicial);
     const curM = of.empresa ? of.empresa.margemLucro : of.agente.margemLucro;
     let novoMargem = curM;
     if (of.estoqueRestante === 0 && vendido > 0) {
-      novoMargem = Math.min(maxMargemDinamica, curM + (indiceMonetario > 1.15 ? 0.05 : 0.03));
-    } else if (of.estoqueRestante >= 5 && selRate < 0.50) {
-      const corte = 0.10 + Math.min(0.10, (1 - selRate) * 0.12);
-      novoMargem = Math.max(0.02, (1 + curM) * (1 - corte) - 1);
+      novoMargem = Math.min(maxMargemDinamica, curM + (indiceMonetario > R.atacado.margemProdutor.indiceInflacaoAlta ? R.atacado.margemProdutor.altaComInflacao : R.atacado.margemProdutor.altaNormal));
+    } else if (of.estoqueRestante >= R.atacado.margemProdutor.sobraParaCortar && selRate < R.atacado.margemProdutor.taxaVendaRuim) {
+      const corte = R.atacado.margemProdutor.corteBase + Math.min(R.atacado.margemProdutor.corteExtraMaximo, (1 - selRate) * R.atacado.margemProdutor.corteSobreEncalhe);
+      novoMargem = Math.max(R.atacado.margemProdutor.margemMinima, (1 + curM) * (1 - corte) - 1);
       if (of.empresa) {
         of.empresa.custoUnitario = Number(
-          Math.max(1.60 * indiceMonetario, of.empresa.custoUnitario * 0.90 + custoTrabalhoElo1 * 0.10).toFixed(2)
+          Math.max(R.atacado.margemProdutor.custoMinimoFazenda * indiceMonetario, of.empresa.custoUnitario * R.atacado.margemProdutor.pesoCustoAntigo + custoTrabalhoElo1 * R.atacado.margemProdutor.pesoCustoTrabalho).toFixed(2)
         );
       }
     }
@@ -7998,8 +7998,8 @@ function executarUmDiaMutavel(
 
   // Order Food from Padarias
   for (const loja of lojasEmpresas) {
-    const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
-    const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto - emTransitoDe(loja, 'estoqueProduto') * 0.5));
+    const alvoPrateleira = Math.max(R.atacado.varejo.prateleiraMinima, Math.round(demandaPorLojaDia * R.atacado.varejo.prateleiraSobreDemanda * infraFator));
+    const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto - emTransitoDe(loja, 'estoqueProduto') * R.atacado.varejo.pesoEmTransito));
     // Sob congelamento, repor no prejuízo é uma decisão do dono: aceita hoje com chance = viabilidade
     const lojaAceitaPrejuizo = aleatorio() < viabilidadeCongelamento;
     // If shelves are already backed up, merchant stops ordering from factories/bakeries!
@@ -8009,11 +8009,11 @@ function executarUmDiaMutavel(
         const of = ofertasPadarias.find((o) => {
           if (o.estoqueRestante < 1 || loja.caixa < o.precoVenda) return false;
           // Custo real dessa unidade na prateleira (manuseio + margem mínima + imposto do varejo)
-          const custoNaPrateleira = (o.precoVenda + 0.38 * indiceMonetario) * 1.02 * (1 + aliquotaVarejo);
+          const custoNaPrateleira = (o.precoVenda + R.atacado.varejo.manuseioLoja * indiceMonetario) * R.atacado.varejo.margemMinimaPrateleira * (1 + aliquotaVarejo);
           if (
             estado.congelamentoAtivo &&
             custoNaPrateleira > estado.precoTeto &&
-            (!lojaAceitaPrejuizo || loja.caixa < o.precoVenda * 5)
+            (!lojaAceitaPrejuizo || loja.caixa < o.precoVenda * R.atacado.varejo.caixaParaReporNoPrejuizo)
           )
             return false;
           return true;
@@ -8022,7 +8022,7 @@ function executarUmDiaMutavel(
 
         loja.caixa -= of.precoVenda;
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
-        const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
+        const custoComManuseio = of.precoVenda + R.atacado.varejo.manuseioLoja * indiceMonetario;
         loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
         enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, loja, 'estoqueProduto', of.empresa.id);
 
@@ -8060,16 +8060,16 @@ function executarUmDiaMutavel(
     }
 
     // Order Goods from Fábricas/Luxo
-    const alvoBens = Math.max(4, (loja.funcionariosIds.length + 1) * 5);
-    const precisaBens = Math.max(0, Math.floor(alvoBens - loja.estoqueBens - emTransitoDe(loja, 'estoqueBens') * 0.5));
+    const alvoBens = Math.max(R.atacado.varejo.bensMinimo, (loja.funcionariosIds.length + 1) * R.atacado.varejo.bensPorMembro);
+    const precisaBens = Math.max(0, Math.floor(alvoBens - loja.estoqueBens - emTransitoDe(loja, 'estoqueBens') * R.atacado.varejo.pesoEmTransito));
     const listaBens = [...ofertasFabricas, ...ofertasLuxo].sort((a, b) => a.precoVenda - b.precoVenda);
     if (precisaBens > 0) {
       for (let k = 0; k < precisaBens; k++) {
-        const of = listaBens.find((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * 1.15);
+        const of = listaBens.find((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * R.atacado.varejo.folgaCaixaBens);
         // Importa quando o bem de fora (com frete e tarifa) sai mais barato que o da fábrica local, ou não há fábrica
         if (podeImportar(estado, 'bens')) {
           const pImp = precoImportacao(estado, 'bens');
-          if ((!of || of.precoVenda > pImp) && loja.caixa >= pImp * 1.15) {
+          if ((!of || of.precoVenda > pImp) && loja.caixa >= pImp * R.atacado.varejo.folgaCaixaBens) {
             loja.caixa -= pImp;
             loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + pImp;
             loja.custoUnitarioBens = atualizarCustoMedio(loja.estoqueBens, loja.custoUnitarioBens, 1, pImp);
@@ -8100,10 +8100,10 @@ function executarUmDiaMutavel(
   for (const rest of empresasAtivas) {
     if (!rest.ativa || rest.setor !== 'restaurante' || !vivosById.has(rest.donoId)) continue;
     const cozinheiros = rest.funcionariosIds.length + 1 - motoristasDe(rest).length;
-    const alvoDespensa = Math.max(6, Math.round(cozinheiros * R.setores.atendimentosPorMembro.restaurante * 0.8));
-    const falta = Math.max(0, Math.floor(alvoDespensa - rest.estoqueInsumo - emTransitoDe(rest, 'estoqueInsumo') * 0.5));
+    const alvoDespensa = Math.max(R.atacado.varejo.despensaMinima, Math.round(cozinheiros * R.setores.atendimentosPorMembro.restaurante * R.atacado.varejo.despensaSobreAtendimentos));
+    const falta = Math.max(0, Math.floor(alvoDespensa - rest.estoqueInsumo - emTransitoDe(rest, 'estoqueInsumo') * R.atacado.varejo.pesoEmTransito));
     for (let k = 0; k < falta; k++) {
-      const of = ofertasPadarias.find((o) => o.estoqueRestante >= 1 && rest.caixa >= o.precoVenda * 3);
+      const of = ofertasPadarias.find((o) => o.estoqueRestante >= 1 && rest.caixa >= o.precoVenda * R.atacado.varejo.caixaRestauranteSobrePreco);
       if (!of) break;
       rest.caixa -= of.precoVenda;
       rest.custoInsumoCiclo = (rest.custoInsumoCiclo ?? 0) + of.precoVenda;
@@ -8119,18 +8119,18 @@ function executarUmDiaMutavel(
   }
 
   for (const com of lojistasAutonomos) {
-    const alvoComida = Math.max(6, Math.round(demandaPorLojaDia * 1.05));
-    const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida - emTransitoDe(com, 'estoqueLojaComida') * 0.5));
+    const alvoComida = Math.max(R.atacado.varejo.bancaComidaMinima, Math.round(demandaPorLojaDia * R.atacado.varejo.bancaSobreDemanda));
+    const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida - emTransitoDe(com, 'estoqueLojaComida') * R.atacado.varejo.pesoEmTransito));
     let comprouLoja = 0;
     const bancaAceitaPrejuizo = aleatorio() < viabilidadeCongelamento;
     for (let k = 0; k < precisa; k++) {
       const of = ofertasPadarias.find((o) => {
         if (o.estoqueRestante < 1 || com.dinheiro < o.precoVenda + estado.precoMedioComida) return false;
-        const custoNaPrateleira = (o.precoVenda + 0.34 * indiceMonetario) * 1.02 * (1 + aliquotaVarejo);
+        const custoNaPrateleira = (o.precoVenda + R.atacado.varejo.manuseioBanca * indiceMonetario) * R.atacado.varejo.margemMinimaPrateleira * (1 + aliquotaVarejo);
         if (
           estado.congelamentoAtivo &&
           custoNaPrateleira > estado.precoTeto &&
-          (!bancaAceitaPrejuizo || com.dinheiro < o.precoVenda * 5)
+          (!bancaAceitaPrejuizo || com.dinheiro < o.precoVenda * R.atacado.varejo.caixaParaReporNoPrejuizo)
         )
           return false;
         return true;
@@ -8139,7 +8139,7 @@ function executarUmDiaMutavel(
 
       com.dinheiro -= of.precoVenda;
       com.totalGasto += of.precoVenda;
-      const custoComManuseio = of.precoVenda + 0.34 * indiceMonetario;
+      const custoComManuseio = of.precoVenda + R.atacado.varejo.manuseioBanca * indiceMonetario;
       com.custoLojaComida = atualizarCustoMedio(com.estoqueLojaComida, com.custoLojaComida, 1, custoComManuseio);
       enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, com, 'estoqueLojaComida', of.empresa.id);
 
@@ -8170,9 +8170,9 @@ function executarUmDiaMutavel(
     }
 
     // Autonomous merchants also stock 1-2 manufactured goods
-    if (com.estoqueLojaBens + emTransitoDe(com, 'estoqueLojaBens') < 3) {
+    if (com.estoqueLojaBens + emTransitoDe(com, 'estoqueLojaBens') < R.atacado.varejo.bancaBensMinimo) {
       const ofB = ofertasFabricas.find(
-        (o) => o.estoqueRestante >= 1 && com.dinheiro >= o.precoVenda + estado.precoMedioComida * 2
+        (o) => o.estoqueRestante >= 1 && com.dinheiro >= o.precoVenda + estado.precoMedioComida * R.atacado.varejo.bancaReservaRefeicoes
       );
       if (ofB) {
         com.dinheiro -= ofB.precoVenda;
@@ -8204,7 +8204,7 @@ function executarUmDiaMutavel(
   );
 
   // Update Elo 2 profit margins & aggressive excess-stock markdowns (-10% to -20%)
-  const maxMargemElo2 = Math.min(1.85, 0.75 + Math.max(0, indiceMonetario - 1) * 0.50);
+  const maxMargemElo2 = Math.min(R.atacado.margemFornecedor.margemTeto, R.atacado.margemFornecedor.margemMaximaBase + Math.max(0, indiceMonetario - 1) * R.atacado.margemFornecedor.margemMaximaInflacao);
   for (const of of [...ofertasPadarias, ...ofertasFabricas, ...ofertasLuxo]) {
     const emp = of.empresa;
     const vendido = of.estoqueInicial - of.estoqueRestante;
@@ -8212,23 +8212,23 @@ function executarUmDiaMutavel(
     const membrosCount = emp.funcionariosIds.length + 1;
     if (of.estoqueRestante === 0 && vendido > 0) {
       emp.margemLucro = Number(
-        Math.min(maxMargemElo2, emp.margemLucro + (indiceMonetario > 1.15 ? 0.055 : 0.035)).toFixed(3)
+        Math.min(maxMargemElo2, emp.margemLucro + (indiceMonetario > R.atacado.margemFornecedor.indiceInflacaoAlta ? R.atacado.margemFornecedor.altaComInflacao : R.atacado.margemFornecedor.altaNormal)).toFixed(3)
       );
       emp.encalheDias = Math.max(0, emp.encalheDias - 1);
-    } else if (taxaVenda >= 0.52) {
+    } else if (taxaVenda >= R.atacado.margemFornecedor.taxaVendaBoa) {
       emp.encalheDias = Math.max(0, emp.encalheDias - 1);
-    } else if (of.estoqueRestante >= 4) {
+    } else if (of.estoqueRestante >= R.atacado.margemFornecedor.sobraParaCortar) {
       // Unsold excess wholesale stock -> cut margin aggressively (-10% to -20% price drop)
-      const corte = 0.10 + Math.min(0.10, (1 - taxaVenda) * 0.12);
-      emp.margemLucro = Number(Math.max(0.02, (1 + emp.margemLucro) * (1 - corte) - 1).toFixed(3));
-      if (of.estoqueRestante >= membrosCount * 3 && taxaVenda < 0.45) {
+      const corte = R.atacado.margemFornecedor.corteBase + Math.min(R.atacado.margemFornecedor.corteExtraMaximo, (1 - taxaVenda) * R.atacado.margemFornecedor.corteSobreEncalhe);
+      emp.margemLucro = Number(Math.max(R.atacado.margemFornecedor.margemMinima, (1 + emp.margemLucro) * (1 - corte) - 1).toFixed(3));
+      if (of.estoqueRestante >= membrosCount * R.atacado.margemFornecedor.encalhePorMembro && taxaVenda < R.atacado.margemFornecedor.encalheTaxaVenda) {
         emp.encalheDias += 1;
         const custoReposicaoPad = Math.max(
-          (2.95 / R.economia.fatorProdutividadeComida) * indiceMonetario,
-          (emp.custoInsumoMedio || (1.75 / R.economia.fatorProdutividadeComida) * indiceMonetario) + (1.45 / R.economia.fatorProdutividadeComida) * indiceMonetario
+          (R.atacado.margemFornecedor.padariaReposicaoMinima / R.economia.fatorProdutividadeComida) * indiceMonetario,
+          (emp.custoInsumoMedio || (R.atacado.margemFornecedor.padariaInsumoPadrao / R.economia.fatorProdutividadeComida) * indiceMonetario) + (R.atacado.margemFornecedor.padariaMaoDeObra / R.economia.fatorProdutividadeComida) * indiceMonetario
         );
-        if (emp.setor === 'padaria' && emp.custoUnitario > custoReposicaoPad * 1.15) {
-          emp.custoUnitario = Number((emp.custoUnitario * 0.88 + custoReposicaoPad * 0.12).toFixed(2));
+        if (emp.setor === 'padaria' && emp.custoUnitario > custoReposicaoPad * R.atacado.margemFornecedor.padariaGatilhoReposicao) {
+          emp.custoUnitario = Number((emp.custoUnitario * R.atacado.margemFornecedor.padariaPesoCustoAntigo + custoReposicaoPad * R.atacado.margemFornecedor.padariaPesoReposicao).toFixed(2));
         }
       }
     }
