@@ -147,6 +147,8 @@ export interface Empresa {
   encalheDias: number;
   /** Empresas de serviço: ocupação média da agenda (0-1), guia contratação e demissão. */
   ocupacaoServico?: number;
+  /** Empresas de serviço: clientes por dia que ficaram sem atendimento (média), vira vagas. */
+  demandaReprimidaServico?: number;
   /** Empréstimo subsidiado do governo (pago com dinheiro impresso), com juro abaixo da Selic. */
   dividaGoverno?: number;
   /** Porto: padaria que recebe peixe (dos pescadores e da própria frota) em vez de grão. */
@@ -301,6 +303,8 @@ export interface EstabelecimentoLazer {
   ativa: boolean;
   /** Dia em que fechou (para sumir do mapa depois de um tempo). */
   diaFechamento?: number;
+  /** Funcionários de verdade (garçons, cozinheiros, atores), pagos pela casa todo mês. */
+  funcionariosIds?: number[];
 }
 
 export interface Cidadao {
@@ -330,6 +334,8 @@ export interface Cidadao {
   gastoServMes?: number;
   /** Para onde foi se divertir hoje (id do estabelecimento) — só visual. */
   lazerHojeId?: number | null;
+  /** Taverna ou teatro onde trabalha (empregado sem empresa do setor privado comum). */
+  lazerTrabalhoId?: number | null;
   gastoLazerTotal?: number;
   /** Dinâmica social: satisfação de 0 a 100 (só quem é adulto), dias muito insatisfeito, e até que dia protesta ou está em greve. */
   satisfacao?: number;
@@ -1196,7 +1202,7 @@ export function temPrevidenciaPrivada(estado: EstadoSimulacao): boolean {
 
 /** Renda mensal de um adulto (salário, pró-labore, renda autônoma e benefícios). */
 function rendaMensalCidadao(c: Cidadao): number {
-  const empregado = c.empresaId !== null || c.cargo === 'Servidor Público' || c.cargo === 'Político';
+  const empregado = c.empresaId !== null || c.lazerTrabalhoId != null || c.cargo === 'Servidor Público' || c.cargo === 'Político';
   const renda = empregado ? c.salarioMensal : c.rendaAutonomaUltimoMes;
   return Math.max(0, renda) + c.beneficioSocialMes + c.beneficioPrevidenciaMes;
 }
@@ -3447,6 +3453,16 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       if (l.ativa) {
         l.ativa = false;
         l.diaFechamento = estado.dia;
+        for (const f of vivos) {
+          if (f.lazerTrabalhoId !== l.id) continue;
+          f.lazerTrabalhoId = null;
+          if (f.cargo === 'Operário' || f.cargo === 'Aprendiz') {
+            f.cargo = 'Desempregado';
+            f.salarioMensal = 0;
+            f.diasDesempregado = 0;
+          }
+        }
+        l.funcionariosIds = [];
         adicionarLog(estado, 'construcao', `Dia ${estado.dia}: ${l.nome} foi fechado pela proibição do lazer.`);
       }
     }
@@ -3516,19 +3532,62 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
     const adultos = vivos.filter((c) => c.idadeDias >= 18 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público');
     for (const l of ativos) {
       const dono = l.donoId !== null ? vivos.find((c) => c.id === l.donoId) : undefined;
-      const pool = adultos.filter((c) => c.id !== l.donoId && c.cargo === 'Desempregado');
-      const equipe = EQUIPE_LAZER[l.tipo];
-      const custo = salBase * equipe + (l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6); // folha + manutenção
+      // Equipe de verdade: quem saiu (virou dono, servidor, aposentou, morreu) deixa a vaga
+      const vivosPorId = new Map(vivos.map((c) => [c.id, c]));
+      const equipeAtual: Cidadao[] = [];
+      for (const id of l.funcionariosIds ?? []) {
+        const f = vivosPorId.get(id);
+        if (f && f.lazerTrabalhoId === l.id && f.empresaId === null && (f.cargo === 'Operário' || f.cargo === 'Aprendiz')) equipeAtual.push(f);
+        else if (f && f.lazerTrabalhoId === l.id) f.lazerTrabalhoId = null;
+      }
+      // Casa cheia pede gente a mais (até o dobro da equipe básica)
+      const lotacaoMes = l.visitasMes / Math.max(1, l.capacidadeDia * 30);
+      const equipeAlvo = Math.round(EQUIPE_LAZER[l.tipo] * (lotacaoMes > 0.5 ? 2 : lotacaoMes > 0.25 ? 1.5 : 1));
+      const salLazer = Math.round(salBase);
+      // Só fica com a equipe que o caixa consegue pagar inteira (antes a "folha" ia a qualquer um)
+      const manutPrev = l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6;
+      const equipe = Math.min(equipeAlvo, Math.floor(Math.max(0, l.caixa - manutPrev) / Math.max(1, salLazer)));
+      if (equipeAtual.length < equipe) {
+        const candidatos = adultos
+          .filter(
+            (c) =>
+              c.id !== l.donoId &&
+              c.empresaId === null &&
+              c.lazerTrabalhoId == null &&
+              c.idadeDias < 65 * 365 &&
+              ((c.cargo === 'Desempregado') ||
+                (c.cargo === 'Autônomo' && salLazer >= Math.max(1, c.rendaAutonomaUltimoMes) * 1.1))
+          )
+          .sort((a, b) => (b.cargo === 'Desempregado' ? 1 : 0) - (a.cargo === 'Desempregado' ? 1 : 0) || Math.random() - 0.5);
+        while (equipeAtual.length < equipe && candidatos.length > 0) {
+          const w = candidatos.shift()!;
+          w.cargo = w.habilidade >= 70 ? 'Operário' : 'Aprendiz';
+          w.lazerTrabalhoId = l.id;
+          w.salarioMensal = salLazer;
+          w.diasDesempregado = 0;
+          w.ultimaAcao = `Contratado por ${l.nome} ($${salLazer}/mês)`;
+          equipeAtual.push(w);
+        }
+      }
+      while (equipeAtual.length > equipe) {
+        const sai = equipeAtual.pop()!;
+        sai.lazerTrabalhoId = null;
+        sai.cargo = 'Desempregado';
+        sai.salarioMensal = 0;
+        sai.diasDesempregado = 0;
+        sai.ultimaAcao = `Dispensado por ${l.nome} (casa vazia)`;
+      }
+      l.funcionariosIds = equipeAtual.map((f) => f.id);
+      const custo = salLazer * equipeAtual.length + (l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6); // folha + manutenção
       l.custoMes = custo;
       const pagaveis = Math.min(custo, Math.max(0, l.caixa));
       l.caixa -= pagaveis;
-      const folha = pagaveis * (salBase * equipe / custo);
+      const folha = custo > 0 ? pagaveis * ((salLazer * equipeAtual.length) / custo) : 0;
       const manut = pagaveis - folha;
-      for (let k = 0; k < equipe; k++) {
-        const r = (pool.length > 0 ? pick(pool) : adultos.length > 0 ? pick(adultos) : undefined);
-        if (!r) break;
-        r.dinheiro += folha / equipe;
-        r.totalGanho += folha / equipe;
+      for (const f of equipeAtual) {
+        f.dinheiro += folha / equipeAtual.length;
+        f.totalGanho += folha / equipeAtual.length;
+        f.salarioMensal = salLazer;
       }
       if (manut > 0 && adultos.length > 0) {
         const art = vivos.filter((c) => c.profissao === 'artesao');
@@ -3557,6 +3616,14 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       if (l.mesesNoVermelho >= 4 && l.caixa < custo) {
         l.ativa = false;
         l.diaFechamento = estado.dia;
+        for (const f of equipeAtual) {
+          f.lazerTrabalhoId = null;
+          f.cargo = 'Desempregado';
+          f.salarioMensal = 0;
+          f.diasDesempregado = 0;
+          f.ultimaAcao = `Desempregado: ${l.nome} fechou`;
+        }
+        l.funcionariosIds = [];
         estado.falencias += 0; // não entra na estatística de empresas
         if (dono && l.caixa > 0) {
           dono.dinheiro += l.caixa;
@@ -4451,7 +4518,9 @@ export function alterarPoliticaLazer(
 // e da feira: quem planta ou pesca vende o excedente direto a quem está com fome.
 // ─────────────────────────────────────────────────────────────────────────────
 function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
-  if (estado.modoJogo !== 'sobrevivencia') return;
+  // A feira vale em todo modo: é o último recurso de quem não achou pão na loja.
+  // Caça e coleta só existem no modo sobrevivência.
+  const sobrev = estado.modoJogo === 'sobrevivencia';
   const K = estado.selvagemMax ?? 1000;
   let pool = estado.selvagem ?? K;
   pool += 0.015 * (K - pool); // a natureza se recompõe devagar
@@ -4494,6 +4563,7 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     }
   }
 
+  if (!sobrev) return;
   // 2. Caça e coleta: quem ainda está com pouca comida sai atrás de frutos, raízes e caça
   const coletores = vivos.filter((c) => {
     if (c.idadeDias < 14 * 365 || c.comida >= 2.2) return false;
@@ -5116,10 +5186,12 @@ function executarServicosEmpresas(
     const base = Math.max(1, custoAtend * (1 + emp.margemLucro));
     const total = base * (1 + taxaImposto);
     let atendidos = 0;
+    // Quem queria o serviço mas a agenda já estava cheia: sinal para contratar
+    let reprimidos = 0;
     for (const cli of fila) {
-      if (atendidos >= capacidade) break;
+      if (reprimidos >= 30) break;
       if (cli.empresaId === emp.id && cli.id !== emp.donoId) continue;
-      const dRes = cli.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 2.8;
+      const dRes = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 2.8;
       if (cli.dinheiro - total < avgPriceTemp * dRes) continue;
       if (tipo === 'construtora') {
         const nec = cli.necMoradia ?? 60;
@@ -5131,14 +5203,21 @@ function executarServicosEmpresas(
         // compara ganho por dinheiro com o conserto do artesão
         const ganho = Math.min(GANHO_OBRA_CONSTRUTORA, teto - nec);
         if (ganho / total < (GANHO_CONSERTO_ARTESAO / (precoArt * (1 + taxaImposto))) * 0.9) continue;
+        if (atendidos >= capacidade) {
+          reprimidos += 1;
+          continue;
+        }
         cli.gastoServMes = (cli.gastoServMes ?? 0) + total;
         cli.necMoradia = Math.min(teto, nec + ganho);
         registrarGasto(estado, 'moradia', total);
       } else {
         const orc = (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
         if (orc < total) continue;
-        // atendimento da prestadora vale um pouco mais (padrão, horário certo)
-        if (total > precoArt * (1 + taxaImposto) * 1.2) continue;
+        // Onde há prestadora o artesão não vende serviço pessoal (bloqueio de complexidade): sem comparação de preço
+        if (atendidos >= capacidade) {
+          reprimidos += 1;
+          continue;
+        }
         cli.gastoLuxoMes = (cli.gastoLuxoMes ?? 0) + total;
         registrarGasto(estado, 'servicos', total);
       }
@@ -5156,7 +5235,8 @@ function executarServicosEmpresas(
     // Agenda cheia: sobe a margem; agenda vazia: baixa a margem e conta como "encalhe" (capacidade parada)
     const ocupacao = capF > 0 ? Math.min(1, atendidos / capF) : 1;
     emp.ocupacaoServico = (emp.ocupacaoServico ?? 0.7) * 0.93 + ocupacao * 0.07;
-    if (ocupacao >= 0.95) emp.margemLucro = Math.min(0.6, emp.margemLucro + 0.01);
+    emp.demandaReprimidaServico = (emp.demandaReprimidaServico ?? 0) * 0.9 + reprimidos * 0.1;
+    if (ocupacao >= 0.95) emp.margemLucro = Math.min(0.3, emp.margemLucro + 0.01);
     else if (ocupacao < 0.5) emp.margemLucro = Math.max(0.03, emp.margemLucro - 0.01);
     if (emp.ocupacaoServico < 0.2) emp.encalheDias += 1;
     else emp.encalheDias = Math.max(0, emp.encalheDias - 1);
@@ -5466,15 +5546,45 @@ function executarUmDiaMutavel(
   const escassezReal = estado.escassezUltimaRodada >= Math.max(2, Math.round(vivos.length * 0.06));
   const graosEscassos = razaoProdutores < 0.20 / FPC || escassezReal || sinalAltaPreco;
 
-  if (graosEscassos && artesaosAutonomosElegiveis.length > 0) {
-    artesaosAutonomosElegiveis.sort((a, b) => a.dinheiro - b.dinheiro);
+  // Quem pode ir para a roça quando falta comida: artesão autônomo, desempregado, garimpeiro/comerciante sem
+  // empresa e, em fome de verdade, quem trabalha em serviço (larga a vaga para plantar).
+  // Antes só o artesão autônomo migrava; com o artesão empregado em prestadoras a cidade passava fome.
+  const migrantesComida: Cidadao[] = graosEscassos
+    ? vivos.filter(
+        (c) =>
+          c.idadeDias >= 16 * 365 &&
+          c.idadeDias < 60 * 365 &&
+          c.empresaId === null &&
+          c.lazerTrabalhoId == null &&
+          (c.cargo === 'Desempregado' ||
+            (c.cargo === 'Autônomo' && (c.profissao === 'artesao' || c.profissao === 'garimpeiro' || c.profissao === 'comerciante')))
+      )
+    : [];
+  if (graosEscassos && escassezReal && migrantesComida.length === 0 && vagasTerra > 0) {
+    const emServico = vivos.filter((c) => {
+      if (c.empresaId === null || c.cargo === 'Dono / CEO') return false;
+      const e = empresasById.get(c.empresaId);
+      return Boolean(e && ehSetorServico(e.setor));
+    });
+    for (const c of emServico.sort((a, b) => a.salarioMensal - b.salarioMensal).slice(0, Math.min(2, vagasTerra))) {
+      const e = empresasById.get(c.empresaId!);
+      if (e) e.funcionariosIds = e.funcionariosIds.filter((id) => id !== c.id);
+      c.empresaId = null;
+      c.salarioMensal = 0;
+      migrantesComida.push(c);
+    }
+  }
+  if (graosEscassos && migrantesComida.length > 0) {
+    migrantesComida.sort((a, b) => a.dinheiro - b.dinheiro);
     const qtdMigrar = Math.min(
       Math.max(0, vagasTerra),
-      sinalAltaPreco || escassezReal ? Math.min(3, artesaosAutonomosElegiveis.length) : estado.dia % 2 === 0 ? 1 : 0
+      sinalAltaPreco || escassezReal ? Math.min(3, migrantesComida.length) : estado.dia % 2 === 0 ? 1 : 0
     );
     vagasTerra -= qtdMigrar;
     for (let m = 0; m < qtdMigrar; m++) {
-      const migrante = artesaosAutonomosElegiveis[m];
+      const migrante = migrantesComida[m];
+      migrante.cargo = 'Autônomo';
+      migrante.diasDesempregado = 0;
       // Com porto aberto e mar livre, parte dos migrantes vai para o barco em vez da roça
       if (portosAtivos.length > 0 && vagasMar > 0 && m % 2 === 1) {
         vagasMar -= 1;
@@ -6673,7 +6783,7 @@ function executarUmDiaMutavel(
   for (const c of vivos) {
     if (vendedoresBens.length === 0) break;
     if (c.idadeDias < 16 * 365) continue;
-    const diasReserva = c.empresaId !== null ? Math.min(20, diasAtePagamento + 2) : 3.2;
+    const diasReserva = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(20, diasAtePagamento + 2) : 3.2;
     const reservaComida = avgPriceTemp * diasReserva;
     // Utilidade marginal: só compra quem precisa (barra de bens baixa) e ainda tem orçamento no mês
     const necB = c.necBens ?? 60;
@@ -6719,7 +6829,7 @@ function executarUmDiaMutavel(
   const potenciaisClientes = vivos
     .filter((c) => {
       if (c.idadeDias < 16 * 365) return false;
-      const dRes = c.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 3.0;
+      const dRes = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 3.0;
       // Contrata conserto quem precisa (casa abaixo do conforto que ela permite) e tem orçamento de moradia,
       // ou serviço pessoal com o orçamento da camada 4
       const querCasa = (c.necMoradia ?? 60) < (c.tetoMoradia ?? 60) - 5 && (c.orcServMes ?? 0) - (c.gastoServMes ?? 0) >= 2;
@@ -6731,6 +6841,8 @@ function executarUmDiaMutavel(
 
   executarServicosEmpresas(estado, empresasAtivas, vivosById, potenciaisClientes, artesaosAutonomos, avgPriceTemp, diasAtePagamento, taxaImposto, fDesloc);
 
+  // Bloqueio de complexidade: onde já existe prestadora de serviços, o artesão autônomo só faz conserto na casa
+  const haPrestadora = empresasAtivas.some((e) => e.ativa && e.setor === 'servicos');
   for (const art of artesaosAutonomos) {
     if (potenciaisClientes.length === 0) break;
     const topSlice = Math.max(1, Math.ceil(potenciaisClientes.length * 0.8));
@@ -6739,10 +6851,11 @@ function executarUmDiaMutavel(
     for (let tent = 0; tent < 4; tent++) {
       const cli = potenciaisClientes[Math.floor(Math.random() * topSlice)];
       if (!cli || cli.id === art.id) continue;
-      const dResCli = cli.empresaId !== null ? Math.min(24, diasAtePagamento + 2) : 2.8;
+      const dResCli = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 2.8;
       const reservaCli = avgPriceTemp * dResCli;
       const orcCasaRest = (cli.necMoradia ?? 60) < (cli.tetoMoradia ?? 60) - 5 ? (cli.orcServMes ?? 0) - (cli.gastoServMes ?? 0) : 0;
       const ehCasa = orcCasaRest >= 2;
+      if (!ehCasa && haPrestadora) continue;
       const orcServRest = ehCasa ? orcCasaRest : (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
       if (orcServRest < 2) continue;
       const baseSrv = Math.min(
@@ -7701,7 +7814,10 @@ function executarUmDiaMutavel(
           Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
           // serviço não tem estoque: só contrata com a agenda cheia
           ehSetorServico(emp.setor)
-            ? emp.funcionariosIds.length + ((emp.ocupacaoServico ?? 0.7) >= 0.8 ? 1 + Math.floor(emp.funcionariosIds.length / 4) : 0)
+            ? emp.funcionariosIds.length +
+                ((emp.ocupacaoServico ?? 0.7) >= 0.8
+                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as 'construtora' | 'servicos'] * 1.3))))
+                  : 0)
             : TETO_EQUIPE_EMPRESA
         );
         emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
@@ -7780,11 +7896,11 @@ function executarUmDiaMutavel(
           if (c.cargo === 'Desempregado') {
             return emp.salarioBase >= pisoSobrevivencia && desempregadosAptos.has(c.id);
           }
-          if (c.cargo === 'Autônomo' && c.profissao !== 'garimpeiro') {
+          if (c.cargo === 'Autônomo') {
             const pisoAtracao = Math.max(pisoSobrevivencia, c.rendaAutonomaUltimoMes * 1.15);
             return c.profissao === setorProf
               ? emp.salarioBase >= pisoAtracao * 0.92
-              : emp.salarioBase >= pisoAtracao * 1.05;
+              : emp.salarioBase >= pisoAtracao * (c.rendaAutonomaUltimoMes < pisoSobrevivencia ? 0.92 : 1.05);
           }
           return false;
         })
@@ -7872,7 +7988,7 @@ function executarUmDiaMutavel(
               if (c.empresaId !== null) {
                 return emp.salarioBase >= c.salarioMensal * 1.15;
               }
-              if (c.cargo === 'Autônomo' && c.profissao !== 'garimpeiro') {
+              if (c.cargo === 'Autônomo') {
                 return (
                   emp.salarioBase >=
                   Math.max(pisoSobrevivencia, c.rendaAutonomaUltimoMes * 1.15)
@@ -8263,7 +8379,11 @@ function executarUmDiaMutavel(
       } else {
         c.diasSemComer += 1;
       }
-    } else if (c.cargo === 'Desempregado' && c.diasSemComer >= 2) {
+    } else if (
+      (c.cargo === 'Desempregado' || (c.cargo === 'Autônomo' && c.empresaId === null && c.dinheiro < avgPrice * 2)) &&
+      c.diasSemComer >= 2
+    ) {
+      // (autônomo sem renda, como o garimpeiro sem comprador de minério, também recebe a ajuda)
       // Community grain charity keeps unemployed workers alive (but unable to buy retail bread) during tax slumps
       const doador = vivos.find((p) => p.vivo && p.profissao === 'fazendeiro' && p.graos >= 5);
       if (doador) {
