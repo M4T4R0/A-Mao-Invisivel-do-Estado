@@ -97,5 +97,15 @@
     "anosBloqueioMetade": 4,
     "anosBloqueioParcial": 2
   },
-  "fracaoBeneficiadosProgramaSocial": 0.35
+  "fracaoBeneficiadosProgramaSocial": 0.35,
+  "mercadoNegro": {
+    "premioSobreCusto": 1.4,
+    "minimoSobreTeto": 1.25,
+    "aceitaSobrePrecoHabitual": 1.6,
+    "lanceAlimentado": 0.35,
+    "lanceUmDiaSemComer": 0.6,
+    "lanceDoisDiasSemComer": 0.9,
+    "chanceFiscalizacao": 0.08,
+    "multaSobreVenda": 3
+  }
 }

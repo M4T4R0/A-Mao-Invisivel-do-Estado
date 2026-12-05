@@ -1,11 +1,42 @@
 {
   "maxEstoqueComida": 4,
-  "cestaCustoVida": { "comida": 30, "moradia": 1, "bens": 2, "lazer": 2, "servicos": 1 },
+  "cestaCustoVida": {
+    "comida": 30,
+    "moradia": 1,
+    "bens": 2,
+    "lazer": 2,
+    "servicos": 1
+  },
   "decaimentoBensDia": 1.0,
   "decaimentoMoradiaDia": 0.7,
   "ganhoBem": 25,
   "ganhoServicoCasa": 15,
   "tetoMoradiaRenda": 0.3,
   "tetoSecundarioRenda": 0.35,
-  "tetoMoradiaPorNivel": { "0": 40, "1": 65, "2": 85, "3": 100 }
+  "tetoMoradiaPorNivel": {
+    "0": 40,
+    "1": 65,
+    "2": 85,
+    "3": 100
+  },
+  "tetoMoradiaSemCasa": 20,
+  "tetoMoradiaPredio": 75,
+  "graosNoSiloParaEconomizar": 15,
+  "gastoComidaComSilo": 0.4,
+  "diasComidaReserva": 90,
+  "usoDaFolgaMes": 0.03,
+  "urgenciaBensPeso": 1.5,
+  "urgenciaBensMinima": 0.15,
+  "poupancaMin": 0.05,
+  "poupancaPaciencia": 0.2,
+  "produtividadeBensVazia": 0.9,
+  "produtividadeBensGanho": 0.2,
+  "lanceComida": {
+    "alimentado": 0.3,
+    "umDiaSemComer": 0.52,
+    "doisDiasSemComer": 0.85
+  },
+  "barraBensSemCompra": 85,
+  "vontadeComprarBens": 0.9,
+  "estouroOrcamentoBens": 1.5
 }

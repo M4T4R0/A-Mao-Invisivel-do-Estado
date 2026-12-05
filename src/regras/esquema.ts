@@ -49,6 +49,22 @@ export interface Regras {
     tetoMoradiaRenda: number;
     tetoSecundarioRenda: number;
     tetoMoradiaPorNivel: Mapa<NivelCasa>;
+    tetoMoradiaSemCasa: number;
+    tetoMoradiaPredio: number;
+    graosNoSiloParaEconomizar: number;
+    gastoComidaComSilo: number;
+    diasComidaReserva: number;
+    usoDaFolgaMes: number;
+    urgenciaBensPeso: number;
+    urgenciaBensMinima: number;
+    poupancaMin: number;
+    poupancaPaciencia: number;
+    produtividadeBensVazia: number;
+    produtividadeBensGanho: number;
+    lanceComida: { alimentado: number; umDiaSemComer: number; doisDiasSemComer: number };
+    barraBensSemCompra: number;
+    vontadeComprarBens: number;
+    estouroOrcamentoBens: number;
   };
   setores: {
     rendimentoFazendaPorMembro: number;
@@ -202,6 +218,16 @@ export interface Regras {
       anosBloqueioParcial: number;
     };
     fracaoBeneficiadosProgramaSocial: number;
+    mercadoNegro: {
+      premioSobreCusto: number;
+      minimoSobreTeto: number;
+      aceitaSobrePrecoHabitual: number;
+      lanceAlimentado: number;
+      lanceUmDiaSemComer: number;
+      lanceDoisDiasSemComer: number;
+      chanceFiscalizacao: number;
+      multaSobreVenda: number;
+    };
   };
   populacao: {
     inicialPadrao: number;
@@ -373,6 +399,26 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     tetoMoradiaRenda: fracao('Fração máxima da renda do mês para moradia (aluguel e manutenção).'),
     tetoSecundarioRenda: fracao('Fração máxima da renda do mês para bens.'),
     tetoMoradiaPorNivel: mapa('Barra máxima de moradia por nível de casa (0 = barraco, 3 = mansão).', n('Barra máxima', 0, 100)),
+    tetoMoradiaSemCasa: n('Barra máxima de moradia de quem não tem casa.', 0, 100),
+    tetoMoradiaPredio: n('Barra máxima de moradia num apartamento.', 0, 100),
+    graosNoSiloParaEconomizar: n('Grãos guardados a partir dos quais a família gasta menos com comida no mês.', 0, 10000),
+    gastoComidaComSilo: fracao('Gasto com comida de quem tem grão no silo, como fração do normal.'),
+    diasComidaReserva: n('Dias de comida que a família mantém guardados antes de usar o patrimônio no orçamento.', 0, 3650, { unidade: 'dias' }),
+    usoDaFolgaMes: fracao('Fração do patrimônio acima da reserva que entra no orçamento do mês.'),
+    urgenciaBensPeso: n('Quanto a barra de bens vazia aumenta o orçamento de bens.', 0, 10),
+    urgenciaBensMinima: fracao('Orçamento de bens mesmo com a barra cheia, como fração do teto.'),
+    poupancaMin: fracao('Fração do que sobra que o mais impaciente poupa.'),
+    poupancaPaciencia: fracao('Fração extra que o mais paciente poupa.'),
+    produtividadeBensVazia: n('Produtividade de quem está com a barra de bens vazia (0,9 = −10%).', 0, 5),
+    produtividadeBensGanho: n('Produtividade extra de quem está com a barra de bens cheia.', 0, 5),
+    lanceComida: g('Quanto do dinheiro na carteira a pessoa aceita dar por uma comida', {
+      alimentado: fracao('Comeu ontem.'),
+      umDiaSemComer: fracao('Um dia sem comer.'),
+      doisDiasSemComer: fracao('Dois dias ou mais sem comer.'),
+    }),
+    barraBensSemCompra: n('Barra de bens a partir da qual a pessoa não compra.', 0, 100),
+    vontadeComprarBens: fracao('Chance de compra com a barra de bens vazia (cai conforme ela enche).'),
+    estouroOrcamentoBens: n('Quanto um bem pode passar do orçamento restante do mês (1,5 = 50% a mais).', 1, 10),
   }),
   setores: g('Setores de empresa', {
     rendimentoFazendaPorMembro: n('Grãos por unidade de produtividade de cada membro da fazenda, antes do fator de produtividade da comida.', 0, 100),
@@ -555,6 +601,16 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       anosBloqueioParcial: n('Anos sem vender títulos depois de um calote menor que 50%.', 0, 100, { unidade: 'anos' }),
     }),
     fracaoBeneficiadosProgramaSocial: fracao('Fração mais pobre da população que recebe o programa social.'),
+    mercadoNegro: g('Mercado negro sob congelamento de preços', {
+      premioSobreCusto: n('Preço do mercado negro sobre o custo de reposição (1,4 = +40%).', 1, 100),
+      minimoSobreTeto: n('Menor preço do mercado negro sobre o teto (1,25 = +25%).', 1, 100),
+      aceitaSobrePrecoHabitual: n('Quanto acima do preço habitual a pessoa aceita pagar por fora.', 1, 100),
+      lanceAlimentado: fracao('Fração da carteira que quem comeu ontem aceita pagar.'),
+      lanceUmDiaSemComer: fracao('Fração da carteira com um dia sem comer.'),
+      lanceDoisDiasSemComer: fracao('Fração da carteira com dois dias ou mais sem comer.'),
+      chanceFiscalizacao: fracao('Chance por dia de a fiscalização pegar uma padaria que vendeu por fora.'),
+      multaSobreVenda: n('Multa como múltiplo do que a padaria vendeu por fora.', 0, 100),
+    }),
   }),
   populacao: g('Começo do mundo', {
     inicialPadrao: int('População inicial padrão.', 1, 10000, { unidade: 'pessoas' }),

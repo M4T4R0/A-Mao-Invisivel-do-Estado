@@ -1090,7 +1090,7 @@ export function dinheiroTotalEconomia(estado: EstadoSimulacao): number {
 
 /** Ferramentas e roupas em dia rendem mais: de 0,9x (barra vazia) a 1,1x (barra cheia). */
 export function fatorBensProdutividade(c: Cidadao): number {
-  return 0.9 + 0.2 * ((c.necBens ?? 60) / 100);
+  return R.familias.produtividadeBensVazia + R.familias.produtividadeBensGanho * ((c.necBens ?? 60) / 100);
 }
 
 /** Soma um gasto de família na categoria do orçamento do mês. */
@@ -1211,15 +1211,15 @@ function planejarOrcamentoFamilias(estado: EstadoSimulacao, vivos: Cidadao[], pr
       continue;
     }
     const casa = c.casaId != null ? casasPorId.get(c.casaId) : undefined;
-    c.tetoMoradia = !casa ? 20 : casa.predio ? 75 : R.familias.tetoMoradiaPorNivel[casa.nivel];
+    c.tetoMoradia = !casa ? R.familias.tetoMoradiaSemCasa : casa.predio ? R.familias.tetoMoradiaPredio : R.familias.tetoMoradiaPorNivel[casa.nivel];
     const renda = Math.max(0, rendaMensalCidadao(c));
     // 1. Comida do mês (quem tem grão no silo gasta menos)
-    const comidaMes = precoComida * 30 * (c.graos >= 15 ? 0.4 : 1);
+    const comidaMes = precoComida * 30 * (c.graos >= R.familias.graosNoSiloParaEconomizar ? R.familias.gastoComidaComSilo : 1);
     let livre = renda - comidaMes;
     // Quem tem folga de patrimônio usa um pouco dele (3% ao mês do que passa de 3 meses de comida)
     const riqueza = c.dinheiro + (c.poupanca || 0);
-    const folga = Math.max(0, riqueza - precoComida * 90);
-    livre += folga * 0.03;
+    const folga = Math.max(0, riqueza - precoComida * R.familias.diasComidaReserva);
+    livre += folga * R.familias.usoDaFolgaMes;
     if (livre <= 0) {
       c.orcBensMes = 0;
       c.orcServMes = 0;
@@ -1228,15 +1228,15 @@ function planejarOrcamentoFamilias(estado: EstadoSimulacao, vivos: Cidadao[], pr
     // 2. Moradia: aluguel (já cobrado pelo senhorio) + manutenção, até 30% da renda
     const aluguel = casa && casa.donoId !== c.id ? casa.aluguel : 0;
     const urgenciaCasa = Math.max(0, (c.tetoMoradia - (c.necMoradia ?? 60)) / Math.max(1, c.tetoMoradia));
-    const manut = Math.max(0, Math.min(R.familias.tetoMoradiaRenda * Math.max(renda, folga * 0.03) - aluguel, livre - aluguel)) * urgenciaCasa;
+    const manut = Math.max(0, Math.min(R.familias.tetoMoradiaRenda * Math.max(renda, folga * R.familias.usoDaFolgaMes) - aluguel, livre - aluguel)) * urgenciaCasa;
     c.orcServMes = Math.max(0, manut);
     livre -= aluguel + c.orcServMes;
     // 3. Bens, até 35% da renda, na medida da necessidade (barra cheia quase não compra)
-    const urgenciaBens = Math.min(1, ((100 - (c.necBens ?? 60)) / 100) * 1.5 + 0.15);
-    c.orcBensMes = Math.max(0, Math.min(R.familias.tetoSecundarioRenda * Math.max(renda, folga * 0.03), livre) * urgenciaBens);
+    const urgenciaBens = Math.min(1, ((100 - (c.necBens ?? 60)) / 100) * R.familias.urgenciaBensPeso + R.familias.urgenciaBensMinima);
+    c.orcBensMes = Math.max(0, Math.min(R.familias.tetoSecundarioRenda * Math.max(renda, folga * R.familias.usoDaFolgaMes), livre) * urgenciaBens);
     livre -= c.orcBensMes;
     // 4. O resto: poupança na medida da paciência (5% a 25%) e o restante em serviços pessoais e lazer
-    const taxaPoupanca = 0.05 + 0.2 * (1 - impaciencia(c) / 100);
+    const taxaPoupanca = R.familias.poupancaMin + R.familias.poupancaPaciencia * (1 - impaciencia(c) / 100);
     c.orcLuxoMes = Math.max(0, livre * (1 - taxaPoupanca));
   }
 }
@@ -8383,7 +8383,7 @@ function executarUmDiaMutavel(
       const c = comp.agente;
       if (c.comida >= R.familias.maxEstoqueComida) continue;
 
-      const fatorCarteira = c.diasSemComer >= 2 ? 0.85 : c.diasSemComer >= 1 ? 0.52 : 0.30;
+      const fatorCarteira = c.diasSemComer >= 2 ? R.familias.lanceComida.doisDiasSemComer : c.diasSemComer >= 1 ? R.familias.lanceComida.umDiaSemComer : R.familias.lanceComida.alimentado;
       const limiteLance = estado.congelamentoAtivo
         ? Math.min(estado.precoTeto, c.dinheiro)
         : Math.max(c.preco_aceitavel, c.dinheiro * fatorCarteira);
@@ -8439,7 +8439,7 @@ function executarUmDiaMutavel(
     const padariasComEstoque = empresasElo2.filter((e) => e.setor === 'padaria' && e.estoqueProduto >= 1);
     // preço do mercado negro: custo real de reposição + prêmio de risco de 40% (nunca abaixo de 25% acima do teto)
     const precoNegro = Number(
-      Math.max(estado.custoReposicaoVarejo * 1.4, estado.precoTeto * 1.25).toFixed(2)
+      Math.max(estado.custoReposicaoVarejo * R.governo.mercadoNegro.premioSobreCusto, estado.precoTeto * R.governo.mercadoNegro.minimoSobreTeto).toFixed(2)
     );
     const vendidoPorPadaria = new Map<number, number>();
     let qtdNegro = 0;
@@ -8448,8 +8448,8 @@ function executarUmDiaMutavel(
       const pad = padariasComEstoque.find((e) => e.estoqueProduto >= 1);
       if (!pad) break;
       const c = comp.agente;
-      const fatorCarteira = c.diasSemComer >= 2 ? 0.9 : c.diasSemComer >= 1 ? 0.6 : 0.35;
-      const aceita = Math.max(c.preco_aceitavel * 1.6, c.dinheiro * fatorCarteira);
+      const fatorCarteira = c.diasSemComer >= 2 ? R.governo.mercadoNegro.lanceDoisDiasSemComer : c.diasSemComer >= 1 ? R.governo.mercadoNegro.lanceUmDiaSemComer : R.governo.mercadoNegro.lanceAlimentado;
+      const aceita = Math.max(c.preco_aceitavel * R.governo.mercadoNegro.aceitaSobrePrecoHabitual, c.dinheiro * fatorCarteira);
       if (c.dinheiro < precoNegro || precoNegro > aceita) continue;
       c.dinheiro -= precoNegro;
       c.totalGasto += precoNegro;
@@ -8467,8 +8467,8 @@ function executarUmDiaMutavel(
     }
     for (const [id, valor] of vendidoPorPadaria) {
       const pad = empresasById.get(id);
-      if (!pad || aleatorio() >= 0.08) continue;
-      const multa = Math.min(Math.max(0, pad.caixa), valor * 3);
+      if (!pad || aleatorio() >= R.governo.mercadoNegro.chanceFiscalizacao) continue;
+      const multa = Math.min(Math.max(0, pad.caixa), valor * R.governo.mercadoNegro.multaSobreVenda);
       pad.caixa -= multa;
       receberImposto(estado, 'multas', multa);
       estado.totalMultasMercadoNegro += multa;
@@ -8644,13 +8644,13 @@ function executarUmDiaMutavel(
     // Utilidade marginal: só compra quem precisa (barra de bens baixa) e ainda tem orçamento no mês
     const necB = c.necBens ?? 60;
     const orcRest = (c.orcBensMes ?? 0) - (c.gastoBensMes ?? 0);
-    if (necB >= 85 || orcRest <= 0) continue;
-    if (aleatorio() > ((100 - necB) / 100) * 0.9) continue;
+    if (necB >= R.familias.barraBensSemCompra || orcRest <= 0) continue;
+    if (aleatorio() > ((100 - necB) / 100) * R.familias.vontadeComprarBens) continue;
 
     const vb = vendedoresBens.find(
       (v) =>
         v.estoqueRestante >= 1 &&
-        v.precoVenda <= orcRest * 1.5 &&
+        v.precoVenda <= orcRest * R.familias.estouroOrcamentoBens &&
         c.dinheiro > reservaComida + v.precoVenda * 1.1
     );
     if (vb) {
