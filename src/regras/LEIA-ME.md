@@ -14,6 +14,7 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | saude.json | Saúde individual (opcional): alvo de saúde, doenças, mortalidade, surtos |
 | crime.json | Crime e segurança (opcional): propensão, polícia, roubo e custo |
 | casais.json | Casamento (opcional): quem se casa, cartório, ajuda entre cônjuges e separação |
+| social.json | Dinâmica social (opcional): satisfação, protestos, greves, emigração, tensão e revolta |
 | setores.json | Rendimento, atendimentos e energia por setor |
 | capital.json | Tipos de máquina e investimento das empresas |
 | investimento.json | Como as empresas decidem, financiam e tocam essas obras |

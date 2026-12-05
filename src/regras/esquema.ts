@@ -625,6 +625,99 @@ export interface Regras {
       divorciosSempre: number;
     };
   };
+  social: {
+    geral: {
+      satisfacaoBase: number;
+      velocidadeSatisfacao: number;
+    };
+    itens: {
+      fomePorDia: number;
+      fomeMaxima: number;
+      desempregoBase: number;
+      desempregoPorDia: number;
+      desempregoMaximo: number;
+      desempregoComBeneficio: number;
+      semCasaBase: number;
+      semCasaPorDia: number;
+      semCasaMaximo: number;
+      cargaTolerada: number;
+      cargaPeso: number;
+      cargaMaximo: number;
+      inflacaoTolerada: number;
+      inflacaoPeso: number;
+      inflacaoMaximo: number;
+      lazerNeutro: number;
+      lazerPeso: number;
+      desigualdadePeso: number;
+      desigualdadeAmbicaoBase: number;
+      desigualdadeAmbicaoPorPonto: number;
+      desigualdadeBonusRicos: number;
+      saudeMaximo: number;
+      saudePeso: number;
+      educacaoMaximo: number;
+      educacaoPeso: number;
+      repressaoPeso: number;
+      barraNeutra: number;
+      casaPeso: number;
+      bensPeso: number;
+      altruismoNeutro: number;
+      temperamentoPeso: number;
+    };
+    protesto: {
+      fatorTrabalho: number;
+      limite: number;
+      expoente: number;
+      chanceMaxima: number;
+      reducaoPorRepressao: number;
+      diasBase: number;
+      diasSorteio: number;
+    };
+    greve: {
+      intervaloDias: number;
+      carenciaDias: number;
+      equipeMinima: number;
+      fracaoProtestando: number;
+      satisfacaoMedia: number;
+      chanceInsatisfacao: number;
+      diasBase: number;
+      diasSorteio: number;
+    };
+    emigracao: {
+      satisfacaoMuitoBaixa: number;
+      recuperacaoPorDia: number;
+      diasParaEmigrar: number;
+      chancePorDia: number;
+    };
+    tensao: {
+      satisfacaoInsatisfeito: number;
+      pesoInsatisfacao: number;
+      insatisfacaoCheia: number;
+      pesoProtesto: number;
+      protestoCheio: number;
+      velocidade: number;
+    };
+    revolta: {
+      tensao: number;
+      diasDeTensao: number;
+      carenciaDias: number;
+      adultosMinimos: number;
+    };
+    revoltaCeder: {
+      fracaoCaixa: number;
+      maximoPorAdulto: number;
+      minimoPorAdulto: number;
+      ganhoSatisfacao: number;
+      tensaoDepois: number;
+      ganhoSemCaixa: number;
+    };
+    revoltaReprimir: {
+      diasSupressao: number;
+      perdaSatisfacao: number;
+    };
+    revoltaDeixarCair: {
+      ganhoSatisfacao: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -1627,6 +1720,99 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       casamentosSempre: n('Primeiros casamentos que viram aviso.', 0, 1000),
       casamentosACada: n('Depois, um aviso a cada tantos casamentos.', 1, 1000),
       divorciosSempre: n('Primeiros divórcios que viram aviso.', 0, 1000),
+    }),
+  }),
+  social: g('Dinâmica social: satisfação, protestos, greves e revolta', {
+    geral: g('Geral', {
+      satisfacaoBase: n('Satisfação de quem não tem nada a favor nem contra.', 0, 100),
+      velocidadeSatisfacao: fracao('Velocidade com que a satisfação caminha para o alvo.'),
+    }),
+    itens: g('De onde vem a satisfação', {
+      fomePorDia: n('Perda por dia sem comer.', 0, 100),
+      fomeMaxima: n('Perda máxima por fome.', 0, 100),
+      desempregoBase: n('Perda inicial por desemprego.', 0, 100),
+      desempregoPorDia: n('Perda extra por dia desempregado.', 0, 10),
+      desempregoMaximo: n('Perda máxima por desemprego.', 0, 100),
+      desempregoComBeneficio: fracao('Parte da perda que resta com benefício social.'),
+      semCasaBase: n('Perda inicial por falta de moradia.', 0, 100),
+      semCasaPorDia: n('Perda extra por dia sem casa.', 0, 10),
+      semCasaMaximo: n('Perda máxima por falta de moradia.', 0, 100),
+      cargaTolerada: fracao('Carga de impostos (parte do PIB) tolerada sem perda.'),
+      cargaPeso: n('Perda por ponto de carga acima do tolerado.', 0, 1000),
+      cargaMaximo: n('Perda máxima por impostos.', 0, 100),
+      inflacaoTolerada: n('Inflação em 12 meses (%) tolerada.', 0, 1000),
+      inflacaoPeso: n('Perda por ponto de inflação acima do tolerado.', 0, 100),
+      inflacaoMaximo: n('Perda máxima por inflação.', 0, 100),
+      lazerNeutro: n('Barra de lazer neutra.', 0, 100),
+      lazerPeso: n('Efeito de cada ponto de lazer acima ou abaixo do neutro.', 0, 10),
+      desigualdadePeso: n('Perda por desigualdade (Gini) dos mais pobres.', 0, 1000),
+      desigualdadeAmbicaoBase: n('Sensibilidade à desigualdade sem ambição.', 0, 10),
+      desigualdadeAmbicaoPorPonto: n('Pontos de ambição para dobrar a sensibilidade.', 1, 10000),
+      desigualdadeBonusRicos: n('Bônus de satisfação dos mais ricos.', 0, 100),
+      saudeMaximo: n('Ganho máximo por investimento em saúde.', 0, 100),
+      saudePeso: n('Ganho por ponto de investimento em saúde.', 0, 10),
+      educacaoMaximo: n('Ganho máximo por investimento em educação.', 0, 100),
+      educacaoPeso: n('Ganho por ponto de investimento em educação.', 0, 10),
+      repressaoPeso: n('Perda por ponto de repressão.', 0, 10),
+      barraNeutra: n('Barra de conforto da casa e de bens considerada neutra.', 0, 100),
+      casaPeso: n('Efeito de cada ponto de conforto da casa.', 0, 10),
+      bensPeso: n('Efeito de cada ponto de roupas e bens.', 0, 10),
+      altruismoNeutro: n('Altruísmo neutro.', 0, 100),
+      temperamentoPeso: n('Efeito do temperamento (altruísmo).', 0, 10),
+    }),
+    protesto: g('Protestos', {
+      fatorTrabalho: fracao('Quanto trabalha quem está protestando.'),
+      limite: n('Satisfação abaixo da qual a pessoa pode protestar.', 1, 100),
+      expoente: n('Expoente da chance de protestar.', 0, 10),
+      chanceMaxima: fracao('Chance diária máxima de protestar.'),
+      reducaoPorRepressao: fracao('Redução da chance com repressão total.'),
+      diasBase: n('Dias de protesto (mínimo).', 0, 365),
+      diasSorteio: n('Dias de protesto sorteados a mais.', 0, 365),
+    }),
+    greve: g('Greves', {
+      intervaloDias: n('As greves são avaliadas a cada tantos dias.', 1, 365),
+      carenciaDias: n('Dias mínimos entre duas greves na mesma empresa.', 0, 3650),
+      equipeMinima: n('Funcionários mínimos para haver greve.', 1, 1000),
+      fracaoProtestando: fracao('Parte da equipe protestando que leva à greve.'),
+      satisfacaoMedia: n('Satisfação média abaixo da qual pode haver greve.', 0, 100),
+      chanceInsatisfacao: fracao('Chance de greve por insatisfação média.'),
+      diasBase: n('Dias de greve (mínimo).', 0, 365),
+      diasSorteio: n('Dias de greve sorteados a mais.', 0, 365),
+    }),
+    emigracao: g('Emigração por desespero', {
+      satisfacaoMuitoBaixa: n('Satisfação abaixo da qual conta dia de desespero.', 0, 100),
+      recuperacaoPorDia: n('Dias de desespero perdidos por dia de alívio.', 0, 100),
+      diasParaEmigrar: n('Dias de desespero para poder emigrar.', 0, 3650),
+      chancePorDia: fracao('Chance diária de emigrar.'),
+    }),
+    tensao: g('Tensão do povo', {
+      satisfacaoInsatisfeito: n('Satisfação abaixo da qual a pessoa conta como insatisfeita.', 0, 100),
+      pesoInsatisfacao: fracao('Peso da insatisfação na tensão.'),
+      insatisfacaoCheia: n('Fração de insatisfeitos que dá tensão cheia.', 0.01, 1),
+      pesoProtesto: fracao('Peso dos protestos na tensão.'),
+      protestoCheio: n('Fração protestando que dá tensão cheia.', 0.01, 1),
+      velocidade: fracao('Velocidade com que a tensão caminha para o alvo.'),
+    }),
+    revolta: g('Revolta popular', {
+      tensao: fracao('Tensão a partir da qual os dias contam para a revolta.'),
+      diasDeTensao: n('Dias seguidos de tensão alta para haver revolta.', 1, 365),
+      carenciaDias: n('Dias mínimos entre duas revoltas.', 0, 3650),
+      adultosMinimos: n('Adultos mínimos para haver revolta.', 1, 100000),
+    }),
+    revoltaCeder: g('Revolta: o governo cede', {
+      fracaoCaixa: fracao('Parte do caixa distribuída.'),
+      maximoPorAdulto: n('Distribuição máxima por adulto.', 0, 100000),
+      minimoPorAdulto: n('Distribuição mínima por adulto para valer a pena.', 0, 100000),
+      ganhoSatisfacao: n('Ganho de satisfação.', 0, 100),
+      tensaoDepois: fracao('Tensão depois de ceder.'),
+      ganhoSemCaixa: n('Ganho de satisfação quando o caixa está vazio.', 0, 100),
+    }),
+    revoltaReprimir: g('Revolta: o governo reprime', {
+      diasSupressao: n('Dias de protestos e greves proibidos.', 0, 3650),
+      perdaSatisfacao: n('Perda de satisfação.', 0, 100),
+    }),
+    revoltaDeixarCair: g('Revolta: o governo cai', {
+      ganhoSatisfacao: n('Ganho de satisfação com o novo governo.', 0, 100),
     }),
   }),
   setores: g('Setores de empresa', {
