@@ -42,7 +42,8 @@ export type SetorEmpresa =
   | 'madeireira'
   | 'marcenaria'
   | 'jornal'
-  | 'radio';
+  | 'radio'
+  | 'seguradora';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -246,6 +247,12 @@ export interface Empresa {
   precoIngresso?: number;
   /** Rádio: anúncios vendidos para empresas no mês (vendasDia conta os do dia). */
   anunciosMes?: number;
+  /** Seguradora: apólice mensal ativa contra quebra/insolvência. */
+  seguroAtivo?: boolean;
+  /** Último prêmio mensal pago pela empresa à seguradora (com imposto, se houver). */
+  seguroPremioMes?: number;
+  /** Último dia em que a empresa acionou o resgate contra falência (carência de 365 dias). */
+  ultimoSinistroDia?: number;
 }
 
 /** Estoque da empresa compradora onde a carga entra quando chega. */
@@ -664,6 +671,53 @@ export interface Cidadao {
   carroDia?: number;
   /** Financiamento do carro no banco. */
   financCarro?: { saldo: number; parcela: number; atraso: number } | null;
+  /** Seguradora: apólice pessoal ativa (desemprego, residencial e vida; não cobre doença nem aposentadoria). */
+  seguroAtivo?: boolean;
+  /** Dias restantes de seguro-desemprego (~70% do último salário por 30 dias). */
+  seguroDesempregoDias?: number;
+  /** Valor diário pago pela seguradora durante o seguro-desemprego. */
+  seguroDesempregoDiario?: number;
+  /** Último salário/renda mensal registrada na apólice pessoal. */
+  ultimoSalarioSegurado?: number;
+  /** Último dia em que o cidadão acionou o seguro-desemprego (carência entre sinistros). */
+  ultimoDesempSeguroDia?: number;
+}
+
+export interface EstatSeguradora {
+  /** Multiplicador dinâmico de risco (1.0 = normal; sobe com sinistros, cai em períodos calmos). */
+  fatorRisco: number;
+  /** Apólices ativas de empresas e cidadãos. */
+  apolicesEmpresas: number;
+  apolicesCidadaos: number;
+  /** Total histórico de empresas salvas da falência por resgate. */
+  empresasSalvas: number;
+  /** Total histórico de sinistros pagos por cobertura (sem doença e sem aposentadoria). */
+  sinistrosDesemprego: number;
+  sinistrosResidenciais: number;
+  sinistrosVida: number;
+  /** Prêmios e indenizações no mês corrente (em acumulação) e no último mês fechado. */
+  premiosCiclo: number;
+  indenizacoesCiclo: number;
+  premiosMes: number;
+  indenizacoesMes: number;
+  /** Acumulado histórico. */
+  premiosTotal: number;
+  indenizacoesTotal: number;
+  /** IOF / imposto sobre seguros arrecadado no ciclo atual e no último mês fechado. */
+  impostoSegurosCiclo: number;
+  impostoSegurosMes: number;
+  /** Sinistralidade do último mês: indenizações / prêmios (%). */
+  sinistralidadePct: number;
+  /** Verdadeiro quando a seguradora quebrou por falta de caixa (prédio com tábuas no mapa). */
+  falida: boolean;
+  /** Dia da última falência da seguradora. */
+  diaFalencia?: number;
+  /** Último dia em que um sinistro foi pago. */
+  ultimoSinistroDia?: number;
+  /** Total histórico de quebras da seguradora. */
+  falenciasSeguradora: number;
+  /** Quantidade de sinistros pagos no ciclo mensal corrente (guia decaimento do risco). */
+  sinistrosNoCiclo: number;
 }
 
 export interface EventoLog {
@@ -1008,6 +1062,8 @@ export interface EstadoSimulacao {
   compradoresUltimaRodada: number;
   /** Snapshots mensais para log de diagnóstico (empresas abertas e falidas no mês). */
   diagNextEmpresaIdMes?: number;
+  /** Indicadores e estado da Seguradora privada da ilha. */
+  seguradora?: EstatSeguradora;
   diagFalenciasMes?: number;
   rotasComerciais: RotaComercial[];
   historico: PontoHistorico[];
@@ -1082,6 +1138,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   marcenaria: ['Marcenaria', 'Móveis Artesanais', 'Carpintaria', 'Oficina da Madeira', 'Movelaria'],
   jornal: ['Gazeta da Ilha', 'Jornal do Povo', 'Diário Econômico', 'Correio da Ilha', 'Folha Livre'],
   radio: ['Rádio da Ilha', 'Rádio Voz Livre', 'Difusora', 'Rádio Cidade', 'Ondas da Serra'],
+  seguradora: ['Seguradora da Ilha', 'Proteção Real', 'Seguro Forte', 'Garantia Mútua', 'Escudo Seguros'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -1153,6 +1210,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   marcenaria: 'Marcenaria / Móveis (Elo 2)',
   jornal: 'Jornal · notícias e vendas (entretenimento)',
   radio: 'Rádio · transmissão e anúncios (entretenimento)',
+  seguradora: 'Seguradora · seguros contra falência e emergências',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -1995,6 +2053,8 @@ function perfilSetor(setor: SetorEmpresa | 'porto'): PerfilSetor {
       return base({ salario: 205, custoAbertura: R.empresas.exportadora.custoAbertura, profissao: 'comerciante', lugar: 'costa' });
     case 'banco':
       return base({ salario: 215, custoAbertura: 220, profissao: 'comerciante', lugar: 'praca' });
+    case 'seguradora':
+      return base({ salario: 145, custoAbertura: 420, profissao: 'comerciante', lugar: 'praca' });
     case 'bar':
       return base({ salario: 185, custoAbertura: Math.round(4.35 * R.lazer.custoObra.bar), profissao: 'comerciante', lugar: 'dono' });
     case 'teatro':
@@ -2016,6 +2076,7 @@ export function ehSetorAgenda(setor: SetorEmpresa): boolean {
     setor === 'concessionaria' ||
     setor === 'exportadora' ||
     setor === 'banco' ||
+    setor === 'seguradora' ||
     setor === 'bar' ||
     setor === 'teatro' ||
     setor === 'jornal' ||
@@ -2072,6 +2133,8 @@ function criarEmpresaBase(
   let pos: { x: number; y: number };
   if (setor === 'banco') {
     pos = locaisCivicos(lerGrade(mundo.mapa)).banco;
+  } else if (setor === 'seguradora') {
+    pos = locaisCivicos(lerGrade(mundo.mapa)).seguradora;
   } else if (setor === 'bar' || setor === 'teatro') {
     pos = noTerreno(mundo, {
       x: Math.max(0.16, Math.min(0.84, dono.homeX + (aleatorio() - 0.5) * 0.14)),
@@ -2108,7 +2171,9 @@ function criarEmpresaBase(
       ? `${pick(PREFIXOS_PORTO)} ${dono.nome.split(' ')[0]}`
       : setor === 'banco'
         ? 'Banco da Ilha'
-        : `${pick(PREFIXOS_EMPRESA[setor])} ${dono.nome.split(' ')[0]}`,
+        : setor === 'seguradora'
+          ? 'Seguradora da Ilha'
+          : `${pick(PREFIXOS_EMPRESA[setor])} ${dono.nome.split(' ')[0]}`,
     setor,
     donoId: dono.id,
     caixa: caixaInicial,
@@ -2162,7 +2227,7 @@ function criarEmpresaBase(
   dono.empresaId = emp.id;
   dono.cargo = 'Dono / CEO';
   dono.salarioMensal = proLabore;
-  if ((setor === 'mercado' || setor === 'banco') && dono.profissao !== 'comerciante') {
+  if ((setor === 'mercado' || setor === 'banco' || setor === 'seguradora') && dono.profissao !== 'comerciante') {
     dono.profissao = 'comerciante';
     dono.aparencia = gerarAparenciaUnica('comerciante');
   }
@@ -2483,6 +2548,42 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
         w.ultimaAcao = `Contratado por ${empBanco.nome} ($${empBanco.salarioBase}/mês)`;
       }
     }
+
+    // Seguradora privada da ilha (nasce em operação no modo estabelecido com reserva técnica inicial)
+    const donoSeg =
+      cidadaos
+        .filter((c) => c.empresaId === null && c.profissao === 'comerciante')
+        .sort((a, b) => b.ambicao + b.dinheiro - (a.ambicao + a.dinheiro))[0] ??
+      cidadaos.find((c) => c.empresaId === null);
+    if (donoSeg) {
+      const escalaSeg = Math.max(0.67, populacao / 60);
+      const reservaSegInit = Math.round(2400 * escalaSeg);
+      const empSeg = criarEmpresaBase(
+        nextEmpresaId++,
+        donoSeg,
+        'seguradora',
+        reservaSegInit,
+        0,
+        { ...mundo, empresas },
+        0,
+        1.0
+      );
+      empresas.push(empSeg);
+      // Em ilhas pequenas (<120 hab) o dono opera a seguradora sozinho para não consumir os prêmios em folha
+      if (populacao >= 120) {
+        const candidatoSeg = cidadaos
+          .filter((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'))
+          .sort((a, b) => (b.profissao === 'comerciante' ? 1 : 0) - (a.profissao === 'comerciante' ? 1 : 0) || b.habilidade - a.habilidade)[0];
+        if (candidatoSeg) {
+          candidatoSeg.empresaId = empSeg.id;
+          candidatoSeg.cargo = 'Operário';
+          candidatoSeg.salarioMensal = empSeg.salarioBase;
+          candidatoSeg.dinheiro += Math.round(empSeg.salarioBase * 0.35);
+          empSeg.funcionariosIds.push(candidatoSeg.id);
+          candidatoSeg.ultimaAcao = `Contratado por ${empSeg.nome} ($${empSeg.salarioBase}/mês)`;
+        }
+      }
+    }
   }
 
   // Initial unemployed job-seekers (~6.7% starting unemployment)
@@ -2667,6 +2768,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     impressaoPendente: 0,
     diasImpressaoRestantes: 0,
     impressaoPorCanal: { politica: 0, social: 0, contratos: 0, credito: 0, obras: 0 },
+    seguradora: criarEstatSeguradoraVazia(),
   };
 
   const dist = recalcularTiersEDistribuicao(estado, false);
@@ -2693,6 +2795,11 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   }
   estado.taxaFecundidadeTotal = calcularTaxaFecundidadeTotal(estado, estado.cidadaos, estado.precoMedioComida, 0);
   criarLazerInicial(estado);
+  if (!sobrev) {
+    // Emissão inicial das apólices elegíveis no dia 0 (sem imprimir dinheiro: só circula caixa existente)
+    const mapInit = new Map<number, Cidadao>(estado.cidadaos.map((c) => [c.id, c]));
+    executarSeguradoraMensal(estado, estado.cidadaos, mapInit, true);
+  }
   estado.diagNextEmpresaIdMes = estado.nextEmpresaId;
   estado.diagFalenciasMes = estado.falencias;
   const dinheiroTotal = cidadaos.reduce((acc, c) => acc + c.dinheiro, 0);
@@ -5139,6 +5246,8 @@ export interface PoliticaFiscal {
   ivaPct: number;
   /** CPMF: % sobre a movimentação das empresas (vendas recebidas e salários pagos). */
   cpmfPct: number;
+  /** IOF / Seguros: % sobre prêmios mensais de seguro pagos por empresas e cidadãos. */
+  iofSegurosPct: number;
   /** Salário mínimo: % do piso de sobrevivência (0 = sem piso legal). */
   salarioMinimoPct: number;
   /** Subsídio da comida: % do preço pago pelo Estado na compra. */
@@ -5155,6 +5264,7 @@ export interface ArrecadacaoFiscal {
   folha: number;
   ir: number;
   cpmf: number;
+  iofSeguros: number;
   subsidioComida: number;
   indenizacoes: number;
   aportesEstatais: number;
@@ -5178,6 +5288,7 @@ export function fiscalPadrao(ivaPct: number): PoliticaFiscal {
     irAltaPct: 0,
     ivaPct,
     cpmfPct: 0,
+    iofSegurosPct: 0,
     salarioMinimoPct: 0,
     subsidioComidaPct: 0,
     indenizacaoPct: R.governo.fiscalPadrao.indenizacaoPct,
@@ -5193,6 +5304,7 @@ export function arrecadacaoFiscalVazia(): ArrecadacaoFiscal {
     folha: 0,
     ir: 0,
     cpmf: 0,
+    iofSeguros: 0,
     subsidioComida: 0,
     indenizacoes: 0,
     aportesEstatais: 0,
@@ -5256,12 +5368,12 @@ function resgatarTesouro(estado: EstadoSimulacao, valor: number): boolean {
 function registrarFiscal(estado: EstadoSimulacao, chave: keyof ArrecadacaoFiscal, valor: number, aoCaixa = true): void {
   if (valor <= 0) return;
   if (!estado.arrecadacaoFiscal) estado.arrecadacaoFiscal = arrecadacaoFiscalVazia();
-  estado.arrecadacaoFiscal[chave] += valor;
+  estado.arrecadacaoFiscal[chave] = (estado.arrecadacaoFiscal[chave] ?? 0) + valor;
   if (aoCaixa) {
     estado.caixaGoverno += valor;
     estado.arrecadacaoCiclo += valor;
   }
-  if (chave === 'igf' || chave === 'lucros' || chave === 'dividendos' || chave === 'folha' || chave === 'ir' || chave === 'cpmf') {
+  if (chave === 'igf' || chave === 'lucros' || chave === 'dividendos' || chave === 'folha' || chave === 'ir' || chave === 'cpmf' || chave === 'iofSeguros') {
     contarImposto(estado, chave, valor);
   }
 }
@@ -5277,6 +5389,7 @@ export type TipoTributo =
   | 'igf'
   | 'heranca'
   | 'cpmf'
+  | 'iofSeguros'
   | 'lazer'
   | 'multas';
 
@@ -5290,6 +5403,7 @@ export const NOMES_TRIBUTO: Record<TipoTributo, string> = {
   igf: 'Grandes fortunas',
   heranca: 'Herança',
   cpmf: 'CPMF',
+  iofSeguros: 'IOF / Seguros',
   lazer: 'Imposto do lazer',
   multas: 'Multas',
 };
@@ -5306,7 +5420,7 @@ export interface Impostometro {
 }
 
 function tributosZerados(): Record<TipoTributo, number> {
-  return { consumo: 0, ir: 0, previdencia: 0, folha: 0, lucros: 0, dividendos: 0, igf: 0, heranca: 0, cpmf: 0, lazer: 0, multas: 0 };
+  return { consumo: 0, ir: 0, previdencia: 0, folha: 0, lucros: 0, dividendos: 0, igf: 0, heranca: 0, cpmf: 0, iofSeguros: 0, lazer: 0, multas: 0 };
 }
 
 export function totalImpostometro(im: Impostometro | undefined): number {
@@ -5409,21 +5523,534 @@ function encerrarEmpresaFiscal(
   for (const fid of emp.funcionariosIds) {
     const f = porId.get(fid);
     if (!f) continue;
+    const salAntes = f.salarioMensal;
     f.empresaId = null;
     f.cargo = 'Desempregado';
     f.diasDesempregado = 0;
     f.adiantamentoCiclo = 0;
     f.salarioMensal = 0;
     f.ultimaAcao = `Desempregado: ${emp.nome} fechou as portas`;
+    if (emp.setor !== 'seguradora') {
+      acionarSeguroDesemprego(estado, f, salAntes, `Desempregado: ${emp.nome} fechou as portas`);
+    }
   }
   emp.funcionariosIds = [];
   emp.ativa = false;
+  if (emp.setor === 'seguradora') {
+    cancelarTodasApolices(estado);
+    const st = estatSeguradoraDe(estado);
+    st.falida = true;
+    st.diaFalencia = estado.dia;
+    st.falenciasSeguradora += 1;
+  }
   if (dono) {
+    const salDono = dono.salarioMensal;
     dono.empresaId = null;
     dono.cargo = 'Desempregado';
     dono.diasDesempregado = 0;
     dono.adiantamentoCiclo = 0;
     dono.salarioMensal = 0;
+    if (emp.setor !== 'seguradora') {
+      acionarSeguroDesemprego(estado, dono, salDono, `Encerrou ${emp.nome}`);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEGURADORA PRIVADA — amortecedor de crises e circulação de dinheiro parado
+// Cobre: insolvência empresarial (1x/365d), seguro-desemprego (70% por 30d),
+// seguro residencial (reparo pago a construtora/artesão) e auxílio-família (vida).
+// NÃO cobre aposentadoria (previdência) nem doenças (motor desativado).
+// ─────────────────────────────────────────────────────────────────────────────
+const CARENCIA_RESGATE_EMPRESA_DIAS = 365;
+const CARENCIA_DESEMPREGO_CIDADAO_DIAS = 120;
+const REABERTURA_SEGURADORA_DIAS = 180;
+
+export function criarEstatSeguradoraVazia(): EstatSeguradora {
+  return {
+    fatorRisco: 1.0,
+    apolicesEmpresas: 0,
+    apolicesCidadaos: 0,
+    empresasSalvas: 0,
+    sinistrosDesemprego: 0,
+    sinistrosResidenciais: 0,
+    sinistrosVida: 0,
+    premiosCiclo: 0,
+    indenizacoesCiclo: 0,
+    premiosMes: 0,
+    indenizacoesMes: 0,
+    premiosTotal: 0,
+    indenizacoesTotal: 0,
+    impostoSegurosCiclo: 0,
+    impostoSegurosMes: 0,
+    sinistralidadePct: 0,
+    falida: false,
+    falenciasSeguradora: 0,
+    sinistrosNoCiclo: 0,
+  };
+}
+
+export function estatSeguradoraDe(estado: EstadoSimulacao): EstatSeguradora {
+  if (!estado.seguradora) estado.seguradora = criarEstatSeguradoraVazia();
+  return estado.seguradora;
+}
+
+export function seguradoraAtivaDe(estado: EstadoSimulacao): Empresa | undefined {
+  return estado.empresas.find((e) => e.ativa && e.setor === 'seguradora');
+}
+
+function cancelarTodasApolices(estado: EstadoSimulacao): void {
+  for (const e of estado.empresas) {
+    e.seguroAtivo = false;
+    e.seguroPremioMes = 0;
+  }
+  for (const c of estado.cidadaos) {
+    c.seguroAtivo = false;
+    c.seguroDesempregoDias = 0;
+    c.seguroDesempregoDiario = 0;
+  }
+  const st = estatSeguradoraDe(estado);
+  st.apolicesEmpresas = 0;
+  st.apolicesCidadaos = 0;
+}
+
+/** Falência sistêmica da seguradora: encerra operações, cancela todas as apólices e emite alerta grave. */
+export function falirSeguradora(
+  estado: EstadoSimulacao,
+  vivosById: Map<number, Cidadao>,
+  motivo: string
+): void {
+  const seg = seguradoraAtivaDe(estado);
+  const st = estatSeguradoraDe(estado);
+  const nomeSeg = seg?.nome ?? 'Seguradora da Ilha';
+  if (seg) {
+    contarFechamento(estado, 'falencia_seguradora', seg);
+    seg.ativa = false;
+    estado.falencias += 1;
+    const pagoBanco = Math.min(Math.max(0, seg.caixa), seg.dividaBanco);
+    estado.reservaBanco += pagoBanco;
+    const sobra = Math.max(0, seg.caixa - pagoBanco);
+    const dono = vivosById.get(seg.donoId);
+    if (dono && sobra > 0) {
+      dono.dinheiro += sobra;
+      dono.totalGanho += sobra;
+    }
+    seg.caixa = 0;
+    seg.dividaBanco = 0;
+    for (const fid of seg.funcionariosIds) {
+      const f = vivosById.get(fid);
+      if (!f) continue;
+      f.empresaId = null;
+      f.cargo = 'Desempregado';
+      f.diasDesempregado = 0;
+      f.adiantamentoCiclo = 0;
+      f.salarioMensal = 0;
+      f.ultimaAcao = `Desempregado após colapso de ${nomeSeg}`;
+    }
+    seg.funcionariosIds = [];
+    if (dono) {
+      dono.empresaId = null;
+      dono.cargo = 'Desempregado';
+      dono.diasDesempregado = 0;
+      dono.adiantamentoCiclo = 0;
+      dono.salarioMensal = 0;
+      dono.ultimaAcao = `Faliu com ${nomeSeg}`;
+    }
+  }
+  cancelarTodasApolices(estado);
+  st.falida = true;
+  st.diaFalencia = estado.dia;
+  st.falenciasSeguradora += 1;
+  adicionarLog(
+    estado,
+    'crise',
+    `Dia ${estado.dia}: COLAPSO DA SEGURADORA — ${nomeSeg} faliu (${motivo}). Todas as apólices ativas foram canceladas!`
+  );
+}
+
+function tentarPagarSinistro(
+  estado: EstadoSimulacao,
+  seg: Empresa | undefined,
+  valor: number,
+  vivosById: Map<number, Cidadao>,
+  motivoFalencia: string
+): boolean {
+  if (!seg || !seg.ativa || !(valor > 0)) return false;
+  if (seg.estatal && seg.caixa < valor) {
+    const falta = valor - seg.caixa;
+    if (resgatarTesouro(estado, falta)) {
+      estado.caixaGoverno -= falta;
+      registrarFiscal(estado, 'aportesEstatais', falta, false);
+      seg.caixa += falta;
+    }
+  }
+  if (seg.caixa >= valor) {
+    seg.caixa -= valor;
+    const st = estatSeguradoraDe(estado);
+    st.indenizacoesCiclo += valor;
+    st.indenizacoesTotal += valor;
+    st.ultimoSinistroDia = estado.dia;
+    st.sinistrosNoCiclo += 1;
+    return true;
+  }
+  falirSeguradora(estado, vivosById, motivoFalencia);
+  return false;
+}
+
+/** Cobrança/renovação mensal de apólices empresariais e pessoais + decaimento de risco em períodos calmos. */
+function executarSeguradoraMensal(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  vivosById: Map<number, Cidadao>,
+  inicial = false
+): void {
+  const st = estatSeguradoraDe(estado);
+  if (!inicial) {
+    st.premiosMes = Number(st.premiosCiclo.toFixed(2));
+    st.indenizacoesMes = Number(st.indenizacoesCiclo.toFixed(2));
+    st.impostoSegurosMes = Number(st.impostoSegurosCiclo.toFixed(2));
+    st.sinistralidadePct =
+      st.premiosCiclo > 0
+        ? Number(Math.min(999, (st.indenizacoesCiclo / st.premiosCiclo) * 100).toFixed(1))
+        : st.indenizacoesCiclo > 0
+          ? 100
+          : 0;
+    st.premiosCiclo = 0;
+    st.indenizacoesCiclo = 0;
+    st.impostoSegurosCiclo = 0;
+  }
+
+  const seg = seguradoraAtivaDe(estado);
+  if (!seg) {
+    cancelarTodasApolices(estado);
+    return;
+  }
+  st.falida = false;
+
+  if (!inicial) {
+    if (st.sinistrosNoCiclo === 0) {
+      st.fatorRisco = Number(Math.max(1.0, st.fatorRisco - 0.08).toFixed(2));
+    } else if (st.sinistralidadePct < 55) {
+      st.fatorRisco = Number(Math.max(1.0, st.fatorRisco - 0.06).toFixed(2));
+    } else if (st.sinistralidadePct < 75) {
+      st.fatorRisco = Number(Math.max(1.0, st.fatorRisco - 0.03).toFixed(2));
+    }
+    st.sinistrosNoCiclo = 0;
+  }
+
+  const fisc = fiscalAvancado(estado);
+  const aliqIof = fisc ? Math.max(0, (fisc.iofSegurosPct ?? 0) / 100) : 0;
+  const encargoFolha = fisc ? fisc.folhaPct / 100 : 0;
+  const precoComida = Math.max(0.5, estado.precoMedioComida || precoComidaRef());
+
+  let apolicesEmp = 0;
+  for (const emp of estado.empresas) {
+    if (!emp.ativa || emp.estatal || emp.setor === 'seguradora' || emp.setor === 'banco') {
+      emp.seguroAtivo = false;
+      emp.seguroPremioMes = 0;
+      continue;
+    }
+    const folha = emp.funcionariosIds.reduce((s, fid) => s + (vivosById.get(fid)?.salarioMensal ?? 0), 0);
+    const baseCusto = folha * (1 + encargoFolha) + (emp.proLabore || emp.salarioBase * 1.5) + (emp.custoAdminMensal || 0);
+    const agravoPrejuizo = emp.ciclosPrejuizo >= 1 ? 1.25 : 1.0;
+    const premioBase = Math.max(10, baseCusto * 0.045 * st.fatorRisco * agravoPrejuizo);
+    const iof = premioBase * aliqIof;
+    const total = premioBase + iof;
+    // Empresa contrata/renova automaticamente se tiver caixa confortável (> 5x o prêmio mensal)
+    if (emp.caixa > total * 5) {
+      emp.caixa -= total;
+      seg.caixa += premioBase;
+      seg.receitaCiclo += premioBase;
+      seg.vendasDia += 1;
+      if (iof > 0) {
+        registrarFiscal(estado, 'iofSeguros', iof);
+        st.impostoSegurosCiclo += iof;
+      }
+      emp.seguroAtivo = true;
+      emp.seguroPremioMes = Number(total.toFixed(2));
+      st.premiosCiclo += premioBase;
+      st.premiosTotal += premioBase;
+      apolicesEmp += 1;
+    } else {
+      emp.seguroAtivo = false;
+      emp.seguroPremioMes = 0;
+    }
+  }
+
+  let apolicesCid = 0;
+  const salRef = Math.max(60, estado.salarioMedioPrivado || 195);
+  for (const c of vivos) {
+    const aposentado = c.idadeDias >= 65 * 365 && c.empresaId === null;
+    if (
+      c.idadeDias < 16 * 365 ||
+      aposentado ||
+      c.cargo === 'Desempregado' ||
+      c.diasSemComer > 0
+    ) {
+      c.seguroAtivo = false;
+      continue;
+    }
+    const rendaRef =
+      c.salarioMensal > 0
+        ? c.salarioMensal
+        : Math.max(salRef * 0.5, c.rendaAutonomaUltimoMes || c.rendaAutonomaCiclo || 0);
+    const premioBase = limitar(rendaRef * 0.028 * st.fatorRisco, 3.0, 42 * st.fatorRisco);
+    const iof = premioBase * aliqIof;
+    const total = premioBase + iof;
+    // Barato e atraente (~2,8% do salário base): desiste se risco+IOF passar de 12% da renda
+    const reservaMin = Math.max(18, precoComida * 10 + total * 2.5);
+    if (total <= rendaRef * 0.12 && c.dinheiro > reservaMin) {
+      c.dinheiro -= total;
+      c.totalGasto += total;
+      if (!inicial) registrarGasto(estado, 'servicos', total);
+      seg.caixa += premioBase;
+      seg.receitaCiclo += premioBase;
+      seg.vendasDia += 1;
+      if (iof > 0) {
+        registrarFiscal(estado, 'iofSeguros', iof);
+        st.impostoSegurosCiclo += iof;
+      }
+      c.seguroAtivo = true;
+      c.ultimoSalarioSegurado = Math.round(rendaRef);
+      st.premiosCiclo += premioBase;
+      st.premiosTotal += premioBase;
+      apolicesCid += 1;
+    } else {
+      c.seguroAtivo = false;
+    }
+  }
+
+  st.apolicesEmpresas = apolicesEmp;
+  st.apolicesCidadaos = apolicesCid;
+  if (inicial) {
+    st.premiosMes = Number(st.premiosCiclo.toFixed(2));
+    st.premiosCiclo = 0;
+  }
+  const capApolices = Math.max(1, (seg.funcionariosIds.length + 1) * 35);
+  seg.ocupacaoServico = Math.min(1, (apolicesEmp + apolicesCid) / capApolices);
+  seg.demandaReprimidaServico = Math.max(0, apolicesEmp + apolicesCid - capApolices);
+}
+
+/**
+ * Gatilho corporativo: antes de uma empresa falir e fechar, aciona o seguro contra insolvência.
+ * Injeta ~20 dias de folha + custos básicos. Carência de 365 dias por empresa.
+ */
+function tentarResgateSeguradora(
+  estado: EstadoSimulacao,
+  emp: Empresa,
+  vivosById: Map<number, Cidadao>
+): boolean {
+  if (!emp.seguroAtivo || emp.estatal || emp.setor === 'banco' || emp.setor === 'seguradora') return false;
+  if (emp.ultimoSinistroDia !== undefined && estado.dia - emp.ultimoSinistroDia < CARENCIA_RESGATE_EMPRESA_DIAS) {
+    return false;
+  }
+  const seg = seguradoraAtivaDe(estado);
+  if (!seg) return false;
+  const fisc = fiscalAvancado(estado);
+  const encargo = fisc ? fisc.folhaPct / 100 : 0;
+  const folha = emp.funcionariosIds.reduce((s, fid) => s + (vivosById.get(fid)?.salarioMensal ?? 0), 0);
+  const custoMensal = folha * (1 + encargo) + (emp.proLabore || emp.salarioBase * 1.5) + (emp.custoAdminMensal || 0);
+  const resgate = Math.round(Math.max(85, (custoMensal * 20) / 30));
+  const pago = tentarPagarSinistro(
+    estado,
+    seg,
+    resgate,
+    vivosById,
+    `sem saldo para resgatar ${emp.nome} ($${resgate})`
+  );
+  if (!pago) return false;
+  emp.caixa += resgate;
+  emp.ciclosPrejuizo = 0;
+  emp.mesesSemPagarJuros = 0;
+  emp.ultimoSinistroDia = estado.dia;
+  const st = estatSeguradoraDe(estado);
+  st.empresasSalvas += 1;
+  st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.16).toFixed(2));
+  adicionarLog(
+    estado,
+    'empresa',
+    `Dia ${estado.dia}: SEGURO — ${seg.nome} salvou ${emp.nome} da falência com resgate de $${resgate} (carência de ${CARENCIA_RESGATE_EMPRESA_DIAS} dias).`
+  );
+  return true;
+}
+
+/** Ativa seguro-desemprego (~70% do último salário por 30 dias) ao demitir/fechar empresa. */
+function acionarSeguroDesemprego(
+  estado: EstadoSimulacao,
+  c: Cidadao,
+  ultimoSalario: number,
+  motivo: string
+): void {
+  if (!c.seguroAtivo || c.idadeDias < 16 * 365 || c.idadeDias >= 65 * 365) return;
+  if (c.ultimoDesempSeguroDia !== undefined && estado.dia - c.ultimoDesempSeguroDia < CARENCIA_DESEMPREGO_CIDADAO_DIAS) {
+    return;
+  }
+  const seg = seguradoraAtivaDe(estado);
+  if (!seg) return;
+  const baseSal = Math.max(ultimoSalario || 0, c.ultimoSalarioSegurado || 0);
+  if (baseSal <= 0) return;
+  const beneficioMensal = baseSal * 0.7;
+  const diario = Number((beneficioMensal / 30).toFixed(2));
+  if ((c.seguroDesempregoDias ?? 0) > 0 && (c.seguroDesempregoDiario ?? 0) >= diario) return;
+  c.seguroDesempregoDias = 30;
+  c.seguroDesempregoDiario = diario;
+  c.ultimoSalarioSegurado = Math.round(baseSal);
+  c.ultimoDesempSeguroDia = estado.dia;
+  c.ultimaAcao = `${motivo} · seguro-desemprego ($${Math.round(beneficioMensal)}/30d)`;
+  const st = estatSeguradoraDe(estado);
+  st.sinistrosDesemprego += 1;
+  st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.015).toFixed(2));
+}
+
+/** Auxílio-família / seguro de vida: se um trabalhador segurado morre com dependentes vivos. */
+function acionarSeguroVida(
+  estado: EstadoSimulacao,
+  falecido: Cidadao,
+  herdeiros: Cidadao[],
+  survById: Map<number, Cidadao>
+): void {
+  if (!falecido.seguroAtivo || falecido.idadeDias < 16 * 365) return;
+  if (falecido.idadeDias >= 65 * 365 && falecido.empresaId === null && falecido.cargo !== 'Autônomo') return;
+  const seg = seguradoraAtivaDe(estado);
+  if (!seg) return;
+  // Dependentes: cônjuge/filhos vivos ou demais moradores da mesma casa
+  let dependentes = herdeiros.filter((h) => h.vivo && h.id !== falecido.id);
+  if (dependentes.length === 0 && falecido.casaId != null && estado.casas) {
+    const casa = estado.casas.find((h) => h.id === falecido.casaId);
+    if (casa) {
+      dependentes = casa.moradoresIds
+        .map((id) => survById.get(id))
+        .filter((m): m is Cidadao => Boolean(m && m.vivo && m.id !== falecido.id));
+    }
+  }
+  if (dependentes.length === 0) return;
+  const baseSal = Math.max(falecido.ultimoSalarioSegurado || 0, falecido.salarioMensal || 0, estado.salarioMedioPrivado || 195);
+  const indenizacao = Math.round(Math.max(100, baseSal * 1.5));
+  const pago = tentarPagarSinistro(
+    estado,
+    seg,
+    indenizacao,
+    survById,
+    `sem saldo para auxílio-família de ${falecido.nome} ($${indenizacao})`
+  );
+  if (!pago) return;
+  const cota = indenizacao / dependentes.length;
+  for (const dep of dependentes) {
+    dep.dinheiro += cota;
+    dep.totalGanho += cota;
+  }
+  const st = estatSeguradoraDe(estado);
+  st.sinistrosVida += 1;
+  st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.06).toFixed(2));
+  adicionarLog(
+    estado,
+    'social',
+    `Dia ${estado.dia}: SEGURO DE VIDA — ${seg.nome} pagou $${indenizacao} de auxílio-família aos dependentes de ${falecido.nome}.`
+  );
+}
+
+/** Rotina diária da seguradora: paga parcelas do seguro-desemprego e cobre reparos residenciais pesados. */
+function executarSeguradoraDiario(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  vivosById: Map<number, Cidadao>
+): void {
+  const seg = seguradoraAtivaDe(estado);
+
+  // 1. Parcela diária do seguro-desemprego (pára assim que o cidadão consegue outro emprego)
+  for (const c of vivos) {
+    const dias = c.seguroDesempregoDias ?? 0;
+    if (dias <= 0) continue;
+    if (c.cargo !== 'Desempregado') {
+      c.seguroDesempregoDias = 0;
+      c.seguroDesempregoDiario = 0;
+      continue;
+    }
+    if (!seg || !seg.ativa) {
+      c.seguroDesempregoDias = 0;
+      c.seguroDesempregoDiario = 0;
+      continue;
+    }
+    const parcela = Math.max(0, c.seguroDesempregoDiario ?? 0);
+    if (parcela > 0) {
+      if (
+        tentarPagarSinistro(
+          estado,
+          seg,
+          parcela,
+          vivosById,
+          `sem saldo para seguro-desemprego de ${c.nome}`
+        )
+      ) {
+        c.dinheiro += parcela;
+        c.totalGanho += parcela;
+        c.seguroDesempregoDias = dias - 1;
+        if (c.seguroDesempregoDias <= 0) c.seguroDesempregoDiario = 0;
+      } else {
+        return; // Seguradora acabou de falir e cancelou todas as apólices
+      }
+    } else {
+      c.seguroDesempregoDias = 0;
+    }
+  }
+
+  // 2. Seguro Residencial: reparo pesado / avaria climática ou de crise pago a construtora ou artesão
+  if (!seg || !seg.ativa || !estado.casas || estado.casas.length === 0) return;
+  const emCrise =
+    estado.congelamentoAtivo ||
+    estado.aliquotaImposto >= 50 ||
+    estado.dia - (estado.diaUltimaRevolta ?? -999) < 30;
+  const chanceCasaDia = emCrise ? 0.0045 : 0.001;
+  const escalaPreco = limitar(precoRefNaoComida(estado.precoMedioComida || precoComidaRef()) / 4.4, 0.8, 4);
+  const construtoras = estado.empresas
+    .filter((e) => e.ativa && e.setor === 'construtora')
+    .sort((a, b) => a.precoFator - b.precoFator);
+  const artesaos = vivos.filter(
+    (x) => x.profissao === 'artesao' && x.empresaId === null && x.cargo === 'Autônomo' && x.idadeDias >= 16 * 365
+  );
+  if (construtoras.length === 0 && artesaos.length === 0) return;
+
+  for (const casa of estado.casas) {
+    if (!seg.ativa) break;
+    if (casa.nivel < 1 || casa.donoId === null) continue;
+    const dono = vivosById.get(casa.donoId);
+    if (!dono || !dono.seguroAtivo) continue;
+    if (aleatorio() >= chanceCasaDia) continue;
+
+    const custoReparo = Math.round((18 + casa.nivel * 14) * escalaPreco);
+    const pago = tentarPagarSinistro(
+      estado,
+      seg,
+      custoReparo,
+      vivosById,
+      `sem saldo para sinistro residencial na casa de ${dono.nome} ($${custoReparo})`
+    );
+    if (!pago) break;
+
+    let prestadorNome = '';
+    if (construtoras.length > 0) {
+      const cons = construtoras[Math.floor(aleatorio() * Math.min(2, construtoras.length))];
+      cons.caixa += custoReparo;
+      cons.receitaCiclo += custoReparo;
+      cons.vendasDia += 1;
+      prestadorNome = cons.nome;
+    } else {
+      const art = artesaos[Math.floor(aleatorio() * artesaos.length)];
+      art.dinheiro += custoReparo;
+      art.totalGanho += custoReparo;
+      art.rendaAutonomaCiclo += custoReparo;
+      art.vendeuHoje += 1;
+      prestadorNome = art.nome;
+    }
+    dono.necMoradia = Math.min(dono.tetoMoradia ?? 80, (dono.necMoradia ?? 60) + 22);
+    const st = estatSeguradoraDe(estado);
+    st.sinistrosResidenciais += 1;
+    st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.02).toFixed(2));
+    adicionarLog(
+      estado,
+      'construcao',
+      `Dia ${estado.dia}: SEGURO RESIDENCIAL — ${seg.nome} cobriu reparo de $${custoReparo} na casa de ${dono.nome} (pago a ${prestadorNome}).`
+    );
   }
 }
 
@@ -9455,8 +10082,13 @@ function executarUmDiaMutavel(
   let somaAtacadoUn = 0;
 
   // Order Food from Padarias
+  const demandaRealPorMercado =
+    vivos.length / Math.max(1, lojasEmpresas.length + lojistasAutonomos.length * 0.25);
   for (const loja of lojasEmpresas) {
-    const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
+    // Evita escassez artificial na prateleira quando há comerciantes autônomos inativos e padarias cheias
+    const basePedido = Math.max(demandaRealPorMercado, loja.vendasMediaDia ?? 0);
+    const fatorReposicao = loja.encalheDias === 0 && loja.estoqueProduto < 2 ? 1.5 : 1.3;
+    const alvoPrateleira = Math.max(14, Math.round(basePedido * fatorReposicao * infraFator));
     const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto - emTransitoDe(loja, 'estoqueProduto') * 0.5));
     // Sob congelamento, repor no prejuízo é uma decisão do dono: aceita hoje com chance = viabilidade
     const lojaAceitaPrejuizo = aleatorio() < viabilidadeCongelamento;
@@ -9706,15 +10338,23 @@ function executarUmDiaMutavel(
     imposto: number;
   }
 
+  // Seguradora (rotina diária): paga seguro-desemprego ANTES das compras de comida e cobre reparos residenciais
+  executarSeguradoraDiario(estado, vivos, vivosById);
+
   const vendedoresVarejo: VendedorVarejo[] = [];
 
   for (const loja of lojasEmpresas) {
     if (loja.estoqueProduto < 1) continue;
     const dono = vivosById.get(loja.donoId);
     if (!dono) continue;
-    const vendasEspLoja = Math.max(loja.vendasMediaDia ?? 0, 0.5 * demandaPorLojaDia, 1);
-    const custoTotalLoja =
-      loja.custoUnitario + custoFixoPorUnidade(estado, loja, vendasEspLoja, vivosById, true);
+    // Rateio competitivo de custo fixo: evita espiral de custo-mais-margem quando a loja tem equipe ociosa
+    // ou movimento dividido entre muitos mercados, e divide a estrutura com a venda de bens manufaturados.
+    const vendasNormaisLoja = Math.max(loja.vendasMediaDia ?? 0, demandaPorLojaDia, 18);
+    const pesoComida = loja.estoqueBens >= 1 ? 0.65 : 0.85;
+    const custoFixoBruto =
+      custoFixoPorUnidade(estado, loja, vendasNormaisLoja, vivosById, true) * pesoComida;
+    const custoFixoAlocado = Math.min(custoFixoBruto, Math.max(0.35, loja.custoUnitario * 0.55));
+    const custoTotalLoja = loja.custoUnitario + custoFixoAlocado;
     const calc = calcularPrecoComImposto(custoTotalLoja, loja.margemLucro, estado.aliquotaImposto);
     const precoFinal = estado.congelamentoAtivo ? Math.min(calc.precoVenda, estado.precoTeto) : calc.precoVenda;
     const taxa = Math.max(0, estado.aliquotaImposto / 100);
@@ -10128,6 +10768,7 @@ function executarUmDiaMutavel(
         vb.empresa.caixa += vb.baseSemImposto;
         vb.empresa.receitaCiclo += vb.baseSemImposto;
         vb.empresa.estoqueBens = Math.max(0, vb.empresa.estoqueBens - 1);
+        vb.empresa.vendasDia += 1;
       } else {
         vb.agente.dinheiro += vb.baseSemImposto;
         vb.agente.totalGanho += vb.baseSemImposto;
@@ -10238,6 +10879,7 @@ function executarUmDiaMutavel(
           func.adiantamentoCiclo += vale;
           func.ultimaAcao = `Recebeu vale emergencial de $${vale.toFixed(0)} de ${emp.nome}`;
         } else if (func.diasSemComer >= 2) {
+          const salFuncAntes = func.salarioMensal;
           saidas.push(fid);
           func.empresaId = null;
           func.adiantamentoCiclo = 0;
@@ -10256,6 +10898,9 @@ function executarUmDiaMutavel(
             func.cargo = 'Desempregado';
             func.diasDesempregado = 0;
             func.ultimaAcao = `Deixou ${emp.nome} sem caixa e foi procurar outro emprego`;
+            if (emp.setor !== 'seguradora') {
+              acionarSeguroDesemprego(estado, func, salFuncAntes, `Deixou ${emp.nome} sem caixa`);
+            }
           }
         }
       }
@@ -10288,7 +10933,19 @@ function executarUmDiaMutavel(
         dono.dinheiro += proVale;
         dono.totalGanho += proVale;
         dono.adiantamentoCiclo += proVale;
+      } else if (dono.diasSemComer >= 2 && emp.setor === 'seguradora') {
+        falirSeguradora(estado, vivosById, 'sem caixa operacional para manter as portas abertas');
       } else if (dono.diasSemComer >= 2 && emp.setor !== 'banco') {
+        if (tentarResgateSeguradora(estado, emp, vivosById)) {
+          const proVale = Math.min(avgPriceTemp * 3.0, emp.caixa * 0.25);
+          if (proVale > 0) {
+            emp.caixa -= proVale;
+            dono.dinheiro += proVale;
+            dono.totalGanho += proVale;
+            dono.adiantamentoCiclo += proVale;
+          }
+          continue;
+        }
         contarFechamento(estado, 'dono_sem_comer', emp);
         emp.ativa = false;
         estado.falencias += 1;
@@ -10303,6 +10960,7 @@ function executarUmDiaMutavel(
           emp.caixa = 0;
         }
         emp.dividaBanco = 0;
+        const salDonoAntes = dono.salarioMensal;
         dono.empresaId = null;
         dono.adiantamentoCiclo = 0;
         dono.salarioMensal = 0;
@@ -10319,16 +10977,19 @@ function executarUmDiaMutavel(
           dono.cargo = 'Desempregado';
           dono.diasDesempregado = 0;
           dono.ultimaAcao = `Encerrou ${emp.nome} sem caixa e foi procurar emprego`;
+          acionarSeguroDesemprego(estado, dono, salDonoAntes, `Encerrou ${emp.nome} sem caixa`);
         }
         for (const fid of emp.funcionariosIds) {
           const f = vivosById.get(fid);
           if (f) {
+            const salFuncAntes = f.salarioMensal;
             f.empresaId = null;
             f.cargo = 'Desempregado';
             f.diasDesempregado = 0;
             f.adiantamentoCiclo = 0;
             f.salarioMensal = 0;
             f.ultimaAcao = `Desempregado após fechamento de ${emp.nome}`;
+            acionarSeguroDesemprego(estado, f, salFuncAntes, `Desempregado após fechamento de ${emp.nome}`);
           }
         }
         emp.funcionariosIds = [];
@@ -10825,6 +11486,7 @@ function executarUmDiaMutavel(
         funcsAtivos.length > 0 &&
         !emp.estatal &&
         emp.setor !== 'banco' &&
+        emp.setor !== 'seguradora' &&
         ((emp.encalheDias >= 3 &&
           (emp.receitaUltimoCiclo < somaSalarios * 1.65 || aleatorio() < pressaoFiscal)) ||
           (aleatorio() < pressaoFiscal * pressaoFiscal &&
@@ -10834,6 +11496,7 @@ function executarUmDiaMutavel(
         funcsAtivos.sort((a, b) => a.esforco + a.habilidade - (b.esforco + b.habilidade));
         for (let k = 0; k < cortados && funcsAtivos.length > 0; k++) {
           const dm = funcsAtivos.shift()!;
+          const salDmAntes = dm.salarioMensal;
           somaSalarios -= Math.max(0, dm.salarioMensal - dm.adiantamentoCiclo) * (1 + encargoFolha);
           dm.empresaId = null;
           dm.cargo = 'Desempregado';
@@ -10841,6 +11504,7 @@ function executarUmDiaMutavel(
           dm.adiantamentoCiclo = 0;
           dm.salarioMensal = 0;
           dm.ultimaAcao = `Demitido por estoque encalhado em ${emp.nome}`;
+          acionarSeguroDesemprego(estado, dm, salDmAntes, `Demitido por estoque encalhado em ${emp.nome}`);
           contarFechamento(estado, 'DEM_encalhe_ou_fiscal');
         }
         emp.funcionariosIds = funcsAtivos.map((f) => f.id);
@@ -10877,6 +11541,7 @@ function executarUmDiaMutavel(
           let demitidos = 0;
           while (emp.caixa < somaSalarios && funcsAtivos.length > 0) {
             const dem = funcsAtivos.shift()!;
+            const salDemAntes = dem.salarioMensal;
             somaSalarios -= Math.max(0, dem.salarioMensal - dem.adiantamentoCiclo) * (1 + encargoFolha);
             dem.empresaId = null;
             dem.cargo = 'Desempregado';
@@ -10884,6 +11549,9 @@ function executarUmDiaMutavel(
             dem.adiantamentoCiclo = 0;
             dem.salarioMensal = 0;
             dem.ultimaAcao = `Demitido por falta de caixa em ${emp.nome}`;
+            if (emp.setor !== 'seguradora') {
+              acionarSeguroDesemprego(estado, dem, salDemAntes, `Demitido por falta de caixa em ${emp.nome}`);
+            }
             contarFechamento(estado, 'DEM_falta_caixa_folha');
             demitidos += 1;
           }
@@ -10899,14 +11567,24 @@ function executarUmDiaMutavel(
         }
       }
 
+      // Insolvência própria da seguradora (sem caixa para folha após prejuízos seguidos)
+      if (!emp.estatal && emp.setor === 'seguradora' && emp.ciclosPrejuizo >= 4 && emp.caixa < somaSalarios + emp.salarioBase * 0.5) {
+        falirSeguradora(estado, vivosById, '4 meses seguidos no vermelho e sem reserva');
+        continue;
+      }
+
       // Falência por dívida: sem caixa nem estoque, ou 6 meses seguidos sem pagar o juro do banco (a dívida
       // só crescia no papel). Sem a segunda regra, a empresa zumbi devia trilhões e o banco contava isso como ativo.
       const dividaImpagavel = emp.dividaBanco > 0 && (emp.mesesSemPagarJuros ?? 0) >= R.banco.mesesSemPagarJurosFalencia;
       if (
         !emp.estatal &&
         emp.setor !== 'banco' &&
+        emp.setor !== 'seguradora' &&
         ((emp.caixa < 12 && emp.dividaBanco > 0 && emp.ciclosPrejuizo >= 2 && emp.estoqueProduto < 3) || dividaImpagavel)
       ) {
+        // Antes de falir e virar ruína, aciona a apólice empresarial contra insolvência (se ativa e fora da carência de 365d).
+        // Se for resgatada, segue para pagar a folha com o dinheiro do resgate.
+        if (!tentarResgateSeguradora(estado, emp, vivosById)) {
         contarFechamento(estado, 'falencia_divida', emp);
         emp.ativa = false;
         estado.falencias += 1;
@@ -10932,20 +11610,24 @@ function executarUmDiaMutavel(
           }
           dono.nivelCasa = Math.min(dono.nivelCasa, 1) as NivelCasa;
         }
+        const salDonoAntes = dono.salarioMensal;
         dono.empresaId = null;
         dono.cargo = 'Desempregado';
         dono.diasDesempregado = 0;
         dono.adiantamentoCiclo = 0;
         dono.salarioMensal = 0;
         dono.ultimaAcao = `Faliu com ${emp.nome} e voltou à base`;
+        acionarSeguroDesemprego(estado, dono, salDonoAntes, `Faliu com ${emp.nome}`);
 
         for (const f of funcsAtivos) {
+          const salFuncAntes = f.salarioMensal;
           f.empresaId = null;
           f.cargo = 'Desempregado';
           f.diasDesempregado = 0;
           f.adiantamentoCiclo = 0;
           f.salarioMensal = 0;
           f.ultimaAcao = `Desempregado após falência de ${emp.nome}`;
+          acionarSeguroDesemprego(estado, f, salFuncAntes, `Desempregado após falência de ${emp.nome}`);
         }
         emp.funcionariosIds = [];
         adicionarLog(
@@ -10956,6 +11638,7 @@ function executarUmDiaMutavel(
             : `Dia ${estado.dia}: FALÊNCIA — ${emp.nome} encerrou atividades; funcionários ficaram desempregados.`
         );
         continue;
+        }
       }
 
       // Lazer: 4 meses no vermelho sem caixa para folha + manutenção fecha as portas
@@ -10965,10 +11648,12 @@ function executarUmDiaMutavel(
         emp.ciclosPrejuizo >= 4 &&
         emp.caixa < somaSalarios + emp.custoAdminMensal
       ) {
-        contarFechamento(estado, 'zumbi_sem_clientes', emp);
-        encerrarEmpresaFiscal(estado, emp, vivosById, true);
-        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${emp.nome} fechou as portas (4 meses no vermelho).`);
-        continue;
+        if (!tentarResgateSeguradora(estado, emp, vivosById)) {
+          contarFechamento(estado, 'zumbi_sem_clientes', emp);
+          encerrarEmpresaFiscal(estado, emp, vivosById, true);
+          adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${emp.nome} fechou as portas (4 meses no vermelho).`);
+          continue;
+        }
       }
 
       // Empresa zumbi: sem funcionários, estoque encalhado há mais de 45 dias e quase sem vendas.
@@ -10976,6 +11661,7 @@ function executarUmDiaMutavel(
       if (
         !emp.estatal &&
         emp.setor !== 'banco' &&
+        emp.setor !== 'seguradora' &&
         funcsAtivos.length === 0 &&
         emp.encalheDias >= 45 &&
         emp.receitaUltimoCiclo < emp.proLabore * 0.5
@@ -11050,7 +11736,15 @@ function executarUmDiaMutavel(
                 emp.funcionariosIds.length === 0 ? Math.round(emp.salarioBase * 2 + emp.proLabore) : 0,
                 Math.round((estado.depositosBanco || 0) * Math.max(0, estado.jurosPoupancaMes || 0) * 1.25)
               )
-            : 60;
+            : emp.setor === 'seguradora'
+              ? (() => {
+                  const st = estatSeguradoraDe(estado);
+                  return Math.max(
+                    Math.round(1200 * escalaMundo(estado)),
+                    Math.round((st.apolicesEmpresas * 280 + st.apolicesCidadaos * 40) * st.fatorRisco)
+                  );
+                })()
+              : 60;
       const reservaOperacional = Math.max(
         capitalGiro,
         somaSalarios * 0.85 + Math.min(90, emp.salarioBase * 0.25)
@@ -11142,6 +11836,10 @@ function executarUmDiaMutavel(
       }
     }
 
+    // Seguradora privada: renova/cobra apólices para o próximo mês APÓS a folha e as checagens de falência,
+    // garantindo que empresas que pagaram no mês anterior continuem cobertas na hora da quebra!
+    executarSeguradoraMensal(estado, vivos, vivosById);
+
     // Behavioral impact of Social Programs & Pensions: reservation wage refusal & retirement
     for (const c of vivos) {
       if (c.cargo === 'Político' || c.cargo === 'Servidor Público' || c.cargo === 'Dono / CEO') {
@@ -11204,6 +11902,9 @@ function executarUmDiaMutavel(
     const taxaDesempMercado =
       (desempregadosMercado.length / Math.max(1, adultosMercado.length)) * 100;
 
+    const lojasMercadoAtivas = Math.max(1, ativasMercado.filter((e) => e.setor === 'mercado').length);
+    const demandaLojaRef = vivos.length / lojasMercadoAtivas;
+
     let totalVagasMercado = 0;
     for (const emp of ativasMercado) {
       const receitaPorMembro = emp.receitaUltimoCiclo / Math.max(1, emp.funcionariosIds.length + 1);
@@ -11240,7 +11941,9 @@ function executarUmDiaMutavel(
                 ? R.empresas.exportadora.unidadesPorFuncionarioDia
                 : emp.setor === 'banco'
                   ? 12
-                  : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
+                  : emp.setor === 'seguradora'
+                    ? 35
+                    : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
                     ? (emp.capacidadeDia ?? R.lazer.capacidade[emp.setor]) / Math.max(1, R.lazer.equipe[emp.setor])
                     : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
       const filaServico =
@@ -11306,57 +12009,76 @@ function executarUmDiaMutavel(
         emp.funcionariosIds.length > 0 ||
         (emp.caixa >= emp.salarioBase * 1.5 &&
           emp.receitaUltimoCiclo >= emp.salarioBase + emp.proLabore * 0.8);
+      const maxEquipeMercado = Math.max(1, Math.min(3, Math.ceil(demandaLojaRef / 18)));
+      const maxEquipeSeguradora = Math.min(3, Math.floor(vivos.length / 80));
       if (bancoPodeContratarPrimeiro && (empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * 1.25) {
         // A equipe cresce com o caixa e com a receita (o que o mercado compra), até 25 pessoas
         const alvoEquipe =
-          emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
+          emp.setor === 'mercado'
             ? Math.min(
-                R.economia.tetoEquipeEmpresa,
-                Math.floor(Math.max(0, emp.caixa - emp.custoAdminMensal) / Math.max(90, emp.salarioBase * 1.35)),
-                Math.round(
-                  R.lazer.equipe[emp.setor] *
-                    ((emp.ocupacaoServico ?? 0) > 0.5 ? 2 : (emp.ocupacaoServico ?? 0) > 0.25 ? 1.5 : 1)
-                )
+                maxEquipeMercado,
+                Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35))
               )
-            : Math.min(
-                R.economia.tetoEquipeEmpresa,
-                Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
-                Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
-                // serviço não tem estoque: só contrata com a agenda cheia
-                agenda
-                  ? emp.funcionariosIds.length +
-                      ((emp.ocupacaoServico ?? 0.7) >= 0.8
-                        ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
-                        : 0)
-                  : R.economia.tetoEquipeEmpresa
-              );
-        emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length, estoqueZerado && demandaReal ? 1 : 0);
+            : emp.setor === 'seguradora'
+              ? Math.min(
+                  maxEquipeSeguradora,
+                  Math.floor(emp.caixa / Math.max(120, emp.salarioBase * 3.0))
+                )
+              : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
+                ? Math.min(
+                    R.economia.tetoEquipeEmpresa,
+                    Math.floor(Math.max(0, emp.caixa - emp.custoAdminMensal) / Math.max(90, emp.salarioBase * 1.35)),
+                    Math.round(
+                      R.lazer.equipe[emp.setor] *
+                        ((emp.ocupacaoServico ?? 0) > 0.5 ? 2 : (emp.ocupacaoServico ?? 0) > 0.25 ? 1.5 : 1)
+                    )
+                  )
+                : Math.min(
+                    R.economia.tetoEquipeEmpresa,
+                    Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
+                    Math.max(6, Math.floor(emp.receitaUltimoCiclo / Math.max(90, emp.salarioBase * 1.25))),
+                    // serviço não tem estoque: só contrata com a agenda cheia
+                    agenda
+                      ? emp.funcionariosIds.length +
+                          ((emp.ocupacaoServico ?? 0.7) >= 0.8
+                            ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
+                            : 0)
+                      : R.economia.tetoEquipeEmpresa
+                  );
+        const vagaExtraEstoque = emp.setor !== 'mercado' && estoqueZerado && demandaReal ? 1 : 0;
+        emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length, vagaExtraEstoque);
       } else {
         emp.vagasAbertas = 0;
         // O último empregado só sai quando a empresa não consegue mais pagá-lo: sem ele o dono teria de
         // largar a administração para produzir (prestadoras de serviço seguem a regra de sempre)
         const precisaDoUltimo =
           !ehSetorServico(emp.setor) && emp.funcionariosIds.length === 1 && emp.caixa >= emp.salarioBase * 1.2;
+        const excessoMercado = emp.setor === 'mercado' && emp.funcionariosIds.length > maxEquipeMercado && emp.lucroUltimoCiclo < 0;
         if (
           emp.funcionariosIds.length > 0 &&
           !precisaDoUltimo &&
-          emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * 0.65
+          (excessoMercado || emp.receitaUltimoCiclo < emp.salarioBase * emp.funcionariosIds.length * 0.65)
         ) {
           const dispId = emp.funcionariosIds.pop()!;
           const disp = vivosById.get(dispId);
           if (disp) {
+            const salDispAntes = disp.salarioMensal;
             disp.empresaId = null;
             disp.cargo = 'Desempregado';
             disp.diasDesempregado = 0;
             disp.salarioMensal = 0;
             disp.ultimaAcao = `Demitido por ajuste de receita em ${emp.nome}`;
+            if (emp.setor !== 'seguradora') {
+              acionarSeguroDesemprego(estado, disp, salDispAntes, `Demitido por ajuste de receita em ${emp.nome}`);
+            }
           }
         }
       }
-      // Toda empresa (menos as prestadoras de serviço e o banco, que só contrata quando tiver recursos) precisa de pelo menos um empregado
+      // Toda empresa (menos as prestadoras de serviço, banco e seguradora) precisa de pelo menos um empregado
       if (
         !ehSetorServico(emp.setor) &&
         emp.setor !== 'banco' &&
+        emp.setor !== 'seguradora' &&
         emp.funcionariosIds.length === 0 &&
         emp.vagasAbertas === 0 &&
         emp.caixa >= emp.salarioBase * R.empresas.dono.caixaMinimoParaVaga
@@ -11608,6 +12330,13 @@ function executarUmDiaMutavel(
             doSetor('banco').length === 0 &&
             doSetor('padaria').length > 0 &&
             doSetor('mercado').length > 0,
+          // seguradora única na ilha: abre organicamente no sobrevivência (após banco) ou reabre 180d após falência
+          seguradora:
+            doSetor('seguradora').length === 0 &&
+            doSetor('banco').length > 0 &&
+            doSetor('padaria').length > 0 &&
+            doSetor('mercado').length > 0 &&
+            estado.dia - (estado.seguradora?.diaFalencia ?? -9999) >= REABERTURA_SEGURADORA_DIAS,
           bar: false, // lazer e mídia abrem na lógica de demanda de lazer em executarLazer
           teatro: false,
           jornal: false,
@@ -11626,7 +12355,7 @@ function executarUmDiaMutavel(
             : dono.profissao === 'garimpeiro'
               ? ['mina']
               : dono.profissao === 'comerciante'
-                ? ['mercado', 'banco', 'exportadora', 'concessionaria', 'posto', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
+                ? ['mercado', 'banco', 'seguradora', 'exportadora', 'concessionaria', 'posto', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
                 : dono.profissao === 'fazendeiro'
                   ? ['fazenda_avancada', 'madeireira', 'padaria', 'mercado', 'exportadora']
                   : ['construtora', 'marcenaria', 'transportadora', 'concessionaria', 'posto', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
@@ -11641,7 +12370,7 @@ function executarUmDiaMutavel(
         const creditoDisp = capacidadeEmprestimo(estado);
         const cabeNoCapital = (st: SetorEmpresa) => {
           const custoSt = perfilSetor(abrirPorto ? 'porto' : st).custoAbertura;
-          return st === 'banco'
+          return st === 'banco' || st === 'seguradora'
             ? recursosDono >= custoSt + 30
             : recursosDono + creditoDisp >= custoSt;
         };
@@ -11704,6 +12433,11 @@ function executarUmDiaMutavel(
             abrirPorto
           );
           estado.empresas.push(novaEmp);
+          if (setor === 'seguradora') {
+            const st = estatSeguradoraDe(estado);
+            st.falida = false;
+            st.fatorRisco = Math.max(1.0, Number(Math.min(1.35, st.fatorRisco).toFixed(2)));
+          }
           dono.diasDesempregado = 0;
           dono.ultimaAcao = `Abriu ${novaEmp.nome} (${novaEmp.porto ? 'Porto' : NOMES_SETOR_EMPRESA[setor]})`;
           adicionarLog(
@@ -12165,6 +12899,8 @@ function executarUmDiaMutavel(
 
   for (const falecido of falecidosHoje) {
     const herdeiros = encontrarHerdeiros(falecido);
+    // Auxílio-família / seguro de vida pago diretamente aos dependentes vivos (fora do espólio/ITCMD)
+    acionarSeguroVida(estado, falecido, herdeiros, survById);
     let espolio = 0; // dinheiro do espólio a dividir entre herdeiros (ou ir ao Estado)
 
     const empOwned =
@@ -12251,14 +12987,24 @@ function executarUmDiaMutavel(
           for (const fid of empOwned.funcionariosIds) {
             const f = survById.get(fid);
             if (f) {
+              const salFuncAntes = f.salarioMensal;
               f.empresaId = null;
               f.cargo = 'Desempregado';
               f.diasDesempregado = 0;
               f.salarioMensal = 0;
+              if (empOwned.setor !== 'seguradora') {
+                acionarSeguroDesemprego(estado, f, salFuncAntes, `Empresa ${empOwned.nome} encerrou`);
+              }
             }
           }
           empOwned.funcionariosIds = [];
           empOwned.ativa = false;
+          if (empOwned.setor === 'seguradora') {
+            cancelarTodasApolices(estado);
+            const st = estatSeguradoraDe(estado);
+            st.falida = true;
+            st.diaFalencia = estado.dia;
+          }
         }
       }
     }
@@ -12782,6 +13528,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     fiscal: estadoAtual.fiscal ? { ...estadoAtual.fiscal } : undefined,
     calote: estadoAtual.calote ? { ...estadoAtual.calote } : undefined,
     arrecadacaoFiscal: estadoAtual.arrecadacaoFiscal ? { ...estadoAtual.arrecadacaoFiscal } : undefined,
+    seguradora: estadoAtual.seguradora ? { ...estadoAtual.seguradora } : undefined,
     impostometro: estadoAtual.impostometro
       ? { ...estadoAtual.impostometro, porTipo: { ...estadoAtual.impostometro.porTipo } }
       : undefined,

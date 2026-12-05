@@ -641,6 +641,8 @@ export interface LocaisCivicos {
   escola: { x: number; y: number };
   /** Agência do banco: onde fica o cofre com as reservas e os depósitos. */
   banco: { x: number; y: number };
+  /** Sede da seguradora privada: ao lado da praça e do banco. */
+  seguradora: { x: number; y: number };
 }
 
 export function locaisCivicos(g: GradeMundo): LocaisCivicos {
@@ -649,5 +651,6 @@ export function locaisCivicos(g: GradeMundo): LocaisCivicos {
     saude: ajustarAoTerreno(g, 0.38, 0.44),
     escola: ajustarAoTerreno(g, 0.62, 0.44),
     banco: ajustarAoTerreno(g, 0.5, 0.53),
+    seguradora: ajustarAoTerreno(g, 0.41, 0.54),
   };
 }

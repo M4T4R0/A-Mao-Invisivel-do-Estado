@@ -45,6 +45,7 @@ import {
   Profissao,
   sortearMapaSeed,
   calcularPibMes,
+  seguradoraAtivaDe,
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { EmpresaPanel } from './components/EmpresaPanel';
@@ -52,6 +53,7 @@ import { CasaPanel } from './components/CasaPanel';
 import { IndicadoresAvancados } from './components/IndicadoresAvancados';
 import { GovernmentPanel } from './components/GovernmentPanel';
 import { BankPanel } from './components/BankPanel';
+import { SeguradoraPanel } from './components/SeguradoraPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
 import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
@@ -647,6 +649,11 @@ export default function App() {
           selectedEmpresaId={empresaSelId}
           focoPedido={focoMapa}
           banco={{ cofre: estado.reservaBanco, insolvente: !!estado.bancoInsolvente }}
+          seguradora={{
+            caixa: seguradoraAtivaDe(estado)?.caixa ?? 0,
+            falida: !seguradoraAtivaDe(estado) && !!estado.seguradora?.falida,
+            fatorRisco: estado.seguradora?.fatorRisco ?? 1,
+          }}
           onSelectEmpresa={(id) => {
             setEmpresaSelId(id);
             if (id !== null) setCasaSelId(null);
@@ -997,6 +1004,7 @@ export default function App() {
               mercado: (
                 <>
                   <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
+                  <SeguradoraPanel estado={estado} />
                   <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
                   <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
                 </>

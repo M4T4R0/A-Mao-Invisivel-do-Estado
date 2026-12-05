@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, Landmark, Music, X } from 'lucide-react';
+import { Building2, Landmark, Music, ShieldCheck, X } from 'lucide-react';
 import {
   anualizarMes,
   capacidadeEmprestimo,
@@ -54,6 +54,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
   const divida = empresa.dividaBanco + (empresa.dividaGoverno ?? 0);
 
   const ehBanco = empresa.setor === 'banco';
+  const ehSeguradora = empresa.setor === 'seguradora';
   const ehLazer = empresa.setor === 'bar' || empresa.setor === 'teatro' || empresa.setor === 'jornal' || empresa.setor === 'radio';
   const ehRadio = empresa.setor === 'radio';
   const ehJornal = empresa.setor === 'jornal';
@@ -76,6 +77,8 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
         <div className="flex min-w-0 items-start gap-2">
           {ehBanco ? (
             <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+          ) : ehSeguradora ? (
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
           ) : ehLazer ? (
             <Music className="mt-0.5 h-4 w-4 shrink-0 text-pink-300" />
           ) : (
@@ -143,6 +146,25 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
         {empresa.ciclosPrejuizo > 0 && (
           <Linha rotulo="Ciclos seguidos no prejuízo" valor={empresa.ciclosPrejuizo} cor="text-amber-300" />
         )}
+        {!ehBanco && !ehSeguradora && !empresa.estatal && (
+          <Linha
+            rotulo="Seguro contra falência"
+            valor={
+              empresa.ultimoSinistroDia !== undefined && estado && estado.dia - empresa.ultimoSinistroDia < 365
+                ? `Carência (${365 - (estado.dia - empresa.ultimoSinistroDia)}d)`
+                : empresa.seguroAtivo
+                  ? `Ativo (${dinheiro(empresa.seguroPremioMes ?? 0)}/mês)`
+                  : 'Sem apólice'
+            }
+            cor={
+              empresa.ultimoSinistroDia !== undefined && estado && estado.dia - empresa.ultimoSinistroDia < 365
+                ? 'text-amber-300'
+                : empresa.seguroAtivo
+                  ? 'text-teal-300'
+                  : 'text-slate-500'
+            }
+          />
+        )}
       </Bloco>
 
       {ehBanco && estado ? (
@@ -178,6 +200,39 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             <Linha rotulo="Empresas devendo" valor={devedoras} />
           </Bloco>
         </>
+      ) : ehSeguradora && estado?.seguradora ? (
+        <Bloco titulo="Operação de seguros">
+          <Linha
+            rotulo="Fator de risco"
+            valor={`${estado.seguradora.fatorRisco.toFixed(2).replace('.', ',')}×`}
+            cor={estado.seguradora.fatorRisco >= 1.5 ? 'text-amber-300' : 'text-teal-300'}
+          />
+          <Linha
+            rotulo="Sinistralidade (mês)"
+            valor={`${estado.seguradora.sinistralidadePct.toFixed(0)}%`}
+            cor={estado.seguradora.sinistralidadePct >= 100 ? 'text-rose-300' : 'text-slate-100'}
+          />
+          <Linha
+            rotulo="Apólices · empresas"
+            valor={estado.empresas.filter((e) => e.ativa && e.seguroAtivo).length}
+            cor="text-sky-300"
+          />
+          <Linha
+            rotulo="Apólices · cidadãos"
+            valor={cidadaos.filter((c) => c.vivo && c.seguroAtivo).length}
+            cor="text-teal-300"
+          />
+          <Linha
+            rotulo="Empresas salvas"
+            valor={estado.seguradora.empresasSalvas}
+            cor="text-emerald-300"
+          />
+          <Linha rotulo="Sinistros · desemprego" valor={estado.seguradora.sinistrosDesemprego} />
+          <Linha rotulo="Sinistros · residencial" valor={estado.seguradora.sinistrosResidenciais} />
+          <Linha rotulo="Sinistros · auxílio-família" valor={estado.seguradora.sinistrosVida} />
+          <Linha rotulo="Prêmios (último mês)" valor={dinheiro(estado.seguradora.premiosMes)} />
+          <Linha rotulo="Indenizações (último mês)" valor={dinheiro(estado.seguradora.indenizacoesMes)} />
+        </Bloco>
       ) : ehLazer ? (
         <Bloco titulo={ehRadio || ehJornal ? 'Mídia e entretenimento' : 'Entretenimento'}>
           <Linha

@@ -227,6 +227,17 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     if (movidas > 0) console.log(`[Migração] ${movidas} casa(s) sobreposta(s) recolocada(s).`);
   }
 
+  // Migração de saves antigos: garante campos novos de IOF / Seguros sem quebrar saves existentes
+  if (estado.fiscal && estado.fiscal.iofSegurosPct === undefined) {
+    estado.fiscal.iofSegurosPct = 0;
+  }
+  if (estado.arrecadacaoFiscal && estado.arrecadacaoFiscal.iofSeguros === undefined) {
+    estado.arrecadacaoFiscal.iofSeguros = 0;
+  }
+  if (estado.impostometro?.porTipo && estado.impostometro.porTipo.iofSeguros === undefined) {
+    estado.impostometro.porTipo.iofSeguros = 0;
+  }
+
   // Saves de antes da rede de estradas: traça a rede ligando as empresas e os bairros que já existem
   if (!estado.estradas || !Array.isArray(estado.estradas.cel)) {
     estado.estradas = undefined;

@@ -82,6 +82,8 @@ interface SocietyCanvasProps {
   onSelectEmpresa?: (id: number | null) => void;
   /** Cofre e insolvência do banco comercial para desenhar moedas e porta do cofre */
   banco?: { cofre: number; insolvente: boolean };
+  /** Estado da seguradora privada para desenhar sede ativa ou prédio fechado com tábuas */
+  seguradora?: { caixa: number; falida: boolean; fatorRisco: number };
   casas?: Casa[];
   selectedCasaId?: number | null;
   onSelectCasa?: (id: number | null) => void;
@@ -1730,6 +1732,116 @@ function drawPixelBanco(
   }
 }
 
+/**
+ * Sede da Seguradora privada: prédio azul-petróleo e pedra clara com escudo dourado no frontão.
+ * Quando quebra (falida = true), aparece escurecida com tábuas de madeira pregadas na porta e placa "FECHADA".
+ */
+function drawPixelSeguradora(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  caixa: number,
+  falida: boolean,
+  fatorRisco: number,
+  destaque: boolean,
+  time: number
+) {
+  const x = Math.floor(bx);
+  const y = Math.floor(by);
+  // sombra
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillRect(x - 16, y + 7, 32, 5);
+  // escadaria e corpo principal
+  ctx.fillStyle = falida ? '#64748B' : '#CBD5E1';
+  ctx.fillRect(x - 15, y + 4, 30, 3);
+  ctx.fillStyle = falida ? '#94A3B8' : '#E2E8F0';
+  ctx.fillRect(x - 14, y - 9, 28, 14);
+  // telhado / frontão azul-petróleo
+  ctx.fillStyle = falida ? '#334155' : '#0F766E';
+  ctx.fillRect(x - 16, y - 12, 32, 3);
+  ctx.fillStyle = falida ? '#475569' : '#115E59';
+  ctx.fillRect(x - 11, y - 15, 22, 3);
+  ctx.fillRect(x - 6, y - 18, 12, 3);
+  // escudo dourado (ou cinza se falida) no topo
+  ctx.fillStyle = falida ? '#64748B' : '#FACC15';
+  ctx.fillRect(x - 2, y - 18, 4, 3);
+  ctx.fillRect(x - 1, y - 15, 2, 1);
+  // letreiro (cor varia com risco / falência)
+  ctx.fillStyle = falida ? '#991B1B' : fatorRisco >= 1.5 ? '#B45309' : '#0D9488';
+  ctx.fillRect(x - 9, y - 11, 18, 4);
+  // detalhe de pixels "SEG" no letreiro
+  ctx.fillStyle = falida ? '#FECACA' : '#F0FDFA';
+  ctx.fillRect(x - 6, y - 10, 3, 2);
+  ctx.fillRect(x - 1, y - 10, 3, 2);
+  ctx.fillRect(x + 4, y - 10, 3, 2);
+  // colunas laterais
+  ctx.fillStyle = falida ? '#64748B' : '#94A3B8';
+  for (const ox of [-12, -8, 6, 10]) ctx.fillRect(x + ox, y - 7, 2, 11);
+  // janelas laterais
+  ctx.fillStyle = falida ? '#1E293B' : '#38BDF8';
+  ctx.fillRect(x - 11, y - 4, 2, 3);
+  ctx.fillRect(x + 9, y - 4, 2, 3);
+
+  // porta principal: se faliu, trancada com tábuas cruzadas e pregos!
+  if (falida) {
+    ctx.fillStyle = '#1C1917';
+    ctx.fillRect(x - 4, y - 5, 8, 9);
+    // tábuas horizontais + diagonais de madeira
+    ctx.save();
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 6, y - 4, 12, 2);
+    ctx.fillRect(x - 6, y + 1, 12, 2);
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 5);
+    ctx.lineTo(x + 6, y + 3);
+    ctx.moveTo(x + 6, y - 5);
+    ctx.lineTo(x - 6, y + 3);
+    ctx.stroke();
+    // pregos metálicos nas pontas das tábuas
+    ctx.fillStyle = '#E2E8F0';
+    for (const [nx, ny] of [
+      [-5, -4],
+      [4, -4],
+      [-5, 1],
+      [4, 1],
+    ]) {
+      ctx.fillRect(x + nx, y + ny, 1, 1);
+    }
+    // tábuas também nas janelas
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 12, y - 3, 4, 1);
+    ctx.fillRect(x + 8, y - 3, 4, 1);
+    // plaquinha vermelha FECHADA
+    ctx.font = 'bold 5px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#991B1B';
+    ctx.fillRect(x - 13, y + 6, 26, 6);
+    ctx.fillStyle = '#FEE2E2';
+    ctx.fillText('FECHADA', x, y + 11);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#1E3A5F';
+    ctx.fillRect(x - 4, y - 5, 8, 9);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 3, y - 4, 6, 7);
+    // pequeno brilho pulsante do escudo na porta quando há reserva saudável
+    const brilha = caixa >= 600 && Math.floor(time / 700) % 2 === 0;
+    ctx.fillStyle = brilha ? '#FDE047' : '#5EEAD4';
+    ctx.fillRect(x - 1, y - 2, 2, 3);
+  }
+
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(45,212,191,0.95)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 19, y - 22, 38, 34);
+    ctx.restore();
+  }
+}
+
 function drawPixelCitizen(
   ctx: CanvasRenderingContext2D,
   px: number,
@@ -1971,6 +2083,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   focoPedido = null,
   onSelectEmpresa,
   banco,
+  seguradora,
   casas,
   ruinas = [],
   onFaseDia,
@@ -2013,6 +2126,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
   const bancoRef = useRef(banco);
   bancoRef.current = banco;
+  const seguradoraRef = useRef(seguradora);
+  seguradoraRef.current = seguradora;
   const empresaSelRef = useRef<number | null>(selectedEmpresaId);
   empresaSelRef.current = selectedEmpresaId;
   const empresaHoverRef = useRef<number | null>(null);
@@ -2455,6 +2570,18 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         } else if (emp.setor === 'banco') {
           const bi = bancoRef.current;
           drawPixelBanco(ctx, sede.x * width, sede.y * height, bi?.cofre ?? emp.caixa, !!bi?.insolvente, false, time);
+        } else if (emp.setor === 'seguradora') {
+          const si = seguradoraRef.current;
+          drawPixelSeguradora(
+            ctx,
+            sede.x * width,
+            sede.y * height,
+            si?.caixa ?? emp.caixa,
+            false,
+            si?.fatorRisco ?? 1,
+            false,
+            time
+          );
         } else if (emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio') {
           drawPixelLazer(ctx, sede.x * width, sede.y * height, emp, time);
         } else {
@@ -2482,6 +2609,24 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
           ctx.setLineDash([]);
         }
+      }
+
+      // Quando a seguradora quebra, o prédio permanece no mapa com tábuas na porta até reabrir
+      if (
+        seguradoraRef.current?.falida &&
+        !activeCompanies.some((e) => e.setor === 'seguradora')
+      ) {
+        const pSeg = locaisCivicos(gradeRef.current).seguradora;
+        drawPixelSeguradora(
+          ctx,
+          pSeg.x * width,
+          pSeg.y * height,
+          0,
+          true,
+          seguradoraRef.current.fatorRisco,
+          false,
+          time
+        );
       }
 
       // Esqueletos de obras abandonadas: o malinvestimento fica visível no mapa por alguns meses
@@ -3211,7 +3356,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const dx = wx - sede.x * mundoRef.current.w;
       const dy = wy - sede.y * mundoRef.current.h;
       const meia = emp.porto ? 26 : 18;
-      const maxX = emp.setor === 'banco' ? 26 : meia;
+      const maxX = emp.setor === 'banco' ? 26 : emp.setor === 'seguradora' ? 20 : meia;
       if (dx >= -meia && dx <= maxX && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
         const d = Math.hypot(dx, dy + 4);
         if (d < melhorD) {

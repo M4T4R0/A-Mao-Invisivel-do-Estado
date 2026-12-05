@@ -2,8 +2,8 @@
   "freteExterior": 0.15,
   "precoMundialInicial": {
     "graos": 1.0,
-    "minerio": 3.4,
-    "madeira": 3.0,
+    "minerio": 2.75,
+    "madeira": 2.45,
     "bens": 4.6
   },
   "tarifaImportacaoPadrao": 10,
@@ -22,13 +22,13 @@
   },
   "cambio": {
     "giroMinimo": 20,
-    "memoriaBalanca": 0.85,
-    "pesoBalancaDoMes": 0.15,
-    "pressaoMaxima": 0.6,
-    "efeitoBalanca": 0.6,
-    "velocidade": 0.15,
-    "fatorMinimoMes": 0.92,
-    "fatorMaximoMes": 1.08,
+    "memoriaBalanca": 0.72,
+    "pesoBalancaDoMes": 0.28,
+    "pressaoMaxima": 0.85,
+    "efeitoBalanca": 0.82,
+    "velocidade": 0.28,
+    "fatorMinimoMes": 0.84,
+    "fatorMaximoMes": 1.16,
     "minimo": 0.05
   },
   "reservaExportacao": {

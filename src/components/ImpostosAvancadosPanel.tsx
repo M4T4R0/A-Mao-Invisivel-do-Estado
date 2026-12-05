@@ -54,6 +54,7 @@ const GRUPOS: { titulo: string; linhas: Linha[] }[] = [
     linhas: [
       { k: 'ivaPct', rotulo: 'IVA (imposto sobre vendas)', dica: 'Imposto sobre valor agregado, não cumulativo: entra uma vez só no preço final ao consumidor. As vendas entre empresas saem sem imposto (equivale a abater o imposto pago nas compras).', min: 0, max: 150, passo: 1 },
       { k: 'cpmfPct', rotulo: 'CPMF (movimentação financeira)', dica: 'Micro-taxa sobre o dinheiro que entra (vendas) e sai (salários) das empresas todo mês. Drena a circulação.', min: 0, max: 3, passo: 0.1, arrecada: 'cpmf' },
+      { k: 'iofSegurosPct', rotulo: 'IOF / Seguros (operações financeiras)', dica: '% cobrado sobre os prêmios mensais de seguro pagos por empresas e cidadãos. Alíquota alta encarece a apólice e derruba a adesão.', min: 0, max: 25, passo: 0.5, arrecada: 'iofSeguros' },
     ],
   },
   {
@@ -83,6 +84,7 @@ const SETORES: { v: SetorEmpresa; l: string }[] = [
   { v: 'concessionaria', l: 'Concessionárias' },
   { v: 'exportadora', l: 'Exportadoras' },
   { v: 'banco', l: 'Bancos' },
+  { v: 'seguradora', l: 'Seguradoras' },
   { v: 'bar', l: 'Bares' },
   { v: 'teatro', l: 'Teatros' },
   { v: 'jornal', l: 'Jornais' },
