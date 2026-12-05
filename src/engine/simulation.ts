@@ -4677,7 +4677,7 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   const sobrev = estado.modoJogo === 'sobrevivencia';
   const K = estado.selvagemMax ?? 1000;
   let pool = estado.selvagem ?? K;
-  pool += 0.015 * (K - pool); // a natureza se recompõe devagar
+  pool += R.vida.subsistencia.recomposicaoNaturezaMes * (K - pool); // a natureza se recompõe devagar
   const fartura = pool / K;
   const taxa = Math.max(0, estado.aliquotaImposto / 100);
 
@@ -4685,15 +4685,15 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   const vendedores = vivos.filter(
     (c) =>
       c.empresaId === null &&
-      ((c.profissao === 'fazendeiro' && c.graos > 5) || (c.profissao === 'pescador' && (c.peixe ?? 0) > 5))
+      ((c.profissao === 'fazendeiro' && c.graos > R.vida.subsistencia.feiraEstoqueParaVender) || (c.profissao === 'pescador' && (c.peixe ?? 0) > R.vida.subsistencia.feiraEstoqueParaVender))
   );
   const compradores = vivos
-    .filter((c) => c.idadeDias >= 14 * 365 && c.comida < 1.5 && c.dinheiro >= 1)
+    .filter((c) => c.idadeDias >= 14 * 365 && c.comida < R.vida.subsistencia.feiraComidaDoComprador && c.dinheiro >= R.vida.subsistencia.feiraDinheiroMinimo)
     .sort(() => aleatorio() - 0.5);
   for (const v of vendedores) {
     const ehFazendeiro = v.profissao === 'fazendeiro';
     const preco = calcularPrecoComImposto(v.custoUnitario, v.margemLucro, estado.aliquotaImposto).precoVenda;
-    while ((ehFazendeiro ? v.graos : v.peixe ?? 0) > 4 && compradores.length > 0) {
+    while ((ehFazendeiro ? v.graos : v.peixe ?? 0) > R.vida.subsistencia.feiraEstoqueReservado && compradores.length > 0) {
       const b = compradores[0];
       if (b.id === v.id || b.dinheiro < preco) {
         compradores.shift();
@@ -4713,26 +4713,26 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
       receberImposto(estado, 'consumo', imp);
       if (ehFazendeiro) v.graos -= 1;
       else v.peixe = (v.peixe ?? 0) - 1;
-      if (b.comida >= 1.5) compradores.shift();
+      if (b.comida >= R.vida.subsistencia.feiraComidaDoComprador) compradores.shift();
     }
   }
 
   if (!sobrev) return;
   // 2. Caça e coleta: quem ainda está com pouca comida sai atrás de frutos, raízes e caça
   const coletores = vivos.filter((c) => {
-    if (c.idadeDias < 14 * 365 || c.comida >= 2.2) return false;
-    if (c.profissao === 'fazendeiro' && c.graos >= 3) return false;
-    if (c.profissao === 'pescador' && (c.peixe ?? 0) >= 3) return false;
+    if (c.idadeDias < 14 * 365 || c.comida >= R.vida.subsistencia.coletaComidaMaxima) return false;
+    if (c.profissao === 'fazendeiro' && c.graos >= R.vida.subsistencia.coletaEstoqueDispensa) return false;
+    if (c.profissao === 'pescador' && (c.peixe ?? 0) >= R.vida.subsistencia.coletaEstoqueDispensa) return false;
     return true;
   });
   let retirado = 0;
   for (const c of coletores) {
-    const rendimento = (0.55 + c.esforco / 200 + c.habilidade / 400) * 1.1 * fartura;
+    const rendimento = (R.vida.subsistencia.coletaBase + c.esforco / R.vida.subsistencia.coletaEsforcoPorPonto + c.habilidade / R.vida.subsistencia.coletaHabilidadePorPonto) * R.vida.subsistencia.coletaFator * fartura;
     const tirar = Math.min(rendimento, Math.max(0, pool - retirado));
     if (tirar <= 0) continue;
     c.comida += tirar;
     retirado += tirar;
-    c.ultimaAcao = fartura > 0.5 ? 'Coletou frutos e caçou na mata' : 'A mata está esgotada: coletou o pouco que achou';
+    c.ultimaAcao = fartura > R.vida.subsistencia.coletaMataEsgotada ? 'Coletou frutos e caçou na mata' : 'A mata está esgotada: coletou o pouco que achou';
   }
   estado.selvagem = Math.max(0, pool - retirado);
 }
@@ -4751,13 +4751,13 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
 
 /** Impaciência do cidadão (0 a 100). Saves antigos não têm: deriva um valor estável do id. */
 export function impaciencia(c: Cidadao): number {
-  return c.preferenciaTemporal ?? 25 + ((c.id * 37) % 50);
+  return c.preferenciaTemporal ?? R.vida.impaciencia.base + ((c.id * 37) % R.vida.impaciencia.faixa);
 }
 
 /** Taxa de desconto pessoal ao mês: quanto a pessoa exige para adiar consumo. */
 export function taxaDescontoMes(c: Cidadao): number {
   const i = impaciencia(c) / 100;
-  return 0.002 + i * i * 0.045;
+  return R.vida.capital.descontoPiso + i * i * R.vida.capital.descontoCurva;
 }
 
 export const anualizarMes = (m: number) => (Math.pow(1 + m, 12) - 1) * 100;

@@ -719,6 +719,28 @@ export interface Regras {
     };
   };
   vida: {
+    subsistencia: {
+      recomposicaoNaturezaMes: number;
+      feiraEstoqueParaVender: number;
+      feiraEstoqueReservado: number;
+      feiraComidaDoComprador: number;
+      feiraDinheiroMinimo: number;
+      coletaComidaMaxima: number;
+      coletaEstoqueDispensa: number;
+      coletaBase: number;
+      coletaEsforcoPorPonto: number;
+      coletaHabilidadePorPonto: number;
+      coletaFator: number;
+      coletaMataEsgotada: number;
+    };
+    capital: {
+      descontoPiso: number;
+      descontoCurva: number;
+    };
+    impaciencia: {
+      base: number;
+      faixa: number;
+    };
     fecundidade: {
       escassezCrisePct: number;
       escassezCriseCongeladoPct: number;
@@ -2145,6 +2167,28 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   vida: g('Vida: obra da casa, fome, herança, nascimentos e imigração', {
+    subsistencia: g('Feira, caça e coleta', {
+      recomposicaoNaturezaMes: fracao('Parte da natureza que se recompõe por dia.'),
+      feiraEstoqueParaVender: n('Grãos ou peixe a partir dos quais o produtor vende na feira.', 0, 10000),
+      feiraEstoqueReservado: n('Estoque que o produtor guarda sem vender.', 0, 10000),
+      feiraComidaDoComprador: n('Quem tem menos comida que isso procura a feira.', 0, 100),
+      feiraDinheiroMinimo: n('Dinheiro mínimo para comprar na feira.', 0, 1000),
+      coletaComidaMaxima: n('Quem tem menos comida que isso sai para coletar.', 0, 100),
+      coletaEstoqueDispensa: n('Agricultor ou pescador com este estoque não coleta.', 0, 10000),
+      coletaBase: n('Comida coletada por dia, sem esforço nem habilidade.', 0, 100),
+      coletaEsforcoPorPonto: n('Pontos de esforço para +1 de coleta.', 1, 100000),
+      coletaHabilidadePorPonto: n('Pontos de habilidade para +1 de coleta.', 1, 100000),
+      coletaFator: n('Fator da coleta.', 0, 100),
+      coletaMataEsgotada: fracao('Fartura da natureza abaixo da qual a mata está esgotada.'),
+    }),
+    capital: g('Impaciência e desconto pessoal', {
+      descontoPiso: fracao('Taxa de desconto mensal de quem é paciente.'),
+      descontoCurva: fracao('Taxa de desconto extra de quem é impaciente.'),
+    }),
+    impaciencia: g('Impaciência assumida em saves antigos', {
+      base: n('Impaciência mínima.', 0, 100),
+      faixa: n('Faixa que o id acrescenta.', 1, 100),
+    }),
     fecundidade: g('Quantos filhos cada mulher quer ter', {
       escassezCrisePct: n('Escassez de comida (%) a partir da qual há crise.', 0, 100),
       escassezCriseCongeladoPct: n('Escassez (%) que já é crise com preços congelados.', 0, 100),

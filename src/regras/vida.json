@@ -136,5 +136,27 @@
     "pisoSemDados": 120,
     "padrao": 195,
     "indiceMinimo": 0.85
+  },
+  "subsistencia": {
+    "recomposicaoNaturezaMes": 0.015,
+    "feiraEstoqueParaVender": 5,
+    "feiraEstoqueReservado": 4,
+    "feiraComidaDoComprador": 1.5,
+    "feiraDinheiroMinimo": 1,
+    "coletaComidaMaxima": 2.2,
+    "coletaEstoqueDispensa": 3,
+    "coletaBase": 0.55,
+    "coletaEsforcoPorPonto": 200,
+    "coletaHabilidadePorPonto": 400,
+    "coletaFator": 1.1,
+    "coletaMataEsgotada": 0.5
+  },
+  "capital": {
+    "descontoPiso": 0.002,
+    "descontoCurva": 0.045
+  },
+  "impaciencia": {
+    "base": 25,
+    "faixa": 50
   }
 }
