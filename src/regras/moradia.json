@@ -27,5 +27,15 @@
   "compraSeSobramCasas": 1.2,
   "filaMinimaParaPredio": 3,
   "chanceObraPorDia": 0.3,
-  "maxCasasAVendaPorConstrutor": 2
+  "maxCasasAVendaPorConstrutor": 2,
+  "chanceTrocarBarraco": 0.15,
+  "esperaCasaLotadaDias": 20,
+  "esperaFilhoAdultoDias": 90,
+  "chanceAlugarAoSair": 0.5,
+  "minBarracosParaAgrupar": 3,
+  "chanceBarracoPerto": 0.7,
+  "chanceAgirNoDia": 0.35,
+  "precoCasaVelhaSobreValor": 1.05,
+  "chancePredioQuandoAmbos": 0.5,
+  "operariosPorObra": 3
 }

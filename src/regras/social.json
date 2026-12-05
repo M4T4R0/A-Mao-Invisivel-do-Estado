@@ -1,0 +1,93 @@
+{
+  "geral": {
+    "satisfacaoBase": 72,
+    "velocidadeSatisfacao": 0.08
+  },
+  "itens": {
+    "fomePorDia": 14,
+    "fomeMaxima": 45,
+    "desempregoBase": 4,
+    "desempregoPorDia": 0.4,
+    "desempregoMaximo": 24,
+    "desempregoComBeneficio": 0.55,
+    "semCasaBase": 6,
+    "semCasaPorDia": 0.6,
+    "semCasaMaximo": 22,
+    "cargaTolerada": 0.25,
+    "cargaPeso": 60,
+    "cargaMaximo": 18,
+    "inflacaoTolerada": 8,
+    "inflacaoPeso": 0.5,
+    "inflacaoMaximo": 14,
+    "lazerNeutro": 50,
+    "lazerPeso": 0.14,
+    "desigualdadePeso": 26,
+    "desigualdadeAmbicaoBase": 0.75,
+    "desigualdadeAmbicaoPorPonto": 200,
+    "desigualdadeBonusRicos": 3,
+    "saudeMaximo": 5,
+    "saudePeso": 0.06,
+    "educacaoMaximo": 4,
+    "educacaoPeso": 0.05,
+    "repressaoPeso": 0.1,
+    "barraNeutra": 60,
+    "casaPeso": 0.12,
+    "bensPeso": 0.08,
+    "altruismoNeutro": 50,
+    "temperamentoPeso": 0.04
+  },
+  "protesto": {
+    "fatorTrabalho": 0.7,
+    "limite": 32,
+    "expoente": 1.2,
+    "chanceMaxima": 0.05,
+    "reducaoPorRepressao": 0.8,
+    "diasBase": 3,
+    "diasSorteio": 4
+  },
+  "greve": {
+    "intervaloDias": 5,
+    "carenciaDias": 45,
+    "equipeMinima": 3,
+    "fracaoProtestando": 0.4,
+    "satisfacaoMedia": 26,
+    "chanceInsatisfacao": 0.5,
+    "diasBase": 4,
+    "diasSorteio": 5
+  },
+  "emigracao": {
+    "satisfacaoMuitoBaixa": 15,
+    "recuperacaoPorDia": 2,
+    "diasParaEmigrar": 30,
+    "chancePorDia": 0.012
+  },
+  "tensao": {
+    "satisfacaoInsatisfeito": 30,
+    "pesoInsatisfacao": 0.55,
+    "insatisfacaoCheia": 0.5,
+    "pesoProtesto": 0.45,
+    "protestoCheio": 0.25,
+    "velocidade": 0.12
+  },
+  "revolta": {
+    "tensao": 0.6,
+    "diasDeTensao": 7,
+    "carenciaDias": 120,
+    "adultosMinimos": 10
+  },
+  "revoltaCeder": {
+    "fracaoCaixa": 0.5,
+    "maximoPorAdulto": 80,
+    "minimoPorAdulto": 2,
+    "ganhoSatisfacao": 15,
+    "tensaoDepois": 0.4,
+    "ganhoSemCaixa": 4
+  },
+  "revoltaReprimir": {
+    "diasSupressao": 40,
+    "perdaSatisfacao": 6
+  },
+  "revoltaDeixarCair": {
+    "ganhoSatisfacao": 18
+  }
+}

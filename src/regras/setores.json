@@ -60,5 +60,111 @@
     "servicos": 0.1,
     "construtora": 0.1,
     "fazenda_avancada": 0.05
+  },
+  "servicoEmpresa": {
+    "produtividadeBase": 0.8,
+    "esforcoPorPonto": 115,
+    "habilidadePorPonto": 135,
+    "capacidadeMinimaRateio": 0.5,
+    "ocupacaoDeReferencia": 0.7,
+    "materialServicoRef": 0.1,
+    "estoqueMinimoFornecedor": 5,
+    "filaMaximaContada": 30,
+    "obraFolgaMoradia": 10,
+    "obraOrcamentoMinimo": 0.5,
+    "obraVantagemMinima": 0.9,
+    "restaurantePaoSobreInsumo": 1.1,
+    "restauranteLazerSatisfeito": 75,
+    "restauranteComidaEmCasa": 2,
+    "graosMinimoAgricultor": 3,
+    "memoriaOcupacaoAntiga": 0.93,
+    "memoriaOcupacaoNova": 0.07,
+    "memoriaFilaAntiga": 0.9,
+    "memoriaFilaNova": 0.1,
+    "ocupacaoParaSubirMargem": 0.95,
+    "ocupacaoParaBaixarMargem": 0.5,
+    "margemMaxima": 0.3,
+    "margemMinima": 0.03,
+    "passoMargem": 0.01,
+    "ocupacaoEncalhe": 0.2
+  },
+  "papeis": {
+    "fazenda_avancada": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "padaria": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": true,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "fabrica": {
+      "servico": false,
+      "fabricaBens": true,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": false
+    },
+    "luxo": {
+      "servico": false,
+      "fabricaBens": true,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": false
+    },
+    "mercado": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": true,
+      "fornecedorAlimento": true,
+      "agendaPorTempo": false
+    },
+    "construtora": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "servicos": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "restaurante": {
+      "servico": true,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "transportadora": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "usina": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    },
+    "posto": {
+      "servico": false,
+      "fabricaBens": false,
+      "varejoAlimento": false,
+      "fornecedorAlimento": false,
+      "agendaPorTempo": true
+    }
   }
 }

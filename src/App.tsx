@@ -72,6 +72,7 @@ import { PublicFinancePanel } from './components/PublicFinancePanel';
 import { Secao, SecoesProvider, TrilhoSecoes } from './components/Secoes';
 import { EconomicCharts } from './components/EconomicCharts';
 import { EventLog } from './components/EventLog';
+import { RegrasPanel } from './components/RegrasPanel';
 import { DIA_TEMPO_REAL_MS, INTERVALO_PULSO_MS, ModoTempo, PeriodoVelocidade, TimeControls } from './components/TimeControls';
 import { NovoMundoDialog } from './components/NovoMundoDialog';
 import { EditorMapa } from './components/EditorMapa';
@@ -81,7 +82,7 @@ import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from '
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
 import { moedaCurta, pctCurto } from './utils/formato';
-import { R } from './regras';
+import { R, ativarRegras, type AjustesRegras } from './regras';
 
 type Fase = 'preparando' | 'rodando';
 
@@ -385,6 +386,11 @@ export default function App() {
 
   const handleImpostoCombustivel = useCallback((pct: number) => {
     setEstado((prev) => alterarImpostoCombustivel(prev, pct));
+  }, []);
+
+  const mudarRegras = useCallback((novos: AjustesRegras | undefined) => {
+    ativarRegras(novos);
+    setEstado((prev) => ({ ...prev, regrasAjustes: novos }));
   }, []);
 
   const handleToggleFrete = useCallback((ligado: boolean) => {
@@ -1019,6 +1025,10 @@ export default function App() {
               ),
             }}
           />
+
+          <Secao id="regras">
+            <RegrasPanel ajustes={estado.regrasAjustes} onMudar={mudarRegras} />
+          </Secao>
 
           <Secao id="financas">
           <PublicFinancePanel

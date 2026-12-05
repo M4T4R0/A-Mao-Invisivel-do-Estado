@@ -1,0 +1,42 @@
+{
+  "geral": {
+    "percentualQuerCasar": 70,
+    "diasLutoSemCasar": 180,
+    "diasAposDivorcio": 120,
+    "moradoresMaximoCasa": 5,
+    "intervaloCasamentosDias": 15,
+    "chanceCasarPorRodada": 0.05,
+    "candidatosAvaliados": 10,
+    "diferencaIdadeMaxima": 12,
+    "diferencaClasseMaxima": 1,
+    "pesoAltruismo": 0.05,
+    "pesoClasse": 2,
+    "intervaloMensalDias": 30,
+    "anosViuvoContado": 5
+  },
+  "satisfacao": {
+    "bonusCasado": 3,
+    "diasLuto": 180,
+    "lutoInicial": 6
+  },
+  "cartorio": {
+    "fracaoDinheiro": 0.04,
+    "maximo": 10
+  },
+  "ajuda": {
+    "precoComidaPadrao": 4,
+    "refeicoesDoPobre": 5,
+    "fracaoDaDiferenca": 0.25
+  },
+  "separacao": {
+    "chanceBase": 0.004,
+    "estresseFome": 0.012,
+    "satisfacaoBaixa": 35,
+    "estresseInsatisfacao": 0.01
+  },
+  "log": {
+    "casamentosSempre": 6,
+    "casamentosACada": 5,
+    "divorciosSempre": 4
+  }
+}

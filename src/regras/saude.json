@@ -1,0 +1,87 @@
+{
+  "fatorTrabalho": {
+    "leve": 0.6,
+    "moderada": 0.3,
+    "grave": 0.05
+  },
+  "alvo": {
+    "fomePorDia": 12,
+    "fomeMaxima": 50,
+    "semCasaBase": 5,
+    "semCasaPorDia": 0.4,
+    "semCasaMaxima": 20,
+    "idadeInicioQueda": 55,
+    "idadePorAno": 1.1,
+    "idadeMaxima": 35,
+    "minimo": 5
+  },
+  "tratamento": {
+    "precoComidaPadrao": 1.76,
+    "refeicoesPorDia": 2.5,
+    "dias": 4
+  },
+  "doenca": {
+    "saudeBaixa": 50,
+    "graveSaudeBaixa": 0.35,
+    "graveNormal": 0.08,
+    "moderadaSaudeBaixa": 0.45,
+    "moderadaNormal": 0.3,
+    "quedaPorGravidade": 18,
+    "chancePiorar": 0.06
+  },
+  "duracao": {
+    "leveBase": 4,
+    "leveSorteio": 4,
+    "moderadaBase": 8,
+    "moderadaSorteio": 7,
+    "graveBase": 12,
+    "graveSorteio": 10
+  },
+  "geral": {
+    "investimentoParaCoberturaTotalPct": 40,
+    "investimentoEducacaoCheioPct": 100,
+    "velocidadeSaude": 0.12,
+    "velocidadeSaudeComCobertura": 0.05,
+    "imunidadeDias": 180,
+    "penalidadePorGravidade": 3,
+    "penalidadeTratado": 0.6
+  },
+  "mortalidade": {
+    "idosoAcimaDeAnos": 65,
+    "fatorIdoso": 2,
+    "fragilidadeBase": 0.5,
+    "fragilidadePorSaude": 1.5,
+    "fatorTratado": 0.25
+  },
+  "mortalidadePorDia": {
+    "leve": 0.0004,
+    "moderada": 0.004,
+    "grave": 0.025
+  },
+  "risco": {
+    "idadeInicio": 60,
+    "idadeFaixa": 30,
+    "porDia": 0.0008,
+    "fragilidadeBase": 1.6,
+    "reducaoPorCobertura": 0.35,
+    "reducaoPorEducacao": 0.2
+  },
+  "surto": {
+    "contagio": 0.2,
+    "reducaoPorCobertura": 0.5,
+    "reducaoPorEducacao": 0.2,
+    "fatorVariosDoentes": 1.8,
+    "multiplicador": 5,
+    "chanceMaxima": 0.4,
+    "vulnerabilidadeBase": 1.4,
+    "vulnerabilidadePorSaude": 0.8,
+    "populacaoMinima": 20,
+    "chanceNovoPorDia": 0.0015,
+    "reducaoNovoPorCobertura": 0.6,
+    "sementesBase": 1,
+    "sementesSorteio": 3,
+    "avisoACadaDias": 15,
+    "avisoMinimo": 5,
+    "avisoFracao": 0.08
+  }
+}

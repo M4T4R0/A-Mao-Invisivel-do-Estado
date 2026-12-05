@@ -27,5 +27,23 @@
     "estoqueMaximo": 12,
     "ouroBase": 0.1,
     "ouroEsforco": 0.14
+  },
+  "artesao": {
+    "reservaDiasMaxAssalariado": 24,
+    "reservaDiasClienteAutonomo": 3.0,
+    "reservaDiasAutonomoAoContratar": 2.8,
+    "folgaMoradia": 5,
+    "orcamentoMinimo": 2,
+    "fracaoClientesMaisRicos": 0.8,
+    "tentativasPorDia": 4,
+    "carteiraMaxima": 0.12,
+    "precoBase": 0.75,
+    "habilidadePorPonto": 170,
+    "servicoMinimo": 2.0,
+    "precoTetoMinimo": 40,
+    "precoTetoSobreRef": 4,
+    "altaAoVender": 1.03,
+    "precoPiso": 2.5,
+    "quedaSemCliente": 0.9
   }
 }

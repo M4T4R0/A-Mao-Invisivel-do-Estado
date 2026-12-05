@@ -1,0 +1,93 @@
+{
+  "indice": {
+    "poupancaPeso": 0.25,
+    "minimo": 0.85,
+    "sinalAltaPrecoRazao": 1.2
+  },
+  "eleicao": {
+    "chanceRenovar": 0.55,
+    "pesoAmbicao": 0.65,
+    "pesoSorte": 0.25,
+    "pesoHabilidade": 0.1
+  },
+  "concurso": {
+    "habilidadeMinima": 45,
+    "ambicaoMinima": 45,
+    "salarioSobreAtual": 0.95,
+    "altruismoMinimo": 65,
+    "rendaAutonomaSobreSalario": 0.85,
+    "pesoHabilidade": 0.72,
+    "pesoSorte": 0.28,
+    "pesoExtra": 0.12
+  },
+  "migracao": {
+    "escassezMinima": 2,
+    "escassezFracao": 0.06,
+    "produtoresMinimos": 0.2,
+    "comerciantesMinimo": 5,
+    "comerciantesFracao": 0.14,
+    "diasDesempregoParaPlantar": 45,
+    "dinheiroMinimoParaPlantar": 4,
+    "refeicoesParaPlantar": 1.1
+  },
+  "garimpo": {
+    "minimoDeGarimpeiros": 2,
+    "fracaoMinima": 0.04,
+    "maximoDeGarimpeiros": 3,
+    "fracaoMaxima": 0.06
+  },
+  "apoioInfantil": {
+    "provedorRefeicoes": 1.8,
+    "comidaDaCrianca": 0.8,
+    "paiComidaMinima": 1.5,
+    "repasse": 0.5,
+    "paiGraosMinimos": 2,
+    "alvoMinimo": 4.5,
+    "alvoRefeicoes": 1.35,
+    "faltanteMinimo": 0.1,
+    "folgaPaiRefeicoes": 1.1,
+    "mesadaFracao": 0.35,
+    "mesadaMinima": 0.5
+  },
+  "ouro": {
+    "dinheiroEscasso": 0.72,
+    "fatorEscasso": 1.25,
+    "dinheiroFarto": 1.15,
+    "dinheiroNormal": 0.96,
+    "fatorFolgado": 0.35,
+    "fatorNormal": 0.85
+  },
+  "producao": {
+    "custoTrabalhoMaximo": 2.45,
+    "custoTrabalhoMinimo": 1.55,
+    "salarioReferenciaPadrao": 195,
+    "custoTrabalhoSobreSalarioDia": 0.3,
+    "urgenciaOferta": 1.28,
+    "toleranciaMar": 1.5
+  },
+  "orcamento": {
+    "retornoObrasBase": 0.78,
+    "retornoObrasQuedaComImposto": 0.23,
+    "impostoInicioPct": 40,
+    "impostoFaixaPct": 40,
+    "tetoDividaMinimo": 1500,
+    "tetoDividaMeses": 10,
+    "tetoDividaSemArrecadacaoMinimo": 3000,
+    "tetoDividaSemArrecadacaoFracao": 0.5,
+    "expoenteEscalaNominal": 0.5,
+    "saudePorHabitante": 10,
+    "educacaoPorHabitante": 8.5,
+    "educacaoGanhoBase": 2.4,
+    "educacaoGanhoOutros": 1.1,
+    "habilidadeMaximaEducacao": 98,
+    "amortizacaoDaSobra": 0.3,
+    "caixaMinimoObras": 5,
+    "obraMinima": 2,
+    "contratadosPorEscala": 24,
+    "caixaMinimoObrasDiarias": 20,
+    "obrasDiariasImpostoMaximoPct": 50,
+    "obrasDiariasImpostoFaixaPct": 20,
+    "obrasDiariasFracao": 0.12,
+    "contratadosDiariasPorEscala": 15
+  }
+}

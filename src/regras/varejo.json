@@ -1,0 +1,46 @@
+{
+  "compra": {
+    "comeColheitaSeDinheiroAbaixo": 1.25,
+    "estocarSobCongelamentoSeDinheiro": 2.5,
+    "memoriaPrecoAntigo": 0.78,
+    "memoriaPrecoNovo": 0.22,
+    "tetoLanceMinimo": 12,
+    "tetoLanceCarteira": 0.65,
+    "altaLanceSemComida": 1.08,
+    "lanceCarteiraSemComida": 0.4
+  },
+  "margem": {
+    "margemTeto": 2.1,
+    "margemMaximaBase": 0.9,
+    "margemMaximaInflacao": 0.55,
+    "lanceCarteiraMedio": 0.3,
+    "reposicaoMinima": 3.5,
+    "reposicaoPadrao": 3.65,
+    "lanceAcimaDoPreco": 1.15,
+    "altaComLanceAlto": 0.09,
+    "altaNormal": 0.04,
+    "indiceInflacaoAlta": 1.15,
+    "altaComInflacao": 0.08,
+    "taxaVendaBoa": 0.55,
+    "lanceMuitoAcima": 1.25,
+    "indiceAjusteMonetario": 1.12,
+    "ajusteMonetario": 0.04,
+    "sobraParaCortar": 3,
+    "corteBase": 0.1,
+    "corteExtraMaximo": 0.1,
+    "corteSobreEncalhe": 0.12,
+    "margemMinima": 0.02,
+    "sobraParaBaixarCusto": 4,
+    "gatilhoReposicao": 1.15,
+    "pesoCustoAntigo": 0.88,
+    "pesoReposicao": 0.12,
+    "encalheSobra": 6,
+    "encalheTaxaVenda": 0.45
+  },
+  "bens": {
+    "reservaDiasMaxAssalariado": 20,
+    "reservaDiasFolga": 2,
+    "reservaDiasAutonomo": 3.2,
+    "folgaSobrePreco": 1.1
+  }
+}

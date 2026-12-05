@@ -38,5 +38,13 @@
   },
   "barraBensSemCompra": 85,
   "vontadeComprarBens": 0.9,
-  "estouroOrcamentoBens": 1.5
+  "estouroOrcamentoBens": 1.5,
+  "consumoRicos": {
+    "folgaMinima": 150,
+    "folgaRefeicoes": 90,
+    "multiploDaFolga": 2,
+    "gastoSobreExcesso": 0.05,
+    "gastoMinimo": 5,
+    "parteServicos": 0.5
+  }
 }

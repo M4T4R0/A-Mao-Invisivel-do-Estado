@@ -18,5 +18,14 @@
     "riquezaMinimaSobreCusto": 0.35,
     "chanceMes": 0.35,
     "aporteMaximoRiqueza": 0.8
+  },
+  "agenda": {
+    "memoriaOcupacao": 0.9,
+    "pesoOcupacaoHoje": 0.1,
+    "ocupacaoComFaltaOperador": 0.85,
+    "folgaSobrecarga": 1.02,
+    "ocupacaoAlta": 0.9,
+    "ocupacaoBaixa": 0.5,
+    "lucroMinimoParaBaixar": 0.3
   }
 }
