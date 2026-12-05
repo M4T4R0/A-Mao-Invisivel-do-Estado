@@ -1172,6 +1172,16 @@ export interface Regras {
     diasAteTenda: number;
     aluguelSobreValorMes: number;
     diasComidaDeFolga: number;
+    chanceTrocarBarraco: number;
+    esperaCasaLotadaDias: number;
+    esperaFilhoAdultoDias: number;
+    chanceAlugarAoSair: number;
+    minBarracosParaAgrupar: number;
+    chanceBarracoPerto: number;
+    chanceAgirNoDia: number;
+    precoCasaVelhaSobreValor: number;
+    chancePredioQuandoAmbos: number;
+    operariosPorObra: number;
     fracaoPatrimonioNaCompra: number;
     precoVendaSobreValor: number;
     precoHerancaVacanteSobreValor: number;
@@ -1215,8 +1225,36 @@ export interface Regras {
     habitantesPorCasaDeLazer: number;
     populacaoMinimaTeatro: number;
     habitantesPorTeatro: number;
+    folgaRefeicoes: number;
+    animoMaximoParaSair: number;
+    comidaMinimaParaSair: number;
+    vontadeMinima: number;
+    vontadeImpaciencia: number;
+    pesoQualidade: number;
+    pesoDistancia: number;
+    ruidoEscolha: number;
+    verbaMinimaSubsidio: number;
+    lotacaoEquipeAlta: number;
+    lotacaoEquipeMedia: number;
+    multiplicadorEquipeAlta: number;
+    multiplicadorEquipeMedia: number;
+    ganhoMinimoAutonomo: number;
+    reservaMesesCusto: number;
   };
   banco: {
+    juroNatural: {
+      capitalProprioMes: number;
+      semPoupadoresMes: number;
+      parteMaisPacientes: number;
+      tetoMes: number;
+      memoria: number;
+      pesoNovo: number;
+    };
+    atratividadePoupanca: {
+      suavizacao: number;
+      min: number;
+      max: number;
+    };
     alavancagemPadrao: number;
     alavancagemMin: number;
     alavancagemMax: number;
@@ -1340,6 +1378,24 @@ export interface Regras {
     reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
   };
   transporte: {
+    precoPosto: {
+      ocupacaoAlta: number;
+      alta: number;
+      ocupacaoBaixa: number;
+      baixa: number;
+      lucroMinimoParaBaixar: number;
+      fatorMax: number;
+      fatorMin: number;
+    };
+    precoFrete: {
+      ocupacaoAlta: number;
+      demandaReprimidaAlta: number;
+      alta: number;
+      ocupacaoBaixa: number;
+      baixa: number;
+      fatorMax: number;
+      fatorMin: number;
+    };
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
     horasMotoristaDia: number;
     horasCargaDescarga: number;
@@ -1392,6 +1448,15 @@ export interface Regras {
     frotaPropria: { mesesAmortizacao: number; usoMinimo: number };
   };
   energia: {
+    agenda: {
+      memoriaOcupacao: number;
+      pesoOcupacaoHoje: number;
+      ocupacaoComFaltaOperador: number;
+      folgaSobrecarga: number;
+      ocupacaoAlta: number;
+      ocupacaoBaixa: number;
+      lucroMinimoParaBaixar: number;
+    };
     porGerador: number;
     porOperador: number;
     porMinerio: number;
@@ -2648,6 +2713,16 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     diasAteTenda: int('Dias sem casa até a pessoa montar uma tenda.', 0, 365, { unidade: 'dias' }),
     aluguelSobreValorMes: fracao('Aluguel mensal de uma casa avulsa como fração do valor dela (0,08 = 8% ao mês).'),
     diasComidaDeFolga: n('Dias de comida que a pessoa guarda além do preço do imóvel ao comprar ou construir.', 0, 365, { unidade: 'dias' }),
+    chanceTrocarBarraco: fracao('Chance por dia de quem mora num barraco próprio e juntou dinheiro procurar uma casa melhor.'),
+    esperaCasaLotadaDias: n('Dias que um adulto espera na casa dos pais lotada (4 ou mais moradores) antes de sair.', 0, 3650),
+    esperaFilhoAdultoDias: n('Dias que um adulto de 24 anos ou mais espera na casa dos pais antes de sair.', 0, 3650),
+    chanceAlugarAoSair: fracao('Chance de alugar (em vez de erguer um barraco) quando há aluguel que cabe no bolso.'),
+    minBarracosParaAgrupar: n('Quantos barracos precisam existir para um novo ser erguido perto deles.', 0, 1000),
+    chanceBarracoPerto: fracao('Chance de o novo barraco ser erguido junto de outros barracos.'),
+    chanceAgirNoDia: fracao('Chance por dia de quem quer mudar de casa de fato procurar uma.'),
+    precoCasaVelhaSobreValor: n('Preço de venda da casa antiga, em múltiplo do valor, quando o dono se muda para outra.', 0.1, 10),
+    chancePredioQuandoAmbos: fracao('Chance de o construtor fazer um prédio quando há demanda por casa e por prédio.'),
+    operariosPorObra: n('Quantos operários sorteados dividem o pagamento de uma obra (casa ou casa de lazer).', 1, 100),
     fracaoPatrimonioNaCompra: fracao('Fração do patrimônio que a pessoa aceita gastar numa casa.'),
     precoVendaSobreValor: n('Preço pedido por uma casa herdada ou deixada para trás, sobre o valor.', 0, 5),
     precoHerancaVacanteSobreValor: n('Preço de uma casa sem herdeiro (vai a leilão), sobre o valor.', 0, 5),
@@ -2691,8 +2766,36 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
     populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
     habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
+    folgaRefeicoes: n('Quantas refeições a pessoa mantém de folga ao gastar com lazer.', 0, 365),
+    animoMaximoParaSair: n('Só sai para se divertir quem está com ânimo (barra de lazer) abaixo disto.', 0, 100),
+    comidaMinimaParaSair: n('Comida mínima em casa para a pessoa sair.', 0, 100),
+    vontadeMinima: n('Parte fixa da vontade de sair, antes de somar a impaciência.', 0, 5),
+    vontadeImpaciencia: n('Quanto a impaciência (preferência pelo presente) soma à vontade de sair.', 0, 5),
+    pesoQualidade: n('Peso da qualidade do local na escolha de aonde ir.', 0, 10000),
+    pesoDistancia: n('Quanto a distância (em células) desconta na escolha do local.', 0, 10000),
+    ruidoEscolha: n('Sorteio somado à nota de cada local na escolha.', 0, 10000),
+    verbaMinimaSubsidio: n('O cofre precisa ter este múltiplo do subsídio do ingresso para subsidiar.', 0, 1000),
+    lotacaoEquipeAlta: fracao('Lotação mensal acima da qual a casa de lazer contrata a equipe ampliada.'),
+    lotacaoEquipeMedia: fracao('Lotação mensal acima da qual a casa de lazer contrata um pouco mais de gente.'),
+    multiplicadorEquipeAlta: n('Equipe em múltiplo da básica quando a lotação é alta.', 1, 10),
+    multiplicadorEquipeMedia: n('Equipe em múltiplo da básica quando a lotação é média.', 1, 10),
+    ganhoMinimoAutonomo: n('Autônomo só vai trabalhar no lazer se o salário for este múltiplo da renda dele.', 0, 100),
+    reservaMesesCusto: n('Meses de custo que o dono deixa no caixa antes de sacar o excedente.', 0, 120),
   }),
   banco: g('Banco Central e crédito', {
+    juroNatural: g('Juro natural: o que os poupadores exigem para emprestar', {
+      capitalProprioMes: fracao('Juro mensal que o capital próprio do banco exige ao ser emprestado.'),
+      semPoupadoresMes: fracao('Juro natural mensal quando não há poupança a emprestar.'),
+      parteMaisPacientes: fracao('Fatia dos poupadores mais pacientes que sempre segura o juro natural (mesmo sem procura).'),
+      tetoMes: fracao('Teto do juro natural mensal quando a procura passa da poupança.'),
+      memoria: fracao('Peso do juro natural do mês anterior na média (junto com o peso do novo, que soma 1).'),
+      pesoNovo: fracao('Peso do juro natural recém-calculado na média.'),
+    }),
+    atratividadePoupanca: g('Atratividade da poupança frente ao desconto pessoal', {
+      suavizacao: fracao('Valor somado aos dois juros na comparação, para não explodir perto de zero.'),
+      min: n('Atratividade mínima.', 0, 100),
+      max: n('Atratividade máxima.', 0, 100),
+    }),
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
     alavancagemMin: n('Menor alavancagem que o jogador pode escolher.', 1, 100),
     alavancagemMax: n('Maior alavancagem que o jogador pode escolher.', 1, 1000),
@@ -2842,6 +2945,24 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   transporte: g('Frete, ônibus e carros', {
+    precoPosto: g('Preço do posto de combustível', {
+      ocupacaoAlta: fracao('Ocupação acima da qual o posto sobe o preço.'),
+      alta: n('Multiplicador do preço ao subir.', 1, 10),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o posto pode baixar o preço.'),
+      baixa: n('Multiplicador do preço ao baixar.', 0.1, 1),
+      lucroMinimoParaBaixar: n('Lucro mínimo, em salários, para baixar o preço.', 0, 100),
+      fatorMax: n('Teto do fator de preço.', 1, 100),
+      fatorMin: n('Piso do fator de preço.', 0.01, 1),
+    }),
+    precoFrete: g('Preço do frete das transportadoras', {
+      ocupacaoAlta: fracao('Ocupação da agenda acima da qual o frete sobe.'),
+      demandaReprimidaAlta: n('Demanda sem atendimento acima da qual o frete sobe.', 0, 100),
+      alta: n('Multiplicador do preço ao subir.', 1, 10),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o frete cai.'),
+      baixa: n('Multiplicador do preço ao baixar.', 0.1, 1),
+      fatorMax: n('Teto do fator de preço.', 1, 100),
+      fatorMin: n('Piso do fator de preço.', 0.01, 1),
+    }),
     caminhao: g('Caminhão', {
       capacidade: n('Carga por viagem.', 1, 10000, { unidade: 'unidades' }),
       velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
@@ -2910,6 +3031,15 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   energia: g('Energia elétrica', {
+    agenda: g('Agenda e preço das usinas', {
+      memoriaOcupacao: fracao('Peso da ocupação acumulada na média móvel da usina (junto com o peso de hoje).'),
+      pesoOcupacaoHoje: fracao('Peso da ocupação de hoje na média móvel.'),
+      ocupacaoComFaltaOperador: fracao('Ocupação mínima assumida quando falta operador, para puxar contratação.'),
+      folgaSobrecarga: n('A demanda precisa passar a oferta por este múltiplo para contar como sobrecarga.', 1, 10),
+      ocupacaoAlta: fracao('Ocupação acima da qual o preço da energia sobe.'),
+      ocupacaoBaixa: fracao('Ocupação abaixo da qual o preço pode cair (se há lucro).'),
+      lucroMinimoParaBaixar: n('Lucro mínimo, em salários, para a usina baixar o preço.', 0, 100),
+    }),
     porGerador: n('Energia por gerador por dia.', 0, 10000),
     porOperador: n('Energia que cada operador da usina consegue tocar por dia.', 0, 10000),
     porMinerio: n('Energia gerada por unidade de minério queimada.', 0, 10000),

@@ -57,5 +57,18 @@
     "repasseMaximo": 0.9,
     "repasseNormal": 0.6,
     "pisoSobreSelic": 0.7
+  },
+  "juroNatural": {
+    "capitalProprioMes": 0.004,
+    "semPoupadoresMes": 0.04,
+    "parteMaisPacientes": 0.1,
+    "tetoMes": 0.05,
+    "memoria": 0.6,
+    "pesoNovo": 0.4
+  },
+  "atratividadePoupanca": {
+    "suavizacao": 0.004,
+    "min": 0.15,
+    "max": 2.5
   }
 }

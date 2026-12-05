@@ -39,5 +39,20 @@
   "precoMaxSobreAlvo": 2.5,
   "habitantesPorCasaDeLazer": 45,
   "populacaoMinimaTeatro": 120,
-  "habitantesPorTeatro": 150
+  "habitantesPorTeatro": 150,
+  "folgaRefeicoes": 6,
+  "animoMaximoParaSair": 70,
+  "comidaMinimaParaSair": 1.5,
+  "vontadeMinima": 0.55,
+  "vontadeImpaciencia": 0.9,
+  "pesoQualidade": 60,
+  "pesoDistancia": 20,
+  "ruidoEscolha": 6,
+  "verbaMinimaSubsidio": 5,
+  "lotacaoEquipeAlta": 0.5,
+  "lotacaoEquipeMedia": 0.25,
+  "multiplicadorEquipeAlta": 2,
+  "multiplicadorEquipeMedia": 1.5,
+  "ganhoMinimoAutonomo": 1.1,
+  "reservaMesesCusto": 2
 }
