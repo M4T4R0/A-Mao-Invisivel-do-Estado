@@ -180,6 +180,28 @@ export interface Regras {
     valorProgramaSocial: number;
     pesosCanaisImpressao: { politica: number; social: number; contratos: number; credito: number };
     limitesFiscal: Record<Exclude<keyof PoliticaFiscal, 'avancado'>, [number, number]>;
+    fiscalPadrao: { igfTetoAnos: number; herancaSobreIva: number; irIsencaoPct: number; indenizacaoPct: number };
+    irFaixaAltaSobreMedia: number;
+    irTetoSobreRendimento: number;
+    margemEstatal: number;
+    igfMaxCaixaEmpresa: number;
+    fuga: {
+      igfMinimoPct: number;
+      igfParaChanceMaxima: number;
+      chanceMaxima: number;
+      maxFamiliasPorDia: number;
+      cargaLucroFechamento: number;
+      chanceFechamentoDia: number;
+    };
+    impressao: { valorMinimo: number; fracaoEmpresasAmigas: number; contratadosPorObra: number; pesoPoliticoSobreServidor: number };
+    calote: {
+      fracaoDividaNoBanco: number;
+      perdaMaximaCofre: number;
+      anosBloqueioTotal: number;
+      anosBloqueioMetade: number;
+      anosBloqueioParcial: number;
+    };
+    fracaoBeneficiadosProgramaSocial: number;
   };
   populacao: {
     inicialPadrao: number;
@@ -443,6 +465,38 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     valorProgramaSocial: n('Valor do programa social.', 0, 1000000),
     pesosCanaisImpressao: mapa('Por onde entra o dinheiro impresso (pesos; são reajustados se algum canal não existir).', fracao('Peso')),
     limitesFiscal: mapa('Faixa permitida de cada controle da política fiscal.', { tipo: 'faixa', desc: 'Mínimo e máximo', min: -1000, max: 100000 }),
+    fiscalPadrao: g('Valores iniciais do modo fiscal avançado', {
+      igfTetoAnos: n('Isenção do imposto sobre grandes fortunas, em anos de salário médio.', 0, 1000, { unidade: 'anos' }),
+      herancaSobreIva: n('Imposto sobre herança inicial como fração do IVA.', 0, 10),
+      irIsencaoPct: n('Faixa isenta do IR, em % do salário médio.', 0, 1000, { unidade: '%' }),
+      indenizacaoPct: n('Indenização inicial numa estatização, em % do valor de mercado.', 0, 1000, { unidade: '%' }),
+    }),
+    irFaixaAltaSobreMedia: n('Início da faixa alta do IR, em múltiplos do salário médio.', 0, 100),
+    irTetoSobreRendimento: fracao('Maior fração de um rendimento que o IR pode levar.'),
+    margemEstatal: fracao('Margem de lucro das empresas estatais.'),
+    igfMaxCaixaEmpresa: fracao('Maior fração do caixa da empresa usada para pagar o imposto sobre fortunas do dono.'),
+    fuga: g('Fuga de capitais e fechamento por carga de impostos', {
+      igfMinimoPct: n('Imposto sobre fortunas a partir do qual os ricos pensam em ir embora.', 0, 100, { unidade: '%' }),
+      igfParaChanceMaxima: n('Pontos de imposto acima do mínimo até a chance de fuga chegar ao máximo.', 0.1, 100),
+      chanceMaxima: fracao('Maior chance de fuga.'),
+      maxFamiliasPorDia: int('Maior número de famílias que deixam o país num dia.', 0, 1000),
+      cargaLucroFechamento: fracao('Carga sobre o lucro (empresa + dividendos) a partir da qual empresas fecham.'),
+      chanceFechamentoDia: fracao('Chance por dia de uma empresa fechar com carga acima disso.'),
+    }),
+    impressao: g('Por onde entra o dinheiro impresso', {
+      valorMinimo: n('Menor valor de uma impressão de moeda.', 0, 1000000),
+      fracaoEmpresasAmigas: fracao('Fração das maiores empresas que recebem contratos do governo.'),
+      contratadosPorObra: n('Pessoas contratadas nas obras do governo, para a vila de 60 habitantes.', 0, 10000),
+      pesoPoliticoSobreServidor: n('Quanto um político recebe a mais que um servidor no canal político.', 0, 100),
+    }),
+    calote: g('Calote da dívida pública', {
+      fracaoDividaNoBanco: fracao('Fração dos títulos que está no banco (o resto é de investidores de fora).'),
+      perdaMaximaCofre: fracao('Maior fração do cofre do banco que o calote pode levar.'),
+      anosBloqueioTotal: n('Anos sem vender títulos depois de um calote de 100%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioMetade: n('Anos sem vender títulos depois de um calote de 50% a 99%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioParcial: n('Anos sem vender títulos depois de um calote menor que 50%.', 0, 100, { unidade: 'anos' }),
+    }),
+    fracaoBeneficiadosProgramaSocial: fracao('Fração mais pobre da população que recebe o programa social.'),
   }),
   populacao: g('Começo do mundo', {
     inicialPadrao: int('População inicial padrão.', 1, 10000, { unidade: 'pessoas' }),

@@ -2584,7 +2584,7 @@ function gastarDinheiroImpresso(estado: EstadoSimulacao, vivos: Cidadao[], empre
   const amigas = [...empresasAtivas]
     .filter((e) => e.ativa)
     .sort((a, b) => b.valorMercado - a.valorMercado)
-    .slice(0, Math.max(1, Math.ceil(empresasAtivas.length * 0.4)));
+    .slice(0, Math.max(1, Math.ceil(empresasAtivas.length * R.governo.impressao.fracaoEmpresasAmigas)));
   const aptasCredito = amigas.filter((e) => e.ciclosPrejuizo < 2);
 
   const pesos = {
@@ -2600,7 +2600,7 @@ function gastarDinheiroImpresso(estado: EstadoSimulacao, vivos: Cidadao[], empre
     const contratados = [...vivos]
       .filter((c) => c.idadeDias >= 16 * 365)
       .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
-      .slice(0, Math.max(1, Math.round(15 * escalaMundo(estado))));
+      .slice(0, Math.max(1, Math.round(R.governo.impressao.contratadosPorObra * escalaMundo(estado))));
     const cota = hoje / Math.max(1, contratados.length);
     for (const c of contratados) {
       c.dinheiro += cota;
@@ -2613,9 +2613,9 @@ function gastarDinheiroImpresso(estado: EstadoSimulacao, vivos: Cidadao[], empre
   // 1. Políticos (peso 3) e servidores (peso 1): bônus, verbas e reajustes
   const valorPolitica = (hoje * pesos.politica) / somaPesos;
   if (valorPolitica > 0) {
-    const pesoTotal = politicos.reduce((s, c) => s + (c.cargo === 'Político' ? 3 : 1), 0);
+    const pesoTotal = politicos.reduce((s, c) => s + (c.cargo === 'Político' ? R.governo.impressao.pesoPoliticoSobreServidor : 1), 0);
     for (const c of politicos) {
-      const v = (valorPolitica * (c.cargo === 'Político' ? 3 : 1)) / pesoTotal;
+      const v = (valorPolitica * (c.cargo === 'Político' ? R.governo.impressao.pesoPoliticoSobreServidor : 1)) / pesoTotal;
       c.dinheiro += v;
       c.totalGanho += v;
     }
@@ -4212,19 +4212,19 @@ export function fiscalPadrao(ivaPct: number): PoliticaFiscal {
   return {
     avancado: false,
     igfPct: 0,
-    igfTetoAnos: 15,
+    igfTetoAnos: R.governo.fiscalPadrao.igfTetoAnos,
     lucroEmpresaPct: 0,
     dividendosPct: 0,
-    herancaPct: Math.round(ivaPct * 0.25),
+    herancaPct: Math.round(ivaPct * R.governo.fiscalPadrao.herancaSobreIva),
     folhaPct: 0,
-    irIsencaoPct: 60,
+    irIsencaoPct: R.governo.fiscalPadrao.irIsencaoPct,
     irMediaPct: 0,
     irAltaPct: 0,
     ivaPct,
     cpmfPct: 0,
     salarioMinimoPct: 0,
     subsidioComidaPct: 0,
-    indenizacaoPct: 100,
+    indenizacaoPct: R.governo.fiscalPadrao.indenizacaoPct,
   };
 }
 
@@ -4408,11 +4408,11 @@ function calcularIR(estado: EstadoSimulacao, rendimento: number): number {
   if (!f || rendimento <= 0 || (f.irMediaPct <= 0 && f.irAltaPct <= 0)) return 0;
   const media = Math.max(40, estado.salarioMedioPrivado || 195);
   const isento = media * (f.irIsencaoPct / 100);
-  const alto = Math.max(isento + 1, media * 2.5);
+  const alto = Math.max(isento + 1, media * R.governo.irFaixaAltaSobreMedia);
   const ir =
     Math.max(0, Math.min(rendimento, alto) - isento) * (f.irMediaPct / 100) +
     Math.max(0, rendimento - alto) * (f.irAltaPct / 100);
-  return Math.min(ir, rendimento * 0.8);
+  return Math.min(ir, rendimento * R.governo.irTetoSobreRendimento);
 }
 
 function descontarIR(estado: EstadoSimulacao, rendimento: number): number {
@@ -4430,7 +4430,7 @@ function cargaSobreLucro(estado: EstadoSimulacao): number {
 
 /** Empresas estatais não visam lucro: margem mínima. */
 function aplicarEstatais(estado: EstadoSimulacao): void {
-  for (const e of estado.empresas) if (e.estatal && e.ativa) e.margemLucro = 0.02;
+  for (const e of estado.empresas) if (e.estatal && e.ativa) e.margemLucro = R.governo.margemEstatal;
 }
 
 /** Fecha a empresa (fuga de capital, carga fiscal): paga o banco, demite todos; o resto fica com `destino`. */
@@ -4492,7 +4492,7 @@ function cobrarIGF(estado: EstadoSimulacao, vivos: Cidadao[], empresasById: Map<
       devido -= saque;
     }
     if (devido > 0.01 && emp) {
-      const tira = Math.min(devido, Math.max(0, emp.caixa) * 0.5);
+      const tira = Math.min(devido, Math.max(0, emp.caixa) * R.governo.igfMaxCaixaEmpresa);
       emp.caixa -= tira;
       pago += tira;
     }
@@ -4505,7 +4505,7 @@ function cobrarIGF(estado: EstadoSimulacao, vivos: Cidadao[], empresasById: Map<
 
 export function igfTeto(estado: EstadoSimulacao): number {
   const f = estado.fiscal;
-  return Math.max(60, (estado.salarioMedioPrivado || 195) * 12 * (f?.igfTetoAnos ?? 15));
+  return Math.max(60, (estado.salarioMedioPrivado || 195) * 12 * (f?.igfTetoAnos ?? R.governo.fiscalPadrao.igfTetoAnos));
 }
 
 /** Mensal, depois das mortes: quem tem fortuna acima do teto e é muito taxado vende tudo e vai embora com a família. */
@@ -4516,12 +4516,12 @@ function executarFugaECarga(estado: EstadoSimulacao, sobreviventes: Cidadao[], p
   const empresasById = new Map<number, Empresa>(estado.empresas.filter((e) => e.ativa).map((e) => [e.id, e]));
 
   // 1. Fuga de capitais por causa do IGF
-  if (f.igfPct > 1) {
+  if (f.igfPct > R.governo.fuga.igfMinimoPct) {
     const teto = igfTeto(estado);
-    const pFuga = limitar((f.igfPct - 1) / 8, 0, 0.5);
+    const pFuga = limitar((f.igfPct - R.governo.fuga.igfMinimoPct) / R.governo.fuga.igfParaChanceMaxima, 0, R.governo.fuga.chanceMaxima);
     let saidas = 0;
     for (const c of sobreviventes) {
-      if (!c.vivo || saidas >= 3) continue;
+      if (!c.vivo || saidas >= R.governo.fuga.maxFamiliasPorDia) continue;
       if (c.idadeDias < 18 * 365 || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
       const emp = c.cargo === 'Dono / CEO' && c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
       const patr = c.dinheiro + (c.poupanca || 0) + (emp && !emp.estatal ? emp.valorMercado : 0);
@@ -4580,9 +4580,9 @@ function executarFugaECarga(estado: EstadoSimulacao, sobreviventes: Cidadao[], p
 
   // 2. Carga sobre o lucro tão alta que o empresário joga a toalha
   const carga = cargaSobreLucro(estado);
-  if (carga >= 0.8) {
+  if (carga >= R.governo.fuga.cargaLucroFechamento) {
     for (const emp of estado.empresas) {
-      if (!emp.ativa || emp.estatal || aleatorio() >= 0.06) continue;
+      if (!emp.ativa || emp.estatal || aleatorio() >= R.governo.fuga.chanceFechamentoDia) continue;
       const dono = porId.get(emp.donoId);
       if (!dono || !dono.vivo) continue;
       encerrarEmpresaFiscal(estado, emp, porId, true);
@@ -4616,7 +4616,7 @@ function estatizarMutavel(estado: EstadoSimulacao, emp: Empresa, indenizacaoPct:
     dono.ultimaAcao = `${emp.nome} foi estatizada (indenização $${indenizacao.toFixed(0)}); segue como gestor`;
   }
   emp.estatal = true;
-  emp.margemLucro = 0.02;
+  emp.margemLucro = R.governo.margemEstatal;
   registrarFiscal(estado, 'indenizacoes', custo, false);
   return true;
 }
@@ -11067,7 +11067,7 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
 
   // Base: todo o dinheiro das pessoas (em mãos + poupança no banco)
   const dinheiroTotal = vivos.reduce((acc, c) => acc + c.dinheiro + (c.poupanca || 0), 0);
-  const valorInjetado = Math.max(300, dinheiroTotal * R.governo.percentualImpressaoMoeda);
+  const valorInjetado = Math.max(R.governo.impressao.valorMinimo, dinheiroTotal * R.governo.percentualImpressaoMoeda);
 
   // O dinheiro novo vai para o Tesouro, que o gasta aos poucos (ver gastarDinheiroImpresso).
   // Ninguém recebe nada hoje e os preços não pulam: eles sobem conforme o dinheiro circula.
@@ -11082,7 +11082,7 @@ export function imprimirDinheiro(estadoAtual: EstadoSimulacao): EstadoSimulacao 
   adicionarLog(
     estado,
     'inflacao',
-    `Dia ${estado.dia}: Banco Central imprimiu +30% da base monetária ($${valorInjetado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}). O governo vai gastar esse dinheiro nos próximos ${duracao} dias: primeiro chegam políticos, servidores, beneficiários e empresas com contrato ou crédito público.`
+    `Dia ${estado.dia}: Banco Central imprimiu +${Math.round(R.governo.percentualImpressaoMoeda * 100)}% da base monetária ($${valorInjetado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}). O governo vai gastar esse dinheiro nos próximos ${duracao} dias: primeiro chegam políticos, servidores, beneficiários e empresas com contrato ou crédito público.`
   );
   return estado;
 }
@@ -11095,9 +11095,9 @@ export function darCalote(estadoAtual: EstadoSimulacao, pct: number): EstadoSimu
   const perda = estado.dividaPublica * (p / 100);
   estado.dividaPublica -= perda;
   // Metade dos títulos está no banco (sai do capital dele); o resto é de investidores de fora
-  const noBanco = Math.min(perda * 0.5, Math.max(0, estado.reservaBanco) * 0.8);
+  const noBanco = Math.min(perda * R.governo.calote.fracaoDividaNoBanco, Math.max(0, estado.reservaBanco) * R.governo.calote.perdaMaximaCofre);
   estado.reservaBanco -= noBanco;
-  const anos = p >= 100 ? 6 : p >= 50 ? 4 : 2;
+  const anos = p >= 100 ? R.governo.calote.anosBloqueioTotal : p >= 50 ? R.governo.calote.anosBloqueioMetade : R.governo.calote.anosBloqueioParcial;
   const ate = estado.dia + anos * 365;
   estado.calote = {
     dia: estado.dia,
@@ -11108,7 +11108,7 @@ export function darCalote(estadoAtual: EstadoSimulacao, pct: number): EstadoSimu
   adicionarLog(
     estado,
     'crise',
-    `Dia ${estado.dia}: CALOTE — o Estado cancelou ${p}% da dívida pública ($${perda.toFixed(0)}). O banco perdeu $${noBanco.toFixed(0)}; o governo fica ${anos} anos sem vender títulos e depois paga juros de risco por mais 5.`
+    `Dia ${estado.dia}: CALOTE — o Estado cancelou ${p}% da dívida pública ($${perda.toFixed(0)}). O banco perdeu $${noBanco.toFixed(0)}; o governo fica ${anos} anos sem vender títulos e depois paga juros de risco por mais ${R.banco.anosQuedaPremioRisco}.`
   );
   return estado;
 }
@@ -11132,7 +11132,7 @@ export function aplicarProgramaSocial(estadoAtual: EstadoSimulacao): EstadoSimul
   if (vivos.length === 0) return estado;
 
   const ordenados = [...vivos].sort((a, b) => a.dinheiro - b.dinheiro);
-  const qtdBeneficiados = Math.max(1, Math.ceil(ordenados.length * 0.35));
+  const qtdBeneficiados = Math.max(1, Math.ceil(ordenados.length * R.governo.fracaoBeneficiadosProgramaSocial));
   const auxilioUnitario = R.governo.valorProgramaSocial / qtdBeneficiados;
 
   for (let i = 0; i < qtdBeneficiados; i++) {

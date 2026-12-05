@@ -228,5 +228,120 @@
       }
     ],
     "digital": "9cb0fb750c9c34d5"
+  },
+  "politicas": {
+    "anos": [
+      {
+        "dia": 365,
+        "populacao": 64,
+        "precoComida": 2.98,
+        "dinheiroPessoas": 23287.0878903,
+        "pibMes": 7505.0758044,
+        "empresasAtivas": 12,
+        "empregados": 11,
+        "selic": 5,
+        "mortesFome": 0
+      },
+      {
+        "dia": 730,
+        "populacao": 68,
+        "precoComida": 2.47,
+        "dinheiroPessoas": 32454.7612357,
+        "pibMes": 7839.5737026,
+        "empresasAtivas": 11,
+        "empregados": 8,
+        "selic": 17,
+        "mortesFome": 0
+      },
+      {
+        "dia": 1095,
+        "populacao": 76,
+        "precoComida": 2.79,
+        "dinheiroPessoas": 33721.263327,
+        "pibMes": 6417.71339282,
+        "empresasAtivas": 9,
+        "empregados": 6,
+        "selic": 8,
+        "mortesFome": 0
+      },
+      {
+        "dia": 1460,
+        "populacao": 79,
+        "precoComida": 2.82,
+        "dinheiroPessoas": 31404.8610313,
+        "pibMes": 5773.25008146,
+        "empresasAtivas": 6,
+        "empregados": 3,
+        "selic": 9,
+        "mortesFome": 0
+      },
+      {
+        "dia": 1825,
+        "populacao": 90,
+        "precoComida": 2.58,
+        "dinheiroPessoas": 32357.8003239,
+        "pibMes": 6183.15175596,
+        "empresasAtivas": 6,
+        "empregados": 4,
+        "selic": 9,
+        "mortesFome": 0
+      },
+      {
+        "dia": 2190,
+        "populacao": 95,
+        "precoComida": 2.85,
+        "dinheiroPessoas": 33968.6850532,
+        "pibMes": 4742.20445238,
+        "empresasAtivas": 5,
+        "empregados": 3,
+        "selic": 3,
+        "mortesFome": 0
+      },
+      {
+        "dia": 2555,
+        "populacao": 100,
+        "precoComida": 2.59,
+        "dinheiroPessoas": 37132.5384643,
+        "pibMes": 5180.34515723,
+        "empresasAtivas": 5,
+        "empregados": 2,
+        "selic": 12.5,
+        "mortesFome": 0
+      },
+      {
+        "dia": 2920,
+        "populacao": 108,
+        "precoComida": 2.48,
+        "dinheiroPessoas": 34620.7045563,
+        "pibMes": 4282.38867099,
+        "empresasAtivas": 4,
+        "empregados": 2,
+        "selic": 3.5,
+        "mortesFome": 0
+      },
+      {
+        "dia": 3285,
+        "populacao": 113,
+        "precoComida": 2.51,
+        "dinheiroPessoas": 35425.229172,
+        "pibMes": 4117.37030569,
+        "empresasAtivas": 3,
+        "empregados": 3,
+        "selic": 2.5,
+        "mortesFome": 0
+      },
+      {
+        "dia": 3650,
+        "populacao": 117,
+        "precoComida": 2.53,
+        "dinheiroPessoas": 35951.8714936,
+        "pibMes": 3644.0443929,
+        "empresasAtivas": 3,
+        "empregados": 1,
+        "selic": 7,
+        "mortesFome": 0
+      }
+    ],
+    "digital": "c0fae0ce13d4f755"
   }
 }
