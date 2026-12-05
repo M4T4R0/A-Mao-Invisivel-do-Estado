@@ -8163,6 +8163,8 @@ function executarUmDiaMutavel(
       const fabricasEluxo = estado.empresas.filter(
         (e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo')
       );
+      // Onde há construtora ou prestadora, a reforma e o serviço dos ricos vão para elas (com equipe), não para o artesão
+      const firmasServico = estado.empresas.filter((e) => e.ativa && ehSetorServico(e.setor));
       const taxaConsumo = Math.max(0, estado.aliquotaImposto / 100);
       for (const c of vivos) {
         if (c.idadeDias < 18 * 365) continue;
@@ -8178,10 +8180,19 @@ function executarUmDiaMutavel(
         const base = pago / (1 + taxaConsumo);
         receberImposto(estado, 'consumo', pago - base);
         // metade em serviços de artesãos autônomos, metade em bens de fábricas e ateliês
-        const parteServico = artesaosServico.length > 0 ? (fabricasEluxo.length > 0 ? 0.5 : 1) : 0;
+        const temServico = firmasServico.length > 0 || artesaosServico.length > 0;
+        const parteServico = temServico ? (fabricasEluxo.length > 0 ? 0.5 : 1) : 0;
         registrarGasto(estado, 'servicos', pago * parteServico);
         registrarGasto(estado, 'bens', pago * (1 - parteServico));
-        if (parteServico > 0) {
+        if (parteServico > 0 && firmasServico.length > 0) {
+          const fs = firmasServico[Math.floor(Math.random() * firmasServico.length)];
+          const valor = base * parteServico;
+          fs.caixa += valor;
+          fs.receitaCiclo += valor;
+          // a encomenda pede gente: conta como clientes à espera (por dia, ao longo do mês)
+          const precoAtend = Math.max(1, fs.custoUnitario * (1 + fs.margemLucro));
+          fs.demandaReprimidaServico = (fs.demandaReprimidaServico ?? 0) + valor / precoAtend / 30;
+        } else if (parteServico > 0) {
           const art = artesaosServico[Math.floor(Math.random() * artesaosServico.length)];
           art.dinheiro += base * parteServico;
           art.totalGanho += base * parteServico;
