@@ -1,0 +1,15 @@
+{
+  "multiplicadorMaximo": 1.9,
+  "premioRiscoMes": 0.004,
+  "maoDeObraSobreCusto": 0.75,
+  "folhaMinimaRef": 90,
+  "vontadeBase": 0.25,
+  "ambicaoPorPontoVontade": 200,
+  "vontadeSemDono": 0.3,
+  "financiamentoMinimo": 0.8,
+  "creditoExtraEstouro": 3,
+  "diasParadaAteAbandonar": 30,
+  "ciclosPrejuizoAbandono": 3,
+  "dividaMesesFolhaAbandono": 2,
+  "valorDeMercadoSobreCusto": 0.8
+}

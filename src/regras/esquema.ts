@@ -61,6 +61,21 @@ export interface Regras {
     ganhoEnergia: Partial<Mapa<SetorEmpresa>>;
   };
   capital: Mapa<TipoCapitalId, TipoCapitalRegra>;
+  investimento: {
+    multiplicadorMaximo: number;
+    premioRiscoMes: number;
+    maoDeObraSobreCusto: number;
+    folhaMinimaRef: number;
+    vontadeBase: number;
+    ambicaoPorPontoVontade: number;
+    vontadeSemDono: number;
+    financiamentoMinimo: number;
+    creditoExtraEstouro: number;
+    diasParadaAteAbandonar: number;
+    ciclosPrejuizoAbandono: number;
+    dividaMesesFolhaAbandono: number;
+    valorDeMercadoSobreCusto: number;
+  };
   moradia: {
     valorBaseCasa: Mapa<NivelCasa>;
     valorBasePredio: number;
@@ -302,6 +317,21 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       vidaMeses: int('Vida útil em meses.', 1, 1200, { unidade: 'meses' }),
     })
   ),
+  investimento: g('Como as empresas decidem e tocam obras de capital', {
+    multiplicadorMaximo: n('Maior multiplicador de produtividade somando todo o capital da empresa (1,9 = +90%).', 1, 10),
+    premioRiscoMes: n('Prêmio de risco que o empresário soma ao juro ao calcular se a obra compensa.', 0, 0.2, { unidade: 'fração ao mês' }),
+    maoDeObraSobreCusto: fracao('Parte do custo da obra que é mão de obra (o resto é material).'),
+    folhaMinimaRef: n('Folha mínima usada para medir uma obra, em preços de referência.', 0, 100000),
+    vontadeBase: fracao('Chance base, no mês, de o dono tirar do papel uma obra que compensa.'),
+    ambicaoPorPontoVontade: n('Pontos de ambição do dono para cada +1 na chance (200 = ambição 100 soma +0,5).', 1, 10000),
+    vontadeSemDono: fracao('Chance no mês quando a empresa não tem dono vivo.'),
+    financiamentoMinimo: fracao('Fração mínima do financiamento que o banco precisa liberar para a obra começar.'),
+    creditoExtraEstouro: n('Quando a obra estoura o orçamento, quantas vezes o que falta a empresa pede ao banco.', 1, 100),
+    diasParadaAteAbandonar: int('Dias de obra parada até ser abandonada.', 1, 3650, { unidade: 'dias' }),
+    ciclosPrejuizoAbandono: int('Meses seguidos de prejuízo que, com dívida alta, fazem a empresa abandonar a obra.', 1, 120),
+    dividaMesesFolhaAbandono: n('Dívida, em meses de folha, a partir da qual a empresa no prejuízo abandona a obra.', 0, 1000),
+    valorDeMercadoSobreCusto: n('Quanto do custo da obra pronta vira valor de mercado da empresa.', 0, 10),
+  }),
   moradia: g('Casas, prédios e construção', {
     valorBaseCasa: mapa('Valor base de uma casa por nível.', n('Valor', 0, 100000)),
     valorBasePredio: n('Valor base de um prédio de apartamentos.', 0, 100000),

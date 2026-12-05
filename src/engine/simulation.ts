@@ -4878,7 +4878,7 @@ export function fatorDeslocamento(
 export function multiplicadorCapital(emp: Empresa): number {
   const cap = emp.capital;
   if (!cap || cap.length === 0) return 1;
-  return Math.min(1.9, 1 + cap.reduce((s, b) => s + b.ganho, 0));
+  return Math.min(R.investimento.multiplicadorMaximo, 1 + cap.reduce((s, b) => s + b.ganho, 0));
 }
 
 function statsCapital(estado: EstadoSimulacao): EstatisticasCapital {
@@ -4997,7 +4997,7 @@ function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, v
   falta -= doCaixa;
   if (falta > 0.01) {
     estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + falta;
-    const obtido = emprestarParaEmpresa(estado, emp, falta * 3); // estouro de orçamento: pede um pouco a mais
+    const obtido = emprestarParaEmpresa(estado, emp, falta * R.investimento.creditoExtraEstouro); // estouro de orçamento: pede um pouco a mais
     obra.financiadoBanco += obtido;
     if (obtido < falta) {
       // não conseguiu: devolve o que veio e a obra para
@@ -5085,7 +5085,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   estado.precoMinerioMedio = Number(((estado.precoMinerioMedio ?? precoMin) * 0.9 + precoMin * 0.1).toFixed(2));
   const juroMercado = estado.jurosEmprestimoMes;
   const juroNatural = estado.juroNaturalMes ?? juroMercado;
-  const premioRisco = 0.004;
+  const premioRisco = R.investimento.premioRiscoMes;
   const mensal = estado.dia % 30 === 0;
   const empregaMinerio = garimpeiros.length > 0;
 
@@ -5124,7 +5124,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     const setorCap = setorCapital(emp);
     if (!setorCap) continue;
     // Capital substitui trabalho: a mesma produção com menos gente. O ganho esperado é a folha que deixa de pagar.
-    const folhaMensal = Math.max(90 * escala, emp.proLabore + emp.salarioBase * emp.funcionariosIds.length);
+    const folhaMensal = Math.max(R.investimento.folhaMinimaRef * escala, emp.proLabore + emp.salarioBase * emp.funcionariosIds.length);
     const receitaRef = folhaMensal;
     const ganhoMesDe = (info: InfoTipoCapital) => (info.ganho / (1 + info.ganho)) * folhaMensal;
 
@@ -5141,7 +5141,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         const custoBase = info.mesesDeFolha * folhaMensal;
         const minNec = empregaMinerio ? info.minerio : 0;
         const custoMin = minNec * precoMin;
-        const custoMO = custoBase * 0.75;
+        const custoMO = custoBase * R.investimento.maoDeObraSobreCusto;
         const custo = custoMO + custoMin;
         const vpl = vplObra(custo, ganhoMesDe(info), info.prazoDias / 30, info.vidaMeses, juroMercado + premioRisco);
         if (vpl > 0 && (!melhor || vpl / custo > melhor.vpl / melhor.custo)) {
@@ -5149,7 +5149,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         }
       }
       const dono = vivos.find((c) => c.id === emp.donoId);
-      const animo = dono ? 0.25 + dono.ambicao / 200 : 0.3;
+      const animo = dono ? R.investimento.vontadeBase + dono.ambicao / R.investimento.ambicaoPorPontoVontade : R.investimento.vontadeSemDono;
       if (melhor && aleatorio() < animo) {
         const reservaCaixa = emp.salarioBase * (emp.funcionariosIds.length + 1);
         const doBanco = Math.max(0, melhor.custo - Math.max(0, emp.caixa - reservaCaixa));
@@ -5158,7 +5158,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         let liberado = 0;
         if (doBanco > 0) {
           liberado = emprestarParaEmpresa(estado, emp, doBanco);
-          if (liberado < doBanco * 0.8) {
+          if (liberado < doBanco * R.investimento.financiamentoMinimo) {
             emp.caixa -= liberado;
             emp.dividaBanco -= liberado;
             estado.reservaBanco += liberado;
@@ -5226,7 +5226,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         );
         continue;
       }
-      if (emp.ciclosPrejuizo >= 3 && emp.dividaBanco > receitaRef * 2) {
+      if (emp.ciclosPrejuizo >= R.investimento.ciclosPrejuizoAbandono && emp.dividaBanco > receitaRef * R.investimento.dividaMesesFolhaAbandono) {
         abandonarObra(estado, emp, 'a empresa afundou em dívida');
         continue;
       }
@@ -5247,7 +5247,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
 
     if (parado) {
       obra.diasParada += 1;
-      if (obra.diasParada >= 30) {
+      if (obra.diasParada >= R.investimento.diasParadaAteAbandonar) {
         abandonarObra(
           estado,
           emp,
@@ -5288,7 +5288,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         mesesRestantes: info.vidaMeses,
       });
       st.obrasConcluidas += 1;
-      emp.valorMercado += Math.round(obra.pago * 0.8);
+      emp.valorMercado += Math.round(obra.pago * R.investimento.valorDeMercadoSobreCusto);
       emp.caixa += obra.fundo ?? 0;
       adicionarLog(
         estado,
