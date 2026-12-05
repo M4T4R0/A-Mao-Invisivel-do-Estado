@@ -10,7 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { aleatorio, estadoAleatorio, semearAleatorio, sortearSemente } from './aleatorio';
-import { ativarRegras, R, type AjustesRegras } from '../regras';
+import { ativarRegras, R, type AjustesRegras, type ParametrosRitmo } from '../regras';
 import { acharCaminho, medirCaminho } from './caminhos';
 import { atualizarCasais, CasaisStats } from './casais';
 import { atualizarSaude, Doenca, fatorTrabalhoSaude, SaudeStats } from './saude';
@@ -1252,9 +1252,9 @@ export function creditoPublicoBloqueado(estado: EstadoSimulacao): boolean {
 export function premioRiscoAnualPct(estado: EstadoSimulacao): number {
   const c = estado.calote;
   if (!c) return 0;
-  if (estado.dia < c.bloqueadoAteDia) return 8 + c.pct * 0.07;
+  if (estado.dia < c.bloqueadoAteDia) return R.banco.premioRiscoCalotePct + c.pct * R.banco.premioRiscoPorPctCalote;
   const diasDepois = estado.dia - c.bloqueadoAteDia;
-  return Math.max(0, (8 + c.pct * 0.07) * (1 - diasDepois / (5 * 365)));
+  return Math.max(0, (R.banco.premioRiscoCalotePct + c.pct * R.banco.premioRiscoPorPctCalote) * (1 - diasDepois / (R.banco.anosQuedaPremioRisco * 365)));
 }
 
 /** Juros efetivos da dívida (Selic + prêmio de risco), % ao ano. */
@@ -2550,34 +2550,9 @@ function aplicarAjusteExpectativaSaude(estado: EstadoSimulacao, c: Cidadao): voi
   c.expectativaVidaAnos = Number((c.expectativaBaseAnos * bonusSaude).toFixed(1));
 }
 
-interface ParametrosRitmo {
-  intervaloCopomDias: number;
-  passoMaximo: number;
-  pesoDesvioMeta: number;
-  intervaloBancoDias: number;
-  suavizacaoJuros: number;
-  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
-  diasGastoImpressao: number;
-}
 
 function parametrosRitmo(estado: EstadoSimulacao): ParametrosRitmo {
-  return estado.ritmoMonetario === 'realista'
-    ? {
-        intervaloCopomDias: 45,
-        passoMaximo: 1.5,
-        pesoDesvioMeta: 1.0,
-        intervaloBancoDias: 30,
-        suavizacaoJuros: 0.3,
-        diasGastoImpressao: 150,
-      }
-    : {
-        intervaloCopomDias: 30,
-        passoMaximo: 3,
-        pesoDesvioMeta: 1.5,
-        intervaloBancoDias: 10,
-        suavizacaoJuros: 0.6,
-        diasGastoImpressao: 60,
-      };
+  return estado.ritmoMonetario === 'realista' ? R.banco.ritmo.realista : R.banco.ritmo.jogo;
 }
 
 
@@ -2771,7 +2746,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
     const inflacao = limitar(referencia.valor, -20, 2000);
     const alvo = limitar(
       R.banco.juroRealNeutroPct + inflacao + ritmo.pesoDesvioMeta * (inflacao - estado.metaInflacaoPct),
-      2,
+      R.banco.selicPisoCopomPct,
       R.banco.selicMaxPct
     );
     const passo = limitar(
@@ -2829,8 +2804,8 @@ function executarMercadoBancario(
   //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
   // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
   // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
-  const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
-  const reservaConsumo = Math.max(30, precoComida * diasEmMaos);
+  const diasEmMaos = limitar(R.banco.poupanca.diasEmMaosMax - estado.selicAnualPct * R.banco.poupanca.diasEmMaosPorPontoSelic, R.banco.poupanca.diasEmMaosMin, R.banco.poupanca.diasEmMaosMax);
+  const reservaConsumo = Math.max(R.banco.poupanca.reservaMinimaEmMaos, precoComida * diasEmMaos);
   // Preferência temporal: cada um compara o que o banco paga com a própria impaciência.
   // Paciente + juro acima da sua taxa = guarda muito. Impaciente + juro baixo = gasta e até saca.
   const jPoup = estado.jurosPoupancaMes;
@@ -2839,13 +2814,13 @@ function executarMercadoBancario(
     const excesso = c.dinheiro - reservaConsumo;
     const rPessoal = taxaDescontoMes(c);
     if (excesso > 5) {
-      const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
+      const fatorClasse = c.tier === 'Base da Pirâmide' ? R.banco.poupanca.fatorBase : c.tier === 'Classe Trabalhadora' ? R.banco.poupanca.fatorTrabalhadora : R.banco.poupanca.fatorDemais;
       const paciencia = 1 - impaciencia(c) / 100;
       const atratividade = limitar((jPoup + 0.004) / (rPessoal + 0.004), 0.15, 2.5);
-      const propensao = limitar(0.02 + 0.35 * paciencia * atratividade, 0.01, 0.85);
+      const propensao = limitar(R.banco.poupanca.propensaoBase + R.banco.poupanca.propensaoPaciencia * paciencia * atratividade, R.banco.poupanca.propensaoMin, R.banco.poupanca.propensaoMax);
       depositarPoupanca(estado, c, excesso * propensao * fatorClasse);
-    } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * 0.5) {
-      sacarPoupanca(estado, c, c.poupanca * 0.1);
+    } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * R.banco.poupanca.sacaSeJuroAbaixoDe) {
+      sacarPoupanca(estado, c, c.poupanca * R.banco.poupanca.fracaoSaque);
     }
   }
   estado.depositosBanco = somarDepositos(estado, vivos);
@@ -2857,7 +2832,7 @@ function executarMercadoBancario(
   {
     const creditoAtual = (estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
     const patrimonio = estado.reservaBanco + creditoAtual - estado.depositosBanco;
-    const minimo = estado.depositosBanco * 0.06;
+    const minimo = estado.depositosBanco * R.banco.capitalMinimoDepositos;
     if (patrimonio < 0 && !estado.bancoInsolvente) estado.diaInsolvencia = estado.dia;
     estado.bancoInsolvente = patrimonio < 0;
     // Sem resgate: depois de 30 dias quebrado, o banco é liquidado e os depositantes absorvem o prejuízo
@@ -2866,9 +2841,9 @@ function executarMercadoBancario(
       !estado.resgateBancario &&
       estado.bancoInsolvente &&
       estado.depositosBanco > 200 &&
-      estado.dia - (estado.diaInsolvencia ?? estado.dia) >= 30
+      estado.dia - (estado.diaInsolvencia ?? estado.dia) >= R.banco.diasAteLiquidacao
     ) {
-      const perda = Math.min(estado.depositosBanco * 0.9, minimo - patrimonio);
+      const perda = Math.min(estado.depositosBanco * R.banco.perdaMaximaLiquidacao, minimo - patrimonio);
       const fator = 1 - perda / estado.depositosBanco;
       for (const c of vivos) {
         if (c.poupanca > 0) c.poupanca *= fator;
@@ -2888,9 +2863,9 @@ function executarMercadoBancario(
       estado.resgateBancario &&
       estado.depositosBanco > 200 &&
       patrimonio < minimo &&
-      estado.dia - (estado.ultimoDiaResgate ?? -999) >= 60
+      estado.dia - (estado.ultimoDiaResgate ?? -999) >= R.banco.diasEntreResgates
     ) {
-      const resgate = Math.round(estado.depositosBanco * 0.1 - patrimonio);
+      const resgate = Math.round(estado.depositosBanco * R.banco.capitalAposResgate - patrimonio);
       estado.reservaBanco += resgate;
       estado.totalResgatesBanco = (estado.totalResgatesBanco ?? 0) + resgate;
       estado.ultimoDiaResgate = estado.dia;
@@ -2920,25 +2895,25 @@ function executarMercadoBancario(
   // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
   // Juro livre: sem Banco Central fixando preço do dinheiro, a taxa básica segue o juro natural da poupança
   if (estado.modoCopom === 'livre' && estado.juroNaturalMes !== undefined) {
-    const alvoLivre = limitar(anualizarMes(Math.max(0.0003, estado.juroNaturalMes - 0.003)), R.banco.selicMinPct, R.banco.selicMaxPct);
+    const alvoLivre = limitar(anualizarMes(Math.max(0.0003, estado.juroNaturalMes - R.banco.spreadBaseMes)), R.banco.selicMinPct, R.banco.selicMaxPct);
     estado.selicAnualPct = Number((estado.selicAnualPct * 0.5 + alvoLivre * 0.5).toFixed(2));
   }
   const selicMes = selicMensal(estado.selicAnualPct);
-  const jurosAlvo = selicMes + 0.003 + 0.02 * utilizacao * utilizacao;
+  const jurosAlvo = selicMes + R.banco.spreadBaseMes + R.banco.spreadUtilizacaoMes * utilizacao * utilizacao;
   estado.jurosEmprestimoMes = Number(
     limitar(
       estado.jurosEmprestimoMes * (1 - ritmo.suavizacaoJuros) + jurosAlvo * ritmo.suavizacaoJuros,
       Math.max(0.001, selicMes),
       // Teto do juro do banco: 15% a.m. ou a Selic + 5 p.p. ao mês, o que for maior
-      Math.max(0.15, selicMes + 0.05)
+      Math.max(R.banco.tetoJuroMes, selicMes + R.banco.tetoJuroAcimaSelicMes)
     ).toFixed(4)
   );
   // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
   // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
   const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
   const jurosPoupancaDesejado = Math.min(
-    estado.jurosEmprestimoMes * 0.9,
-    Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
+    estado.jurosEmprestimoMes * R.banco.poupanca.repasseMaximo,
+    Math.max(estado.jurosEmprestimoMes * R.banco.poupanca.repasseNormal * fracaoEmprestada, selicMes * R.banco.poupanca.pisoSobreSelic)
   );
   // O banco só paga de rendimento o que recebe: juro dos empréstimos às empresas e juro dos títulos do
   // Tesouro. Sem essa trava, uma Selic alta fazia a poupança render do nada, o saldo crescia sem lastro
@@ -4958,7 +4933,7 @@ function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     }
   }
   // O banco cobra um spread normal por cima do que paga ao poupador: compara-se com o juro do empréstimo
-  const naturalEmprestimo = natural + 0.003;
+  const naturalEmprestimo = natural + R.banco.spreadBaseMes;
   estado.juroNaturalMes = Number(
     (estado.juroNaturalMes === undefined
       ? naturalEmprestimo

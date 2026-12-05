@@ -8,5 +8,54 @@
   "selicMaxPct": 1000,
   "metaInflacaoPadraoPct": 3,
   "juroRealNeutroPct": 4.5,
-  "mesesSemPagarJurosFalencia": 6
+  "mesesSemPagarJurosFalencia": 6,
+  "selicPisoCopomPct": 2,
+  "ritmo": {
+    "realista": {
+      "intervaloCopomDias": 45,
+      "passoMaximo": 1.5,
+      "pesoDesvioMeta": 1.0,
+      "intervaloBancoDias": 30,
+      "suavizacaoJuros": 0.3,
+      "diasGastoImpressao": 150
+    },
+    "jogo": {
+      "intervaloCopomDias": 30,
+      "passoMaximo": 3,
+      "pesoDesvioMeta": 1.5,
+      "intervaloBancoDias": 10,
+      "suavizacaoJuros": 0.6,
+      "diasGastoImpressao": 60
+    }
+  },
+  "spreadBaseMes": 0.003,
+  "spreadUtilizacaoMes": 0.02,
+  "tetoJuroMes": 0.15,
+  "tetoJuroAcimaSelicMes": 0.05,
+  "premioRiscoCalotePct": 8,
+  "premioRiscoPorPctCalote": 0.07,
+  "anosQuedaPremioRisco": 5,
+  "capitalMinimoDepositos": 0.06,
+  "diasAteLiquidacao": 30,
+  "perdaMaximaLiquidacao": 0.9,
+  "diasEntreResgates": 60,
+  "capitalAposResgate": 0.1,
+  "poupanca": {
+    "diasEmMaosMax": 45,
+    "diasEmMaosMin": 15,
+    "diasEmMaosPorPontoSelic": 1.2,
+    "reservaMinimaEmMaos": 30,
+    "fatorBase": 0.4,
+    "fatorTrabalhadora": 0.8,
+    "fatorDemais": 1.0,
+    "propensaoBase": 0.02,
+    "propensaoPaciencia": 0.35,
+    "propensaoMin": 0.01,
+    "propensaoMax": 0.85,
+    "sacaSeJuroAbaixoDe": 0.5,
+    "fracaoSaque": 0.1,
+    "repasseMaximo": 0.9,
+    "repasseNormal": 0.6,
+    "pisoSobreSelic": 0.7
+  }
 }

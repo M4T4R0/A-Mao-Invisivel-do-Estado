@@ -20,7 +20,7 @@ import setores from './setores.json';
 import transporte from './transporte.json';
 import { ESQUEMA, type AjustesRegras, type No, type Regras } from './esquema';
 
-export type { AjustesRegras, Regras } from './esquema';
+export type { AjustesRegras, ParametrosRitmo, Regras } from './esquema';
 export { ESQUEMA } from './esquema';
 
 /** Regras padrão, como estão nos arquivos. Não mexa neste objeto: use ativarRegras. */

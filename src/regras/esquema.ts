@@ -21,6 +21,16 @@ export interface TipoCapitalRegra {
   vidaMeses: number;
 }
 
+export interface ParametrosRitmo {
+  intervaloCopomDias: number;
+  passoMaximo: number;
+  pesoDesvioMeta: number;
+  intervaloBancoDias: number;
+  suavizacaoJuros: number;
+  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
+  diasGastoImpressao: number;
+}
+
 export interface Regras {
   economia: {
     fatorProdutividadeComida: number;
@@ -76,6 +86,38 @@ export interface Regras {
     metaInflacaoPadraoPct: number;
     juroRealNeutroPct: number;
     mesesSemPagarJurosFalencia: number;
+    selicPisoCopomPct: number;
+    ritmo: { realista: ParametrosRitmo; jogo: ParametrosRitmo };
+    spreadBaseMes: number;
+    spreadUtilizacaoMes: number;
+    tetoJuroMes: number;
+    tetoJuroAcimaSelicMes: number;
+    premioRiscoCalotePct: number;
+    premioRiscoPorPctCalote: number;
+    anosQuedaPremioRisco: number;
+    capitalMinimoDepositos: number;
+    diasAteLiquidacao: number;
+    perdaMaximaLiquidacao: number;
+    diasEntreResgates: number;
+    capitalAposResgate: number;
+    poupanca: {
+      diasEmMaosMax: number;
+      diasEmMaosMin: number;
+      diasEmMaosPorPontoSelic: number;
+      reservaMinimaEmMaos: number;
+      fatorBase: number;
+      fatorTrabalhadora: number;
+      fatorDemais: number;
+      propensaoBase: number;
+      propensaoPaciencia: number;
+      propensaoMin: number;
+      propensaoMax: number;
+      sacaSeJuroAbaixoDe: number;
+      fracaoSaque: number;
+      repasseMaximo: number;
+      repasseNormal: number;
+      pisoSobreSelic: number;
+    };
   };
   governo: {
     precoTetoCongelamento: number;
@@ -245,6 +287,45 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     metaInflacaoPadraoPct: n('Meta de inflação inicial do Banco Central.', 0, 100, { unidade: '% ao ano' }),
     juroRealNeutroPct: n('Juro real neutro: a Selic que nem acelera nem freia a economia, descontada a inflação.', -10, 50, { unidade: '% ao ano' }),
     mesesSemPagarJurosFalencia: int('Meses seguidos sem pagar o juro do banco até a empresa falir.', 1, 120, { unidade: 'meses' }),
+    selicPisoCopomPct: n('Menor Selic que o Copom automático define pela regra de Taylor.', 0, 100, { unidade: '% ao ano' }),
+    ritmo: mapa('Ritmo da política monetária: realista (como no Brasil) ou de jogo (reage mais rápido).', g('Ritmo', {
+      intervaloCopomDias: int('Dias entre reuniões do Copom.', 1, 365, { unidade: 'dias' }),
+      passoMaximo: n('Maior mudança da Selic numa reunião.', 0.25, 50, { unidade: 'p.p.' }),
+      pesoDesvioMeta: n('Peso da distância entre inflação e meta na regra de Taylor.', 0, 10),
+      intervaloBancoDias: int('Dias entre atualizações do mercado bancário.', 1, 365, { unidade: 'dias' }),
+      suavizacaoJuros: fracao('Quanto o juro do banco anda em direção ao alvo a cada atualização.'),
+      diasGastoImpressao: int('Dias que o Tesouro leva para gastar o dinheiro de uma impressão.', 1, 3650, { unidade: 'dias' }),
+    })),
+    spreadBaseMes: n('Spread normal do banco por cima da Selic (0,003 = 0,3% ao mês).', 0, 0.2, { unidade: 'fração ao mês' }),
+    spreadUtilizacaoMes: n('Spread extra quando o banco já emprestou tudo o que pode (cresce com o quadrado do uso).', 0, 0.5, { unidade: 'fração ao mês' }),
+    tetoJuroMes: fracao('Teto do juro do banco ao mês (vale o maior entre este e a Selic mais a folga abaixo).'),
+    tetoJuroAcimaSelicMes: fracao('Folga do teto do juro acima da Selic mensal.'),
+    premioRiscoCalotePct: n('Prêmio de risco cobrado do governo depois de um calote.', 0, 100, { unidade: 'p.p. ao ano' }),
+    premioRiscoPorPctCalote: n('Prêmio extra por ponto percentual da dívida que levou calote.', 0, 10, { unidade: 'p.p. por %' }),
+    anosQuedaPremioRisco: n('Anos até o prêmio de risco voltar a zero depois do bloqueio.', 0, 100, { unidade: 'anos' }),
+    capitalMinimoDepositos: fracao('Capital mínimo do banco como fração dos depósitos (abaixo disso há resgate, se ligado).'),
+    diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
+    perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),
+    diasEntreResgates: int('Dias mínimos entre dois resgates do Banco Central.', 1, 3650, { unidade: 'dias' }),
+    capitalAposResgate: fracao('Capital do banco depois do resgate, como fração dos depósitos.'),
+    poupanca: g('Quanto as famílias guardam no banco', {
+      diasEmMaosMax: n('Dias de comida que a pessoa deixa na carteira com Selic zero.', 0, 365, { unidade: 'dias' }),
+      diasEmMaosMin: n('Menor número de dias de comida na carteira (Selic alta).', 0, 365, { unidade: 'dias' }),
+      diasEmMaosPorPontoSelic: n('Dias a menos na carteira para cada ponto de Selic.', 0, 50),
+      reservaMinimaEmMaos: n('Menor reserva em dinheiro que a pessoa mantém, em moeda.', 0, 100000),
+      fatorBase: fracao('Quanto a base da pirâmide consegue poupar, comparada às classes altas.'),
+      fatorTrabalhadora: fracao('Quanto a classe trabalhadora consegue poupar, comparada às classes altas.'),
+      fatorDemais: fracao('Quanto as classes média, elite e magnatas poupam.'),
+      propensaoBase: fracao('Parte do excesso que mesmo o mais impaciente guarda.'),
+      propensaoPaciencia: n('Quanto a paciência e o juro aumentam o que a pessoa guarda.', 0, 5),
+      propensaoMin: fracao('Menor fração do excesso que vai para o banco.'),
+      propensaoMax: fracao('Maior fração do excesso que vai para o banco.'),
+      sacaSeJuroAbaixoDe: n('A pessoa saca quando o juro da poupança é menor que esta fração da sua impaciência.', 0, 5),
+      fracaoSaque: fracao('Fração da poupança sacada de cada vez.'),
+      repasseMaximo: fracao('Maior fração do juro do empréstimo que o banco repassa à poupança.'),
+      repasseNormal: fracao('Repasse normal do juro do empréstimo à poupança, proporcional ao que está emprestado.'),
+      pisoSobreSelic: fracao('Piso do juro da poupança como fração da Selic (concorrência com o Tesouro).'),
+    }),
   }),
   governo: g('Governo e controles do jogador', {
     precoTetoCongelamento: n('Teto do preço da comida no congelamento de preços.', 0, 1000),
