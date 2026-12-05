@@ -1,0 +1,7 @@
+{
+  "freteExterior": 0.15,
+  "precoMundialInicial": { "graos": 1.0, "minerio": 3.4, "bens": 4.6 },
+  "tarifaImportacaoPadrao": 10,
+  "precoMundialCombustivel": 0.07,
+  "impostoCombustivelPadrao": 20
+}

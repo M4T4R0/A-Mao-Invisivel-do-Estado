@@ -42,7 +42,6 @@ import {
   NOMES_TRIBUTO,
   TipoTributo,
   totalImpostometro,
-  POPULACAO_INICIAL_PADRAO,
   Profissao,
   sortearMapaSeed,
   calcularPibMes,
@@ -82,6 +81,7 @@ import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from '
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
 import { moedaCurta, pctCurto } from './utils/formato';
+import { R } from './regras';
 
 type Fase = 'preparando' | 'rodando';
 
@@ -95,14 +95,14 @@ const PROFISSOES_PALETA: { valor: Profissao; cor: string }[] = [
 
 export default function App() {
   const [fase, setFase] = useState<Fase>('preparando');
-  const [popInicial, setPopInicial] = useState(POPULACAO_INICIAL_PADRAO);
+  const [popInicial, setPopInicial] = useState(R.populacao.inicialPadrao);
   const [modoJogo, setModoJogo] = useState<ModoJogo>('estabelecido');
   const [paramsMapa, setParamsMapa] = useState<Omit<ParamsMapa, 'seed'>>(PARAMS_PADRAO);
   const [relatorioMapa, setRelatorioMapa] = useState<RelatorioMapa | null>(null);
   const [estado, setEstado] = useState<EstadoSimulacao>(() => {
     const seed = sortearMapaSeed();
     return criarEstadoInicial({
-      populacao: POPULACAO_INICIAL_PADRAO,
+      populacao: R.populacao.inicialPadrao,
       mapaSeed: seed,
       mapa: gerarMapaParametrico({ ...PARAMS_PADRAO, seed }).mapa,
     });

@@ -13,12 +13,11 @@ import {
 import {
   CanaisImpressao,
   ModoProgramaSocial,
-  PERCENTUAL_IMPRESSAO_MOEDA,
-  VALOR_PROGRAMA_SOCIAL,
 } from '../engine/simulation';
 
 import { InfoTip } from './InfoTip';
 import { Secao, type IdSecao } from './Secoes';
+import { R } from '../regras';
 
 interface GovernmentPanelProps {
   precoMedioComida: number;
@@ -130,7 +129,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   diasImpressaoRestantes = 0,
   impressaoPorCanal,
 }) => {
-  const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * PERCENTUAL_IMPRESSAO_MOEDA);
+  const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * R.governo.percentualImpressaoMoeda);
   const totalImpressoGasto = impressaoPorCanal
     ? Object.values(impressaoPorCanal).reduce((s, v) => s + v, 0)
     : 0;
@@ -275,7 +274,7 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
                   Auxílio Emergencial c/ Títulos
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
-                  Emite ${VALOR_PROGRAMA_SOCIAL.toLocaleString('pt-BR')} · Teto 10x: $
+                  Emite ${R.governo.valorProgramaSocial.toLocaleString('pt-BR')} · Teto 10x: $
                   {tetoDividaAtual.toFixed(0)}
                 </div>
               </div>

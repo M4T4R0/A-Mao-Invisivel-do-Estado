@@ -11,7 +11,6 @@ import {
   Cidadao,
   Empresa,
   EstabelecimentoLazer,
-  EXPECTATIVA_MEDIA_VIDA,
   TRAFEGO_H,
   TRAFEGO_W,
   PeriodoDia,
@@ -46,6 +45,7 @@ import {
   PROPS,
   T,
 } from '../engine/terreno';
+import { R } from '../regras';
 
 interface SocietyCanvasProps {
   mapaSeed: number;
@@ -3458,8 +3458,8 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                 </div>
                 <div className="text-[10px] text-slate-400 mt-1 font-mono-tabular">
                   {selectedAgent.desvioExpectativaPct >= 0
-                    ? `+${selectedAgent.desvioExpectativaPct}% da média (${EXPECTATIVA_MEDIA_VIDA}a)`
-                    : `${selectedAgent.desvioExpectativaPct}% da média (${EXPECTATIVA_MEDIA_VIDA}a)`}
+                    ? `+${selectedAgent.desvioExpectativaPct}% da média (${R.populacao.expectativaMediaVida}a)`
+                    : `${selectedAgent.desvioExpectativaPct}% da média (${R.populacao.expectativaMediaVida}a)`}
                 </div>
               </div>
 

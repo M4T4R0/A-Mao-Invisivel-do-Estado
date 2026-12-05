@@ -1,0 +1,41 @@
+# Regras do jogo
+
+Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto `R`
+(`import { R } from '../regras'`), por exemplo `R.familias.tetoSecundarioRenda`.
+
+| Arquivo | O que guarda |
+| --- | --- |
+| economia.json | Produtividade da comida e ganho de escala das equipes |
+| familias.json | Orçamento em cascata, necessidades e cesta do custo de vida |
+| setores.json | Rendimento, atendimentos e energia por setor |
+| capital.json | Máquinas e investimentos das empresas |
+| moradia.json | Casas, prédios e construção |
+| lazer.json | Tavernas e teatros |
+| banco.json | Banco Central, Selic e crédito |
+| governo.json | Impressão de moeda, programa social e limites da política fiscal |
+| populacao.json | Começo do mundo |
+| comercio-exterior.json | Preços mundiais, frete externo, tarifas e combustível |
+| transporte.json | Frete, caminhões, ônibus, carros e postos |
+| energia.json | Usina e consumo de energia |
+
+## Como mudar um número
+
+Edite o JSON. Com `npm run dev` aberto, o jogo recarrega sozinho.
+
+## Como criar um número novo
+
+1. Ponha o valor no JSON do grupo.
+2. Ponha o tipo na interface `Regras` em `esquema.ts`.
+3. Ponha a descrição e os limites no `ESQUEMA`, no mesmo arquivo.
+4. Rode `npm run regras:validar` (o build também roda e não publica se falhar).
+
+## Mundos salvos
+
+Cada mundo guarda só os números que mudou em relação ao padrão (`regrasAjustes`).
+O resto acompanha estes arquivos, então uma recalibração chega também aos mundos salvos.
+
+## Mudanças que não devem mexer na economia
+
+`npm run teste:referencia` roda 2 mundos com semente fixa por 10 anos e compara número a
+número com `scripts/referencia.json`. Se a mudança é de propósito (recalibrar), grave de novo
+com `npm run teste:referencia -- --gravar`.

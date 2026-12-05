@@ -9,7 +9,8 @@ import {
   TAMANHOS_MUNDO,
   TamanhoMundo,
 } from '../engine/geradorMapa';
-import { ModoJogo, POPULACAO_INICIAL_MAX, POPULACAO_INICIAL_MIN } from '../engine/simulation';
+import { ModoJogo } from '../engine/simulation';
+import { R } from '../regras';
 
 interface NovoMundoDialogProps {
   modo: ModoJogo;
@@ -78,16 +79,16 @@ export const NovoMundoDialog: React.FC<NovoMundoDialogProps> = ({
       <input
         id="pop-inicial"
         type="range"
-        min={POPULACAO_INICIAL_MIN}
-        max={POPULACAO_INICIAL_MAX}
+        min={R.populacao.inicialMin}
+        max={R.populacao.inicialMax}
         step={5}
         value={populacao}
         onChange={(e) => onChangePopulacao(Number(e.target.value))}
         className="econ-slider mt-1.5"
       />
       <div className="mt-1 flex justify-between text-[11px] text-slate-500 font-mono-tabular">
-        <span>{POPULACAO_INICIAL_MIN}</span>
-        <span>{POPULACAO_INICIAL_MAX}</span>
+        <span>{R.populacao.inicialMin}</span>
+        <span>{R.populacao.inicialMax}</span>
       </div>
 
 

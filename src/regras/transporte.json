@@ -1,0 +1,21 @@
+{
+  "caminhao": { "capacidade": 40, "velTrilha": 110, "velAsfalto": 220, "custoRef": 420, "diasEspera": 2 },
+  "horasMotoristaDia": 8,
+  "horasCargaDescarga": 0.5,
+  "horasAPeDia": 4,
+  "freteBaseUn": 0.03,
+  "fretePorCelulaUn": 0.0025,
+  "onibus": { "passageirosDia": 20, "velTrilha": 90, "velAsfalto": 170, "esperaHoras": 0.25, "tarifaRef": 0.3, "custoRef": 480 },
+  "descontoValeTransporteSalario": 0.06,
+  "carro": {
+    "custoRef": 900,
+    "velTrilha": 110,
+    "velAsfalto": 200,
+    "bensPorCarro": 70,
+    "celulasPorGalao": 50,
+    "manutencaoMes": 0.004,
+    "vidaAnos": 15,
+    "mesesFinanciamento": 36
+  },
+  "posto": { "margem": 0.25, "agioSemPosto": 1.5, "atendimentosFrentistaDia": 12 }
+}

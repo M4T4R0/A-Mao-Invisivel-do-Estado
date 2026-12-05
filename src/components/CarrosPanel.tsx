@@ -1,7 +1,8 @@
 import React from 'react';
 import { Car } from 'lucide-react';
-import { CUSTO_CARRO_REF, EstadoSimulacao, IMPOSTO_COMBUSTIVEL_PADRAO } from '../engine/simulation';
+import { EstadoSimulacao } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
+import { R } from '../regras';
 
 interface CarrosPanelProps {
   estado: EstadoSimulacao;
@@ -13,7 +14,7 @@ export const CarrosPanel: React.FC<CarrosPanelProps> = ({ estado, onChangeImpost
   const ca = estado.carros;
   const postos = estado.empresas.filter((e) => e.ativa && e.setor === 'posto');
   const frentistas = postos.reduce((s, p) => s + p.funcionariosIds.length + 1, 0);
-  const imposto = estado.impostoCombustivelPct ?? IMPOSTO_COMBUSTIVEL_PADRAO;
+  const imposto = estado.impostoCombustivelPct ?? R.comercioExterior.impostoCombustivelPadrao;
   const viagens = ca?.viagensUltimoMes ?? 0;
   const hPe = viagens > 0 ? (ca?.horasPeUltimoMes ?? 0) / viagens : 0;
   const hCarro = viagens > 0 ? (ca?.horasCarroUltimoMes ?? 0) / viagens : 0;
@@ -45,7 +46,7 @@ export const CarrosPanel: React.FC<CarrosPanelProps> = ({ estado, onChangeImpost
       {(ca?.frota ?? 0) === 0 && (
         <p className="text-[11px] text-slate-400">
           Ninguém tem carro ainda. Compra quem mora longe do trabalho e ganha o bastante para que a hora poupada valha
-          mais que o custo do carro (cerca de {moedaCurta(CUSTO_CARRO_REF)}, à vista ou financiado), ou quem é muito rico.
+          mais que o custo do carro (cerca de {moedaCurta(R.transporte.carro.custoRef)}, à vista ou financiado), ou quem é muito rico.
         </p>
       )}
       <div className="flex flex-col gap-1 text-[11px] font-mono-tabular text-slate-300">

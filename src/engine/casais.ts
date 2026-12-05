@@ -4,6 +4,7 @@
  * o mais rico ajuda o cônjuge que passa necessidade, o cônjuge herda, e o casal pode se separar (aí o dinheiro é
  * dividido ao meio). Todo dinheiro que muda de mão é rastreável.
  */
+import { aleatorio } from './aleatorio';
 import type { Cidadao, EstadoSimulacao, LogTipo } from './simulation';
 
 export interface CasaisStats {
@@ -90,16 +91,16 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
   // 2. Casamentos (a cada 15 dias)
   if (estado.dia % 15 === 0) {
     const solteiros = vivos.filter((c) => disponivel(estado, c));
-    const mulheres = solteiros.filter((c) => c.sexo === 'F').sort(() => Math.random() - 0.5);
+    const mulheres = solteiros.filter((c) => c.sexo === 'F').sort(() => aleatorio() - 0.5);
     const homens = solteiros.filter((c) => c.sexo === 'M');
     const usados = new Set<number>();
     for (const m of mulheres) {
-      if (Math.random() > 0.05) continue;
+      if (aleatorio() > 0.05) continue;
       const tm = ORDEM_TIER[m.tier] ?? 1;
       let melhor: Cidadao | null = null;
       let melhorScore = -Infinity;
       for (let i = 0; i < 10 && homens.length > 0; i++) {
-        const h = homens[Math.floor(Math.random() * homens.length)];
+        const h = homens[Math.floor(aleatorio() * homens.length)];
         if (usados.has(h.id) || parentes(m, h)) continue;
         const dIdade = Math.abs(m.idadeDias - h.idadeDias) / 365;
         const dTier = Math.abs(tm - (ORDEM_TIER[h.tier] ?? 1));
@@ -154,7 +155,7 @@ export function atualizarCasais(estado: EstadoSimulacao, vivos: Cidadao[], log: 
       }
       const media = ((a.satisfacao ?? 60) + (b.satisfacao ?? 60)) / 2;
       const estresse = (a.diasSemComer > 0 || b.diasSemComer > 0 ? 0.012 : 0) + (estado.dinamicaSocial && media < 35 ? 0.01 : 0);
-      if (Math.random() < 0.004 + estresse) {
+      if (aleatorio() < 0.004 + estresse) {
         const total = a.dinheiro + b.dinheiro;
         a.dinheiro = b.dinheiro = total / 2;
         a.conjugeId = b.conjugeId = null;

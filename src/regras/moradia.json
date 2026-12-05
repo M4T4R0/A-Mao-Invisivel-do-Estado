@@ -1,0 +1,9 @@
+{
+  "valorBaseCasa": { "0": 25, "1": 90, "2": 190, "3": 380 },
+  "valorBasePredio": 420,
+  "capacidadePredio": 8,
+  "aluguelBasePredio": 7,
+  "margemConstrutor": 1.3,
+  "custoObraSobreValor": 0.74,
+  "diasAteTenda": 25
+}
