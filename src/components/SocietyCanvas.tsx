@@ -81,6 +81,9 @@ interface SocietyCanvasProps {
   /** Pedido para levar a câmera a um ponto do mundo (0 a 1); `n` muda a cada pedido. */
   focoPedido?: { x: number; y: number; n: number } | null;
   onSelectEmpresa?: (id: number | null) => void;
+  /** Agência do banco no mapa: dinheiro no cofre, se quebrou e o clique que abre a ficha */
+  banco?: { cofre: number; insolvente: boolean; selecionado: boolean };
+  onSelectBanco?: () => void;
   casas?: Casa[];
   selectedCasaId?: number | null;
   onSelectCasa?: (id: number | null) => void;
@@ -1067,9 +1070,9 @@ function drawPixelHouse(
   const x = Math.floor(hx);
   const y = Math.floor(hy);
 
-  // Tier upgrade visual override: Magnatas & Elite always showcase grander architecture
-  const effectiveLevel: NivelCasa =
-    tier === 'Magnatas' ? 3 : tier === 'Elite' && nivel < 2 ? 2 : nivel;
+  // A casa é desenhada como ela é: mansão só quem de fato tem uma (o tier não "promove" a fachada)
+  void tier;
+  const effectiveLevel: NivelCasa = nivel;
 
   if (effectiveLevel === 0) {
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
@@ -1519,6 +1522,80 @@ function drawCivicBuildings(
   }
 }
 
+/**
+ * Agência do banco: prédio de pedra com colunas, letreiro "BANCO", porta do cofre e moedas na vitrine.
+ * Cofre cheio = mais moedas; banco quebrado = portas fechadas com tábuas e letreiro vermelho.
+ */
+function drawPixelBanco(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  cofre: number,
+  insolvente: boolean,
+  destaque: boolean,
+  time: number
+) {
+  const x = Math.floor(bx);
+  const y = Math.floor(by);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillRect(x - 17, y + 7, 34, 5);
+  // escadaria e corpo de pedra
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(x - 16, y + 4, 32, 3);
+  ctx.fillStyle = '#E7E5E4';
+  ctx.fillRect(x - 15, y - 9, 30, 14);
+  // frontão triangular em degraus
+  ctx.fillStyle = '#A8A29E';
+  ctx.fillRect(x - 17, y - 12, 34, 3);
+  ctx.fillRect(x - 12, y - 15, 24, 3);
+  ctx.fillRect(x - 6, y - 18, 12, 3);
+  // letreiro
+  ctx.fillStyle = insolvente ? '#B91C1C' : '#166534';
+  ctx.fillRect(x - 9, y - 11, 18, 4);
+  ctx.fillStyle = '#FDE68A';
+  // "$" no frontão
+  ctx.fillRect(x - 1, y - 18, 2, 3);
+  ctx.fillRect(x - 2, y - 17, 4, 1);
+  // colunas
+  ctx.fillStyle = '#D6D3D1';
+  for (const ox of [-13, -8, 6, 11]) ctx.fillRect(x + ox, y - 7, 2, 11);
+  ctx.fillStyle = '#78716C';
+  for (const ox of [-13, -8, 6, 11]) ctx.fillRect(x + ox, y - 7, 2, 1);
+  // porta do cofre (redonda) ou tábuas, se o banco quebrou
+  if (insolvente) {
+    ctx.fillStyle = '#44403C';
+    ctx.fillRect(x - 4, y - 5, 8, 9);
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(x - 5, y - 3, 10, 2);
+    ctx.fillRect(x - 5, y + 1, 10, 2);
+  } else {
+    ctx.fillStyle = '#57534E';
+    ctx.fillRect(x - 4, y - 5, 8, 9);
+    ctx.fillStyle = '#A8A29E';
+    ctx.fillRect(x - 3, y - 4, 6, 7);
+    ctx.fillStyle = '#FACC15';
+    const gira = Math.floor(time / 500) % 2;
+    ctx.fillRect(x - 1, y - 1 - gira, 2, 2);
+  }
+  // pilhas de moedas na calçada: crescem com o dinheiro no cofre
+  const pilhas = insolvente ? 0 : Math.max(1, Math.min(4, Math.round(Math.log10(Math.max(10, cofre)))));
+  for (let i = 0; i < pilhas; i++) {
+    const h = 2 + ((i * 3) % 4);
+    ctx.fillStyle = '#CA8A04';
+    ctx.fillRect(x + 17 + i * 3, y + 4 - h, 2, h);
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(x + 17 + i * 3, y + 4 - h, 2, 1);
+  }
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.95)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 20, y - 22, 46, 32);
+    ctx.restore();
+  }
+}
+
 function drawPixelCitizen(
   ctx: CanvasRenderingContext2D,
   px: number,
@@ -1759,6 +1836,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   selectedEmpresaId = null,
   focoPedido = null,
   onSelectEmpresa,
+  banco,
+  onSelectBanco,
   casas,
   ruinas = [],
   lazerLocais,
@@ -1800,6 +1879,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   const [zoomUi, setZoomUi] = useState(1);
   const zoomMostradoRef = useRef(1);
   const [hoveredEmpresaId, setHoveredEmpresaId] = useState<number | null>(null);
+  const bancoRef = useRef(banco);
+  bancoRef.current = banco;
   const empresaSelRef = useRef<number | null>(selectedEmpresaId);
   empresaSelRef.current = selectedEmpresaId;
   const empresaHoverRef = useRef<number | null>(null);
@@ -2187,6 +2268,11 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         time,
         locaisCivicos(gradeRef.current)
       );
+      {
+        const lb = locaisCivicos(gradeRef.current).banco;
+        const bi = bancoRef.current;
+        drawPixelBanco(ctx, lb.x * width, lb.y * height, bi?.cofre ?? 0, !!bi?.insolvente, !!bi?.selecionado, time);
+      }
 
       // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
       const casasLista = casasRef.current;
@@ -2933,6 +3019,19 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   };
 
   /** Empresa cujo prédio está sob o ponto da tela (coordenadas do mundo = tela desfeita do zoom) */
+  /** Clique na agência do banco (perto do centro da ilha). */
+  const bancoEm = (clientX: number, clientY: number): boolean => {
+    const canvas = canvasRef.current;
+    if (!canvas) return false;
+    const rect = canvas.getBoundingClientRect();
+    const v = viewRef.current;
+    const wx = (clientX - rect.left - v.x) / v.z;
+    const wy = (clientY - rect.top - v.y) / v.z;
+    const lb = locaisCivicos(gradeRef.current).banco;
+    const dx = wx - lb.x * mundoRef.current.w;
+    const dy = wy - lb.y * mundoRef.current.h;
+    return dx >= -18 && dx <= 26 && dy >= -20 && dy <= 10;
+  };
   const findEmpresaAt = (clientX: number, clientY: number): number | null => {
     const canvas = canvasRef.current;
     const cacheT = terrainCacheRef.current;
@@ -3086,6 +3185,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     }
     // Sem cidadão no ponto: abre o prédio clicado; clicar no vazio não fecha nada (fecha-se no X da ficha)
     const emp = findEmpresaAt(e.clientX, e.clientY);
+    if (emp === null && onSelectBanco && bancoEm(e.clientX, e.clientY)) {
+      onSelectBanco();
+      return;
+    }
     const casaClicada = emp === null ? findCasaAt(e.clientX, e.clientY) : null;
     if (emp !== null) onSelectEmpresa?.(emp);
     else if (casaClicada !== null) onSelectCasa?.(casaClicada);
