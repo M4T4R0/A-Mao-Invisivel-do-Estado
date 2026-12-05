@@ -11,6 +11,9 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | atacado.json | Compras entre empresas (lojas, bancas, restaurantes, padarias, fábricas) e margens de produtores e fornecedores |
 | varejo.json | Comida e bens vendidos às famílias: lances, margens e reserva antes de comprar |
 | empresas.json | Ciclo mensal das empresas: vale, salário-base, folha, dívidas, falência, pró-labore, lucro, promoção, burocracia, crédito e vagas |
+| saude.json | Saúde individual (opcional): alvo de saúde, doenças, mortalidade, surtos |
+| crime.json | Crime e segurança (opcional): propensão, polícia, roubo e custo |
+| casais.json | Casamento (opcional): quem se casa, cartório, ajuda entre cônjuges e separação |
 | setores.json | Rendimento, atendimentos e energia por setor |
 | capital.json | Tipos de máquina e investimento das empresas |
 | investimento.json | Como as empresas decidem, financiam e tocam essas obras |

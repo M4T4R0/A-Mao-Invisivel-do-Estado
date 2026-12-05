@@ -5,6 +5,7 @@
  * O dinheiro roubado só muda de mão (devolvido à vítima se o ladrão é pego e ainda o tem).
  */
 import { aleatorio } from './aleatorio';
+import { R } from '../regras';
 import type { Cidadao, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RigorPenal = 'branda' | 'media' | 'dura';
@@ -25,13 +26,12 @@ export interface CrimeStats {
 type Log = (estado: EstadoSimulacao, tipo: LogTipo, mensagem: string) => void;
 
 const IDADE_ADULTA = 16 * 365;
-export const PENAS: Record<RigorPenal, { dias: number; dissuasao: number; nome: string }> = {
-  branda: { dias: 6, dissuasao: 0.92, nome: 'Branda' },
-  media: { dias: 18, dissuasao: 0.78, nome: 'Média' },
-  dura: { dias: 45, dissuasao: 0.58, nome: 'Dura' },
+/** Nomes das penas na tela; os dias e a dissuasão de cada uma ficam em R.crime.penas. */
+export const PENAS: Record<RigorPenal, { nome: string }> = {
+  branda: { nome: 'Branda' },
+  media: { nome: 'Média' },
+  dura: { nome: 'Dura' },
 };
-/** Custo da polícia no máximo (100%): fatia do PIB. */
-const FATIA_PIB_POLICIA = 0.02;
 
 function limitar(x: number, a: number, b: number) {
   return Math.min(b, Math.max(a, x));
@@ -49,19 +49,19 @@ export function fatorTrabalhoCrime(estado: EstadoSimulacao, c: Cidadao): number 
 /** Penalidade de satisfação por insegurança (vítima recente + taxa geral de crime). */
 export function penalidadeInseguranca(estado: EstadoSimulacao, c: Cidadao): { vitima: number; geral: number } {
   if (!estado.crimeSeguranca) return { vitima: 0, geral: 0 };
-  const vitima = c.vitimaDia !== undefined && estado.dia - c.vitimaDia < 30 ? 6 : 0;
-  const geral = limitar((estado.crimeStats?.taxaPorMil ?? 0) * 0.08, 0, 6);
+  const vitima = c.vitimaDia !== undefined && estado.dia - c.vitimaDia < R.crime.satisfacao.diasVitima ? R.crime.satisfacao.penalidadeVitima : 0;
+  const geral = limitar((estado.crimeStats?.taxaPorMil ?? 0) * R.crime.satisfacao.penalidadePorTaxa, 0, R.crime.satisfacao.penalidadeGeralMaxima);
   return { vitima, geral };
 }
 
 function propensao(estado: EstadoSimulacao, c: Cidadao, ef: number, dissuasao: number): number {
-  let p = 0.0001;
-  if (c.diasSemComer > 0) p += 0.004 + 0.003 * Math.min(4, c.diasSemComer);
-  if (c.diasDesempregado > 20) p += 0.0015;
-  if (estado.dinamicaSocial && c.satisfacao !== undefined && c.satisfacao < 40) p += ((40 - c.satisfacao) / 40) * 0.004;
-  p *= 1.4 - (c.altruismo / 100) * 0.8;
-  if ((c.crimesTotal ?? 0) > 0) p *= 1.4;
-  return p * (1 - 0.5 * ef) * dissuasao;
+  let p = R.crime.propensao.base;
+  if (c.diasSemComer > 0) p += R.crime.propensao.fomeBase + R.crime.propensao.fomePorDia * Math.min(R.crime.propensao.fomeDiasMaximos, c.diasSemComer);
+  if (c.diasDesempregado > R.crime.propensao.diasDesempregoParaPesar) p += R.crime.propensao.desemprego;
+  if (estado.dinamicaSocial && c.satisfacao !== undefined && c.satisfacao < R.crime.propensao.satisfacaoBaixa) p += ((R.crime.propensao.satisfacaoBaixa - c.satisfacao) / R.crime.propensao.satisfacaoBaixa) * R.crime.propensao.insatisfacao;
+  p *= R.crime.propensao.altruismoBase - (c.altruismo / 100) * R.crime.propensao.altruismoPeso;
+  if ((c.crimesTotal ?? 0) > 0) p *= R.crime.propensao.reincidencia;
+  return p * (1 - R.crime.propensao.reducaoPorEficacia * ef) * dissuasao;
 }
 
 /** Roda uma vez por dia, depois da economia. */
@@ -69,15 +69,15 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
   if (!estado.crimeSeguranca) return;
   const adultos = vivos.filter((c) => c.idadeDias >= IDADE_ADULTA);
   if (adultos.length < 2) return;
-  const rigor = PENAS[estado.rigorPenal ?? 'media'];
+  const rigor = R.crime.penas[estado.rigorPenal ?? 'media'];
   const pol = limitar(estado.policiaPct ?? 0, 0, 100) / 100;
   const rep = limitar(estado.repressaoPct ?? 0, 0, 100) / 100;
   const pibDia = Math.max(0, pibMes) / 30;
   const presos = adultos.filter((c) => (c.presoAteDia ?? 0) > estado.dia);
 
   // Custos: polícia + presídio, pagos aos servidores (ou a todos, se não houver). Sem caixa, a polícia fica sem verba.
-  const custoPolicia = pol * FATIA_PIB_POLICIA * pibDia * 30 / 30;
-  const custoPresos = presos.length * 0.5 * (pibDia / adultos.length);
+  const custoPolicia = pol * R.crime.custo.fatiaPibPolicia * pibDia * 30 / 30;
+  const custoPresos = presos.length * R.crime.custo.presoSobreRendaMedia * (pibDia / adultos.length);
   const custo = custoPolicia + custoPresos;
   const pago = Math.min(Math.max(0, estado.caixaGoverno), custo);
   if (pago > 0) {
@@ -91,8 +91,8 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     }
   }
   const financiado = custo > 0 ? pago / custo : 1;
-  const ef = limitar((1 - Math.exp(-2.2 * pol * financiado)) + 0.25 * rep, 0, 0.95);
-  const pegar = 0.08 + 0.72 * ef;
+  const ef = limitar((1 - Math.exp(-R.crime.eficacia.curva * pol * financiado)) + R.crime.eficacia.pesoRepressao * rep, 0, R.crime.eficacia.maxima);
+  const pegar = R.crime.eficacia.chancePegarBase + R.crime.eficacia.chancePegarComEficacia * ef;
 
   // Crimes do dia
   let crimes = 0;
@@ -102,13 +102,13 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     if ((ladrao.presoAteDia ?? 0) > estado.dia) continue;
     if (aleatorio() > propensao(estado, ladrao, ef, rigor.dissuasao)) continue;
     let alvo: Cidadao | null = null;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < R.crime.roubo.vitimasObservadas; i++) {
       const v = adultos[Math.floor(aleatorio() * adultos.length)];
       if (v.id === ladrao.id || (v.presoAteDia ?? 0) > estado.dia) continue;
       if (!alvo || v.dinheiro > alvo.dinheiro) alvo = v;
     }
-    if (!alvo || alvo.dinheiro < 1) continue;
-    const loot = alvo.dinheiro * (0.1 + aleatorio() * 0.25);
+    if (!alvo || alvo.dinheiro < R.crime.roubo.dinheiroMinimoDaVitima) continue;
+    const loot = alvo.dinheiro * (R.crime.roubo.fracaoMinima + aleatorio() * R.crime.roubo.fracaoSorteada);
     alvo.dinheiro -= loot;
     ladrao.dinheiro += loot;
     alvo.vitimaDia = estado.dia;
@@ -145,7 +145,7 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
   estado.totalPrisoes = (estado.totalPrisoes ?? 0) + pegos;
 
   // Onda de crimes: aviso no máximo uma vez por mês
-  if (crimes >= Math.max(3, adultos.length * 0.02) && estado.dia - (estado.diaUltimaOndaCrime ?? -999) >= 30) {
+  if (crimes >= Math.max(R.crime.onda.minimo, adultos.length * R.crime.onda.fracaoAdultos) && estado.dia - (estado.diaUltimaOndaCrime ?? -999) >= R.crime.onda.intervaloAvisoDias) {
     estado.diaUltimaOndaCrime = estado.dia;
     log(estado, 'social', `Dia ${estado.dia}: onda de crimes — ${crimes} roubos num só dia${pegos > 0 ? `, ${pegos} presos` : ', ninguém foi preso'}.`);
   }

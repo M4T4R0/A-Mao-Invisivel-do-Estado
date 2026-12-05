@@ -451,6 +451,180 @@ export interface Regras {
       dispensaReceitaSobreFolha: number;
     };
   };
+  saude: {
+    fatorTrabalho: {
+      leve: number;
+      moderada: number;
+      grave: number;
+    };
+    alvo: {
+      fomePorDia: number;
+      fomeMaxima: number;
+      semCasaBase: number;
+      semCasaPorDia: number;
+      semCasaMaxima: number;
+      idadeInicioQueda: number;
+      idadePorAno: number;
+      idadeMaxima: number;
+      minimo: number;
+    };
+    tratamento: {
+      precoComidaPadrao: number;
+      refeicoesPorDia: number;
+      dias: number;
+    };
+    doenca: {
+      saudeBaixa: number;
+      graveSaudeBaixa: number;
+      graveNormal: number;
+      moderadaSaudeBaixa: number;
+      moderadaNormal: number;
+      quedaPorGravidade: number;
+      chancePiorar: number;
+    };
+    duracao: {
+      leveBase: number;
+      leveSorteio: number;
+      moderadaBase: number;
+      moderadaSorteio: number;
+      graveBase: number;
+      graveSorteio: number;
+    };
+    geral: {
+      investimentoParaCoberturaTotalPct: number;
+      investimentoEducacaoCheioPct: number;
+      velocidadeSaude: number;
+      velocidadeSaudeComCobertura: number;
+      imunidadeDias: number;
+      penalidadePorGravidade: number;
+      penalidadeTratado: number;
+    };
+    mortalidade: {
+      idosoAcimaDeAnos: number;
+      fatorIdoso: number;
+      fragilidadeBase: number;
+      fragilidadePorSaude: number;
+      fatorTratado: number;
+    };
+    mortalidadePorDia: {
+      leve: number;
+      moderada: number;
+      grave: number;
+    };
+    risco: {
+      idadeInicio: number;
+      idadeFaixa: number;
+      porDia: number;
+      fragilidadeBase: number;
+      reducaoPorCobertura: number;
+      reducaoPorEducacao: number;
+    };
+    surto: {
+      contagio: number;
+      reducaoPorCobertura: number;
+      reducaoPorEducacao: number;
+      fatorVariosDoentes: number;
+      multiplicador: number;
+      chanceMaxima: number;
+      vulnerabilidadeBase: number;
+      vulnerabilidadePorSaude: number;
+      populacaoMinima: number;
+      chanceNovoPorDia: number;
+      reducaoNovoPorCobertura: number;
+      sementesBase: number;
+      sementesSorteio: number;
+      avisoACadaDias: number;
+      avisoMinimo: number;
+      avisoFracao: number;
+    };
+  };
+  crime: {
+    penas: Record<'branda' | 'media' | 'dura', { dias: number; dissuasao: number }>;
+    satisfacao: {
+      diasVitima: number;
+      penalidadeVitima: number;
+      penalidadePorTaxa: number;
+      penalidadeGeralMaxima: number;
+    };
+    propensao: {
+      base: number;
+      fomeBase: number;
+      fomePorDia: number;
+      fomeDiasMaximos: number;
+      diasDesempregoParaPesar: number;
+      desemprego: number;
+      satisfacaoBaixa: number;
+      insatisfacao: number;
+      altruismoBase: number;
+      altruismoPeso: number;
+      reincidencia: number;
+      reducaoPorEficacia: number;
+    };
+    custo: {
+      fatiaPibPolicia: number;
+      presoSobreRendaMedia: number;
+    };
+    eficacia: {
+      curva: number;
+      pesoRepressao: number;
+      maxima: number;
+      chancePegarBase: number;
+      chancePegarComEficacia: number;
+    };
+    roubo: {
+      vitimasObservadas: number;
+      dinheiroMinimoDaVitima: number;
+      fracaoMinima: number;
+      fracaoSorteada: number;
+    };
+    onda: {
+      minimo: number;
+      fracaoAdultos: number;
+      intervaloAvisoDias: number;
+    };
+  };
+  casais: {
+    geral: {
+      percentualQuerCasar: number;
+      diasLutoSemCasar: number;
+      diasAposDivorcio: number;
+      moradoresMaximoCasa: number;
+      intervaloCasamentosDias: number;
+      chanceCasarPorRodada: number;
+      candidatosAvaliados: number;
+      diferencaIdadeMaxima: number;
+      diferencaClasseMaxima: number;
+      pesoAltruismo: number;
+      pesoClasse: number;
+      intervaloMensalDias: number;
+      anosViuvoContado: number;
+    };
+    satisfacao: {
+      bonusCasado: number;
+      diasLuto: number;
+      lutoInicial: number;
+    };
+    cartorio: {
+      fracaoDinheiro: number;
+      maximo: number;
+    };
+    ajuda: {
+      precoComidaPadrao: number;
+      refeicoesDoPobre: number;
+      fracaoDaDiferenca: number;
+    };
+    separacao: {
+      chanceBase: number;
+      estresseFome: number;
+      satisfacaoBaixa: number;
+      estresseInsatisfacao: number;
+    };
+    log: {
+      casamentosSempre: number;
+      casamentosACada: number;
+      divorciosSempre: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -1266,6 +1440,193 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       equipeMinimaPelaReceita: n('Equipe mínima permitida pela receita.', 0, 1000),
       receitaPorPessoaSobreSalario: n('Receita por pessoa (em salários-base) ao calcular a equipe-alvo.', 0, 100),
       dispensaReceitaSobreFolha: n('Sem crescer, dispensa 1 se a receita é menor que a folha vezes isso.', 0, 10),
+    }),
+  }),
+  saude: g('Saúde: doenças, surtos e tratamento', {
+    fatorTrabalho: g('Quanto o doente trabalha, por gravidade (1 = normal)', {
+      leve: fracao('Doença leve.'),
+      moderada: fracao('Doença moderada.'),
+      grave: fracao('Doença grave.'),
+    }),
+    alvo: g('Para onde a saúde de cada um caminha (0 a 100)', {
+      fomePorDia: n('Queda por dia sem comer.', 0, 100),
+      fomeMaxima: n('Queda máxima por fome.', 0, 100),
+      semCasaBase: n('Queda inicial por estar sem casa.', 0, 100),
+      semCasaPorDia: n('Queda extra por dia sem casa.', 0, 10),
+      semCasaMaxima: n('Queda máxima por falta de casa.', 0, 100),
+      idadeInicioQueda: n('Idade (anos) em que a velhice começa a pesar.', 0, 120),
+      idadePorAno: n('Queda por ano acima disso.', 0, 10),
+      idadeMaxima: n('Queda máxima por idade.', 0, 100),
+      minimo: n('Saúde mínima.', 0, 100),
+    }),
+    tratamento: g('Tratamento pago do próprio bolso', {
+      precoComidaPadrao: n('Preço da comida assumido se ainda não há preço médio.', 0, 1000),
+      refeicoesPorDia: n('Refeições por dia no cálculo do preço.', 0, 100),
+      dias: n('Dias de comida no cálculo do preço.', 0, 100),
+    }),
+    doenca: g('Como uma doença aparece', {
+      saudeBaixa: n('Saúde abaixo da qual a doença costuma ser pior.', 0, 100),
+      graveSaudeBaixa: fracao('Chance de ser grave com saúde baixa.'),
+      graveNormal: fracao('Chance de ser grave com saúde normal.'),
+      moderadaSaudeBaixa: fracao('Chance de ser moderada com saúde baixa.'),
+      moderadaNormal: fracao('Chance de ser moderada com saúde normal.'),
+      quedaPorGravidade: n('Queda do alvo de saúde por nível de gravidade.', 0, 100),
+      chancePiorar: fracao('Chance diária de a doença moderada sem tratamento virar grave.'),
+    }),
+    duracao: g('Duração da doença em dias', {
+      leveBase: n('Leve: mínimo.', 0, 365),
+      leveSorteio: n('Leve: dias sorteados a mais.', 0, 365),
+      moderadaBase: n('Moderada: mínimo.', 0, 365),
+      moderadaSorteio: n('Moderada: dias sorteados a mais.', 0, 365),
+      graveBase: n('Grave: mínimo.', 0, 365),
+      graveSorteio: n('Grave: dias sorteados a mais.', 0, 365),
+    }),
+    geral: g('Geral', {
+      investimentoParaCoberturaTotalPct: n('Investimento em saúde (% do orçamento) que dá cobertura total.', 1, 100),
+      investimentoEducacaoCheioPct: n('Investimento em educação (%) que dá o efeito máximo na saúde.', 1, 100),
+      velocidadeSaude: fracao('Velocidade com que a saúde caminha para o alvo.'),
+      velocidadeSaudeComCobertura: fracao('Velocidade extra com cobertura total.'),
+      imunidadeDias: n('Dias de imunidade depois de curado.', 0, 3650),
+      penalidadePorGravidade: n('Perda de satisfação por nível de gravidade.', 0, 100),
+      penalidadeTratado: fracao('Parte da perda de satisfação que resta com tratamento.'),
+    }),
+    mortalidade: g('Morte por doença', {
+      idosoAcimaDeAnos: n('Idade (anos) acima da qual a doença é mais letal.', 0, 120),
+      fatorIdoso: n('Quanto a letalidade sobe para idosos.', 1, 100),
+      fragilidadeBase: n('Fragilidade com saúde cheia.', 0, 10),
+      fragilidadePorSaude: n('Fragilidade extra com saúde zero.', 0, 10),
+      fatorTratado: fracao('Quanto a letalidade cai com tratamento.'),
+    }),
+    mortalidadePorDia: g('Chance diária de morrer, por gravidade', {
+      leve: fracao('Doença leve.'),
+      moderada: fracao('Doença moderada.'),
+      grave: fracao('Doença grave.'),
+    }),
+    risco: g('Chance de ter uma doença comum', {
+      idadeInicio: n('Idade (anos) em que o risco começa a subir.', 0, 120),
+      idadeFaixa: n('Anos para o risco dobrar depois disso.', 1, 200),
+      porDia: fracao('Chance diária base.'),
+      fragilidadeBase: n('Fator de saúde: sobe quando a saúde cai.', 0, 10),
+      reducaoPorCobertura: fracao('Redução do risco com cobertura total de saúde.'),
+      reducaoPorEducacao: fracao('Redução do risco com educação cheia.'),
+    }),
+    surto: g('Surtos contagiosos', {
+      contagio: n('Contágio por fração de doentes.', 0, 10),
+      reducaoPorCobertura: fracao('Redução do contágio com cobertura total.'),
+      reducaoPorEducacao: fracao('Redução do contágio com educação cheia.'),
+      fatorVariosDoentes: n('Aumento do contágio com mais de um doente.', 1, 100),
+      multiplicador: n('Multiplicador final do contágio.', 0, 100),
+      chanceMaxima: fracao('Chance máxima de contágio por dia.'),
+      vulnerabilidadeBase: n('Vulnerabilidade com saúde cheia (soma 0,6 de folga).', 0, 10),
+      vulnerabilidadePorSaude: n('Quanto a saúde reduz a vulnerabilidade.', 0, 10),
+      populacaoMinima: n('População mínima para surgir surto.', 0, 100000),
+      chanceNovoPorDia: fracao('Chance diária de novo surto.'),
+      reducaoNovoPorCobertura: fracao('Redução da chance de novo surto com cobertura total.'),
+      sementesBase: n('Primeiros doentes do surto (mínimo).', 0, 1000),
+      sementesSorteio: n('Doentes sorteados a mais no início do surto.', 0, 1000),
+      avisoACadaDias: n('Aviso do surto no registro a cada tantos dias.', 1, 365),
+      avisoMinimo: n('Doentes mínimos para avisar.', 0, 100000),
+      avisoFracao: fracao('Fração da população doente para avisar.'),
+    }),
+  }),
+  crime: g('Crime e segurança', {
+    penas: g('Penas por rigor', {
+      branda: g('Pena branda', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+      media: g('Pena média', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+      dura: g('Pena dura', {
+        dias: n('Dias de prisão.', 0, 3650),
+        dissuasao: fracao('Fator da chance de roubar com esta pena (menor = mais dissuasão).'),
+      }),
+    }),
+    satisfacao: g('Efeito do crime na satisfação', {
+      diasVitima: n('Dias em que ser vítima pesa.', 0, 3650),
+      penalidadeVitima: n('Perda de satisfação por ter sido vítima.', 0, 100),
+      penalidadePorTaxa: n('Perda por crime por mil adultos.', 0, 10),
+      penalidadeGeralMaxima: n('Perda máxima por insegurança geral.', 0, 100),
+    }),
+    propensao: g('Chance diária de alguém roubar', {
+      base: fracao('Chance base.'),
+      fomeBase: fracao('Acréscimo por passar fome.'),
+      fomePorDia: fracao('Acréscimo por dia de fome.'),
+      fomeDiasMaximos: n('Dias de fome que contam.', 0, 100),
+      diasDesempregoParaPesar: n('Dias de desemprego a partir dos quais pesa.', 0, 3650),
+      desemprego: fracao('Acréscimo por desemprego longo.'),
+      satisfacaoBaixa: n('Satisfação abaixo da qual pesa.', 1, 100),
+      insatisfacao: fracao('Acréscimo por insatisfação máxima.'),
+      altruismoBase: n('Fator de altruísmo: sobe a chance de quem tem pouco.', 0, 10),
+      altruismoPeso: n('Quanto o altruísmo reduz a chance.', 0, 10),
+      reincidencia: n('Aumento da chance de quem já roubou.', 1, 100),
+      reducaoPorEficacia: fracao('Redução da chance pela eficácia da polícia.'),
+    }),
+    custo: g('Custo da polícia e dos presos', {
+      fatiaPibPolicia: fracao('Fatia do PIB que a polícia custa com 100% de investimento.'),
+      presoSobreRendaMedia: n('Custo de um preso, como parte da renda média diária.', 0, 100),
+    }),
+    eficacia: g('Eficácia da polícia', {
+      curva: n('Quanto rápido a eficácia sobe com a polícia.', 0, 100),
+      pesoRepressao: n('Peso da repressão na eficácia.', 0, 10),
+      maxima: fracao('Eficácia máxima.'),
+      chancePegarBase: fracao('Chance de pegar o ladrão sem polícia.'),
+      chancePegarComEficacia: fracao('Chance extra com eficácia máxima.'),
+    }),
+    roubo: g('Roubo', {
+      vitimasObservadas: n('Pessoas que o ladrão observa antes de escolher a mais rica.', 1, 1000),
+      dinheiroMinimoDaVitima: n('Dinheiro mínimo da vítima.', 0, 100000),
+      fracaoMinima: fracao('Fração mínima do dinheiro da vítima roubada.'),
+      fracaoSorteada: fracao('Fração sorteada a mais.'),
+    }),
+    onda: g('Aviso de onda de crimes', {
+      minimo: n('Crimes mínimos num dia para avisar.', 0, 100000),
+      fracaoAdultos: fracao('Fração dos adultos que vira onda.'),
+      intervaloAvisoDias: n('Dias mínimos entre dois avisos.', 0, 3650),
+    }),
+  }),
+  casais: g('Casais e casamento', {
+    geral: g('Geral', {
+      percentualQuerCasar: n('Percentual das pessoas que querem se casar (fixo por pessoa).', 0, 100),
+      diasLutoSemCasar: n('Dias de viuvez antes de poder casar de novo.', 0, 3650),
+      diasAposDivorcio: n('Dias depois do divórcio antes de casar de novo.', 0, 3650),
+      moradoresMaximoCasa: n('Moradores máximos de uma casa para o cônjuge se mudar.', 1, 100),
+      intervaloCasamentosDias: n('Os casamentos acontecem a cada tantos dias.', 1, 365),
+      chanceCasarPorRodada: fracao('Chance de uma mulher disponível tentar casar a cada rodada.'),
+      candidatosAvaliados: n('Pretendentes avaliados por tentativa.', 1, 1000),
+      diferencaIdadeMaxima: n('Diferença máxima de idade (anos).', 0, 100),
+      diferencaClasseMaxima: n('Diferença máxima de classe social.', 0, 10),
+      pesoAltruismo: n('Peso da diferença de altruísmo na escolha.', 0, 10),
+      pesoClasse: n('Peso da diferença de classe na escolha.', 0, 100),
+      intervaloMensalDias: n('Ajuda e separações acontecem a cada tantos dias.', 1, 365),
+      anosViuvoContado: n('Anos em que o viúvo conta nas estatísticas.', 0, 100),
+    }),
+    satisfacao: g('Efeito na satisfação', {
+      bonusCasado: n('Bem-estar de ser casado.', 0, 100),
+      diasLuto: n('Duração do luto em dias.', 1, 3650),
+      lutoInicial: n('Perda de satisfação no início do luto.', 0, 100),
+    }),
+    cartorio: g('Cartório e festa', {
+      fracaoDinheiro: fracao('Parte do dinheiro de cada um paga ao Estado.'),
+      maximo: n('Valor máximo pago por pessoa.', 0, 100000),
+    }),
+    ajuda: g('Ajuda entre cônjuges (mensal)', {
+      precoComidaPadrao: n('Preço da comida assumido se ainda não há preço médio.', 0, 1000),
+      refeicoesDoPobre: n('O cônjuge ajuda se o outro tem menos dinheiro que tantas refeições.', 0, 1000),
+      fracaoDaDiferenca: fracao('Parte da diferença de dinheiro que passa ao cônjuge pobre.'),
+    }),
+    separacao: g('Separação', {
+      chanceBase: fracao('Chance mensal de separação.'),
+      estresseFome: fracao('Acréscimo se alguém do casal passa fome.'),
+      satisfacaoBaixa: n('Satisfação média abaixo da qual o casal sofre estresse.', 0, 100),
+      estresseInsatisfacao: fracao('Acréscimo por insatisfação (com dinâmica social ligada).'),
+    }),
+    log: g('Avisos no registro', {
+      casamentosSempre: n('Primeiros casamentos que viram aviso.', 0, 1000),
+      casamentosACada: n('Depois, um aviso a cada tantos casamentos.', 1, 1000),
+      divorciosSempre: n('Primeiros divórcios que viram aviso.', 0, 1000),
     }),
   }),
   setores: g('Setores de empresa', {
