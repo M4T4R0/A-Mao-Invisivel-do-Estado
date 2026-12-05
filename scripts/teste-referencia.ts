@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   alterarPoliticaFiscal,
+  alternarCongelamento,
   alterarPoliticaMonetaria,
   alterarServicosPublicos,
   aplicarProgramaSocial,
@@ -34,7 +35,7 @@ const GRAVAR = process.argv.includes('--gravar');
 /**
  * Mundos de teste: um normal, um de sobrevivência com os sistemas opcionais ligados e um em que o
  * jogador usa as políticas do Estado (impressão de moeda, programa social, impostos avançados,
- * estatização, calote, usina e linha de ônibus públicas, deslocamento e asfalto), para cobrir o código
+ * estatização, calote, usina e linha de ônibus públicas, deslocamento, asfalto e congelamento), para cobrir o código
  * que só roda com essas ações.
  */
 const MUNDOS = [
@@ -62,6 +63,8 @@ function aplicarPoliticas(s: EstadoSimulacao, ano: number): EstadoSimulacao {
   }
   if (ano === 4) s = darCalote(s, 60);
   if (ano === 6) s = aplicarProgramaSocial(s);
+  // Congelamento de preços por um ano: mercado negro e fiscalização
+  if (ano === 7 || ano === 8) s = alternarCongelamento(s);
   return s;
 }
 

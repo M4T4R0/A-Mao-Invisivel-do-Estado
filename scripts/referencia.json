@@ -299,49 +299,49 @@
       },
       {
         "dia": 2555,
-        "populacao": 105,
-        "precoComida": 6.56,
-        "dinheiroPessoas": 79574.9825939,
-        "pibMes": 18690.7031053,
-        "empresasAtivas": 7,
-        "empregados": 1,
-        "selic": 22,
+        "populacao": 104,
+        "precoComida": 5.07,
+        "dinheiroPessoas": 74173.8450937,
+        "pibMes": 8817.8924097,
+        "empresasAtivas": 8,
+        "empregados": 0,
+        "selic": 8,
         "mortesFome": 1
       },
       {
         "dia": 2920,
-        "populacao": 112,
-        "precoComida": 8.71,
-        "dinheiroPessoas": 103940.580029,
-        "pibMes": 28693.1072105,
-        "empresasAtivas": 9,
-        "empregados": 2,
-        "selic": 28,
+        "populacao": 110,
+        "precoComida": 6.15,
+        "dinheiroPessoas": 81121.027424,
+        "pibMes": 12209.7506402,
+        "empresasAtivas": 8,
+        "empregados": 0,
+        "selic": 5,
         "mortesFome": 1
       },
       {
         "dia": 3285,
         "populacao": 118,
-        "precoComida": 12.16,
-        "dinheiroPessoas": 113147.300764,
-        "pibMes": 25464.3324279,
-        "empresasAtivas": 7,
+        "precoComida": 7.01,
+        "dinheiroPessoas": 102462.066886,
+        "pibMes": 21094.2811806,
+        "empresasAtivas": 10,
         "empregados": 1,
-        "selic": 29.5,
-        "mortesFome": 2
+        "selic": 18.5,
+        "mortesFome": 1
       },
       {
         "dia": 3650,
-        "populacao": 121,
-        "precoComida": 10.61,
-        "dinheiroPessoas": 141486.366843,
-        "pibMes": 38011.0125798,
-        "empresasAtivas": 10,
+        "populacao": 122,
+        "precoComida": 9.51,
+        "dinheiroPessoas": 136272.918186,
+        "pibMes": 15333.3554314,
+        "empresasAtivas": 9,
         "empregados": 1,
-        "selic": 17.5,
-        "mortesFome": 2
+        "selic": 30.5,
+        "mortesFome": 1
       }
     ],
-    "digital": "6de07ae7bdca3fd6"
+    "digital": "29cf125a711b8dbf"
   }
 }

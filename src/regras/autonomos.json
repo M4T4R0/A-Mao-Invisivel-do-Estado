@@ -1,0 +1,31 @@
+{
+  "chanceJovemBuscaVaga": 0.7,
+  "descontoCustoHabilidade": 0.25,
+  "estoqueCheio": 30,
+  "estoqueMedio": 18,
+  "ritmoEstoqueCheio": 0.45,
+  "ritmoEstoqueMedio": 0.85,
+  "ritmoEstoqueBaixo": 1.15,
+  "agricultor": {
+    "custoBase": 1.05,
+    "colheitaMinima": 4,
+    "colheitaBase": 4.5,
+    "colheitaEsforco": 2.5,
+    "siloMaximo": 42
+  },
+  "pescador": {
+    "custoBase": 1.1,
+    "pescaMinima": 3,
+    "pescaBase": 4.0,
+    "pescaEsforco": 2.4,
+    "estoqueMaximo": 40
+  },
+  "garimpeiro": {
+    "custoSobreTrabalho": 1.25,
+    "chanceDobroBase": 0.65,
+    "chanceDobroEsforco": 0.35,
+    "estoqueMaximo": 12,
+    "ouroBase": 0.1,
+    "ouroEsforco": 0.14
+  }
+}
