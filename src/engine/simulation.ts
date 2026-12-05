@@ -17,7 +17,7 @@ import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRev
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante' | 'transportadora';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante' | 'transportadora' | 'usina';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -170,6 +170,10 @@ export interface Empresa {
   custoInsumoCiclo?: number;
   /** Transportadora: caminhões da frota (cada um precisa de um motorista). */
   caminhoes?: number;
+  /** Usina: geradores instalados (cada um gera até 30 de energia por dia e precisa de um operador). */
+  geradores?: number;
+  /** Usina: dias seguidos em que a demanda passou da capacidade (sinal para pôr outro gerador). */
+  diasSobrecarga?: number;
   /** Transportadora: ônibus (cada um precisa de um motorista; os ônibus têm prioridade na escala). */
   onibus?: number;
   /** Transportadora: passageiros no mês e ônibus que faltaram hoje (fila de passageiros). */
@@ -226,6 +230,22 @@ export interface ViagemCaminhao {
   bem: BemCarga;
   /** Caminhão da própria empresa (não de transportadora). */
   propria?: boolean;
+}
+
+export interface EstatEnergia {
+  demandaDia: number;
+  ofertaDia: number;
+  /** Fração da demanda atendida ontem (0 sem usina; abaixo de 1 = racionamento). */
+  servidoFrac: number;
+  precoUn: number;
+  receitaMes: number;
+  receitaUltimoMes: number;
+  diasRacionamentoMes: number;
+  diasRacionamentoUltimoMes: number;
+  casasLigadas: number;
+  consumoEmpresasDia: number;
+  consumoCasasDia: number;
+  combustivelDia: number;
 }
 
 /** Linha de ônibus do dia: do bairro onde moram os passageiros até o local de trabalho. */
@@ -741,6 +761,10 @@ export interface EstadoSimulacao {
   tarifaImportacaoPct?: number;
   /** Comércio exterior: câmbio, preços do mercado mundial e balança comercial. */
   comercio?: ComercioExterior;
+  /** Rede elétrica: oferta e demanda do dia, racionamento e contas do mês. */
+  energia?: EstatEnergia;
+  /** Teto do preço da energia (política): 0 = preço de mercado. */
+  tetoEnergia?: number;
   /** Frete físico ligado (padrão): mercadoria viaja de caminhão ou a pé em vez de se teletransportar. */
   freteFisico?: boolean;
   cargas?: Carga[];
@@ -915,6 +939,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   restaurante: ['Restaurante', 'Cantina', 'Casa de Pasto', 'Bistrô', 'Churrascaria'],
   servicos: ['Serviços', 'Ofícios', 'Barbearia e Costura', 'Atende Bem', 'Prestadora'],
   transportadora: ['Transportes', 'Fretes', 'Rodoviária', 'Cargas', 'Expresso'],
+  usina: ['Usina', 'Termelétrica', 'Força e Luz', 'Energia', 'Companhia Elétrica'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -974,6 +999,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   restaurante: 'Restaurante · refeição pronta (serviços)',
   servicos: 'Prestadora de serviços pessoais (serviços)',
   transportadora: 'Transportadora · frete de caminhão (serviços)',
+  usina: 'Usina termelétrica · energia (infraestrutura)',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -1741,7 +1767,7 @@ function criarEmpresaInicial(
             ? 20
             : setor === 'fabrica'
               ? 10
-              : ehSetorServico(setor) || setor === 'transportadora'
+              : ehSetorServico(setor) || setor === 'transportadora' || setor === 'usina'
                 ? 0
                 : 6,
     custoUnitario:
@@ -1767,6 +1793,7 @@ function criarEmpresaInicial(
     encalheDias: 0,
     ...(porto ? { porto: true } : {}),
     ...(setor === 'transportadora' ? { caminhoes: 1 } : {}),
+    ...(setor === 'usina' ? { geradores: 1 } : {}),
   };
 
   dono.empresaId = emp.id;
@@ -5330,7 +5357,7 @@ function executarServicosEmpresas(
     ].filter((m): m is Cidadao => Boolean(m));
     let prod = 0;
     for (const m of membros) prod += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
-    prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp);
+    prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
     const tipo = emp.setor as SetorServico;
     const capF = prod * ATENDIMENTOS_POR_MEMBRO[tipo];
     // parte fracionária vira chance de um atendimento a mais
@@ -6130,6 +6157,282 @@ function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number): void {
   }
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Energia (etapa 3): a usina termelétrica queima minério e vende energia. Com luz, as máquinas das
+// fábricas rendem mais (padaria, restaurante e serviços um pouco). Energia não se estoca: se a
+// demanda passa da capacidade, há racionamento e o ganho cai. Casas ligadas pagam a conta de luz.
+// Antes da primeira usina o mundo funciona como sempre (sem rede elétrica).
+// ---------------------------------------------------------------------------------------------
+
+export const ENERGIA_POR_GERADOR = 30;
+const ENERGIA_POR_OPERADOR = 30;
+const ENERGIA_POR_MINERIO = 12;
+export const PRECO_ENERGIA_REF = 0.7;
+export const CUSTO_GERADOR_REF = 600;
+export const CUSTO_USINA_REF = 1500;
+/** Consumo por membro da empresa por dia. */
+const CONSUMO_ENERGIA: Partial<Record<SetorEmpresa, number>> = {
+  fabrica: 2,
+  luxo: 1.5,
+  padaria: 0.6,
+  restaurante: 0.5,
+  mercado: 0.4,
+  servicos: 0.3,
+  construtora: 0.4,
+  transportadora: 0.2,
+  fazenda_avancada: 0.2,
+};
+/** Ganho de produtividade com energia plena. */
+export const GANHO_ENERGIA: Partial<Record<SetorEmpresa, number>> = {
+  fabrica: 0.4,
+  luxo: 0.3,
+  padaria: 0.15,
+  restaurante: 0.1,
+  servicos: 0.1,
+  construtora: 0.1,
+  fazenda_avancada: 0.05,
+};
+const CONSUMO_CASA_DIA = 0.15;
+
+export function statsEnergia(estado: EstadoSimulacao): EstatEnergia {
+  if (!estado.energia) {
+    estado.energia = {
+      demandaDia: 0,
+      ofertaDia: 0,
+      servidoFrac: 0,
+      precoUn: 0,
+      receitaMes: 0,
+      receitaUltimoMes: 0,
+      diasRacionamentoMes: 0,
+      diasRacionamentoUltimoMes: 0,
+      casasLigadas: 0,
+      consumoEmpresasDia: 0,
+      consumoCasasDia: 0,
+      combustivelDia: 0,
+    };
+  }
+  return estado.energia;
+}
+
+/** Multiplicador de produtividade da energia para o setor (1 sem usina). */
+export function fatorEnergia(estado: EstadoSimulacao, setor: SetorEmpresa): number {
+  return 1 + (GANHO_ENERGIA[setor] ?? 0) * (estado.energia?.servidoFrac ?? 0);
+}
+
+export function precoEnergia(estado: EstadoSimulacao, usina: Empresa, indice: number): number {
+  const mercado = PRECO_ENERGIA_REF * Math.max(0.85, indice) * usina.precoFator;
+  const teto = estado.tetoEnergia ?? 0;
+  return teto > 0 ? Math.min(mercado, teto * Math.max(0.85, indice)) : mercado;
+}
+
+function operadoresUsina(u: Empresa, vivosById: Map<number, Cidadao>): number {
+  return [u.donoId, ...u.funcionariosIds].filter((id) => vivosById.has(id)).length;
+}
+
+/** Fim do dia: as usinas geram, as empresas e casas consomem e pagam a conta. */
+function executarEnergia(estado: EstadoSimulacao, vivosById: Map<number, Cidadao>, indice: number): void {
+  const en = statsEnergia(estado);
+  const usinas = estado.empresas.filter((e) => e.ativa && e.setor === 'usina' && vivosById.has(e.donoId));
+  if (usinas.length === 0) {
+    en.servidoFrac = 0;
+    en.ofertaDia = 0;
+    en.demandaDia = 0;
+    en.casasLigadas = 0;
+    return;
+  }
+  // demanda das empresas (por membro) e das casas com gente
+  const consumidores: { e: Empresa; q: number }[] = [];
+  let demEmp = 0;
+  for (const e of estado.empresas) {
+    if (!e.ativa || e.setor === 'usina') continue;
+    const q = (CONSUMO_ENERGIA[e.setor] ?? 0) * (e.funcionariosIds.length + 1);
+    if (q <= 0) continue;
+    consumidores.push({ e, q });
+    demEmp += q;
+  }
+  const casas = (estado.casas ?? []).filter((h) => h.moradoresIds.some((id) => vivosById.has(id)));
+  const demCasas = casas.length * CONSUMO_CASA_DIA;
+  const demanda = demEmp + demCasas;
+  // oferta: geradores com operador e combustível
+  let oferta = 0;
+  const capU = new Map<number, number>();
+  for (const u of usinas) {
+    const cap = Math.min((u.geradores ?? 1) * ENERGIA_POR_GERADOR, operadoresUsina(u, vivosById) * ENERGIA_POR_OPERADOR, u.estoqueInsumo * ENERGIA_POR_MINERIO);
+    capU.set(u.id, cap);
+    oferta += cap;
+  }
+  const servido = demanda > 0 ? Math.min(1, oferta / demanda) : 1;
+  const gerado = Math.min(oferta, demanda);
+  en.demandaDia = demanda;
+  en.ofertaDia = oferta;
+  en.servidoFrac = servido;
+  en.consumoEmpresasDia = demEmp;
+  en.consumoCasasDia = demCasas;
+  en.casasLigadas = casas.length;
+  if (servido < 0.98) en.diasRacionamentoMes += 1;
+  // quem gerou: cada usina na proporção da capacidade
+  const ref = usinas.reduce((a, u) => a + u.precoFator, 0) / usinas.length;
+  const preco = precoEnergia(estado, { ...usinas[0], precoFator: ref }, indice);
+  en.precoUn = preco;
+  let receita = 0;
+  for (const { e, q } of consumidores) {
+    const conta = Math.min(q * servido * preco, Math.max(0, e.caixa));
+    e.caixa -= conta;
+    e.custoInsumoCiclo = (e.custoInsumoCiclo ?? 0) + conta;
+    receita += conta;
+  }
+  for (const h of casas) {
+    const pagador = h.moradoresIds
+      .map((id) => vivosById.get(id))
+      .filter((c): c is Cidadao => !!c && c.idadeDias >= 16 * 365)
+      .sort((a, b) => b.dinheiro - a.dinheiro)[0];
+    if (!pagador) continue;
+    const conta = Math.min(CONSUMO_CASA_DIA * servido * preco, Math.max(0, pagador.dinheiro));
+    pagador.dinheiro -= conta;
+    pagador.totalGasto += conta;
+    registrarGasto(estado, 'moradia', conta);
+    receita += conta;
+  }
+  en.receitaMes += receita;
+  en.combustivelDia = gerado / ENERGIA_POR_MINERIO;
+  for (const u of usinas) {
+    const parte = oferta > 0 ? (capU.get(u.id) ?? 0) / oferta : 1 / usinas.length;
+    u.caixa += receita * parte;
+    u.receitaCiclo += receita * parte;
+    u.vendasDia += gerado * parte;
+    u.estoqueInsumo = Math.max(0, u.estoqueInsumo - (gerado * parte) / ENERGIA_POR_MINERIO);
+    const capMax = (u.geradores ?? 1) * ENERGIA_POR_GERADOR;
+    // agenda da usina: ocupação dos geradores e falta de operador viram contratação
+    const ocup = capMax > 0 ? Math.min(1, (gerado * parte) / capMax) : 0;
+    u.ocupacaoServico = (u.ocupacaoServico ?? ocup) * 0.9 + ocup * 0.1;
+    const faltaOperador = Math.max(0, (u.geradores ?? 1) - operadoresUsina(u, vivosById));
+    const faltaEnergia = Math.max(0, demanda - oferta) * parte / ENERGIA_POR_OPERADOR;
+    u.demandaReprimidaServico = (u.demandaReprimidaServico ?? 0) * 0.9 + (faltaOperador + Math.min(faltaEnergia, faltaOperador)) * 0.1;
+    if (faltaOperador > 0) u.ocupacaoServico = Math.max(u.ocupacaoServico, 0.85);
+    u.diasSobrecarga = demanda > oferta * 1.02 && capMax <= demanda * parte ? (u.diasSobrecarga ?? 0) + 1 : 0;
+  }
+}
+
+/** Virada do mês: preço pela ocupação, gerador novo se faltou energia, e investimento em usina nova. */
+function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice: number): void {
+  const en = statsEnergia(estado);
+  en.receitaUltimoMes = en.receitaMes;
+  en.diasRacionamentoUltimoMes = en.diasRacionamentoMes;
+  en.receitaMes = 0;
+  en.diasRacionamentoMes = 0;
+  const custoGerador = CUSTO_GERADOR_REF * Math.max(0.85, indice);
+  const usinas = estado.empresas.filter((e) => e.ativa && e.setor === 'usina');
+  for (const u of usinas) {
+    // estatal vende a preço de custo; privada sobe com a usina cheia ou no prejuízo e só baixa com lucro
+    if (u.estatal) u.precoFator = 0.85;
+    else if ((u.ocupacaoServico ?? 0) > 0.9 || u.lucroUltimoCiclo < 0) u.precoFator = Math.min(2.5, u.precoFator * 1.04);
+    else if ((u.ocupacaoServico ?? 0) < 0.5 && u.lucroUltimoCiclo > u.salarioBase * 0.3) u.precoFator = Math.max(0.6, u.precoFator * 0.96);
+    if ((u.diasSobrecarga ?? 0) >= 20) {
+      if (!u.estatal && u.caixa < custoGerador + u.salarioBase) emprestarParaEmpresa(estado, u, Math.round(custoGerador + u.salarioBase - u.caixa));
+      const podePagar = u.estatal ? estado.caixaGoverno >= custoGerador : u.caixa >= custoGerador;
+      if (podePagar) {
+        if (u.estatal) estado.caixaGoverno -= custoGerador;
+        else u.caixa -= custoGerador;
+        u.geradores = (u.geradores ?? 1) + 1;
+        u.valorMercado += custoGerador * 0.8;
+        u.diasSobrecarga = 0;
+        pagarCaminhao(estado, custoGerador);
+        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${u.nome} instalou mais um gerador (agora ${u.geradores}); faltava energia.`);
+      }
+    }
+  }
+  if (usinas.length > 0) return;
+  // ninguém gera: um investidor rico monta a usina quando há fábrica para comprar energia
+  const temFabrica = estado.empresas.some((e) => e.ativa && (e.setor === 'fabrica' || e.setor === 'luxo'));
+  if (!temFabrica || estado.dia < 365) return;
+  const custo = CUSTO_USINA_REF * Math.max(0.85, indice);
+  const investidor = vivos
+    .filter((c) => c.idadeDias >= 25 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público' && c.cargo !== 'Dono / CEO')
+    .sort((a, b) => b.dinheiro + (b.poupanca || 0) - (a.dinheiro + (a.poupanca || 0)))[0];
+  if (!investidor) return;
+  const riqueza = investidor.dinheiro + (investidor.poupanca || 0);
+  if (riqueza < custo * 0.35 || Math.random() > 0.35) return;
+  const aporte = Math.min(riqueza * 0.8, custo);
+  const credito = Math.max(0, custo - aporte);
+  if (credito > capacidadeEmprestimo(estado)) return;
+  if (investidor.dinheiro < aporte) sacarPoupanca(estado, investidor, aporte - investidor.dinheiro);
+  const aporteReal = Math.min(aporte, investidor.dinheiro);
+  investidor.dinheiro -= aporteReal;
+  abrirUsina(estado, investidor, aporteReal, credito, false);
+}
+
+function abrirUsina(estado: EstadoSimulacao, dono: Cidadao, capital: number, credito: number, estatal: boolean): Empresa {
+  if (dono.empresaId !== null) {
+    const antiga = estado.empresas.find((e) => e.id === dono.empresaId);
+    if (antiga) antiga.funcionariosIds = antiga.funcionariosIds.filter((id) => id !== dono.id);
+  }
+  const u = criarEmpresaInicial(estado.nextEmpresaId++, dono, 'usina', capital, 0, estado, 0, 1.0);
+  if (credito > 0) {
+    estado.reservaBanco -= credito;
+    u.dividaBanco += credito;
+  }
+  // a obra da usina consome quase todo o capital: o caixa que sobra é o de giro
+  const obra = CUSTO_USINA_REF * 0.85;
+  u.caixa = Math.max(u.salarioBase * 2, u.caixa + credito - obra);
+  u.valorMercado = Math.max(u.valorMercado, obra);
+  u.estoqueInsumo = 12;
+  u.custoInsumoMedio = 2.5;
+  if (estatal) {
+    u.estatal = true;
+    u.margemLucro = 0.02;
+    u.precoFator = 0.85;
+  }
+  // uma usina não fica no meio da vila: vai para a beira, perto do porto se houver
+  const porto = estado.empresas.find((e) => e.ativa && e.porto);
+  if (porto) {
+    u.x = Math.max(0.12, Math.min(0.88, porto.x + (Math.random() - 0.5) * 0.08));
+    u.y = Math.max(0.12, Math.min(0.88, porto.y + (Math.random() - 0.5) * 0.08));
+  }
+  estado.empresas.push(u);
+  dono.ultimaAcao = estatal ? `Nomeado gestor da usina pública ${u.nome}` : `Montou a usina ${u.nome}: a ilha passa a ter luz`;
+  adicionarLog(
+    estado,
+    'empresa',
+    `Dia ${estado.dia}: ${estatal ? 'o Estado inaugurou a usina pública' : `${dono.nome} montou a usina`} ${u.nome}${credito > 0 ? ` (com $${credito.toFixed(0)} do banco)` : ''}. A ilha tem energia elétrica.`
+  );
+  return u;
+}
+
+export function custoUsinaPublica(estado: EstadoSimulacao): number {
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  const pc = vivos.length > 0 ? dinheiroTotalEconomia(estado) / vivos.length : 0;
+  const indice = Math.max(0.85, pc / Math.max(1, estado.dinheiroPerCapitaBase));
+  return Math.round(CUSTO_USINA_REF * indice);
+}
+
+/** O Estado constrói uma usina pública, paga pelo caixa do governo. */
+export function construirUsinaPublica(estadoAtual: EstadoSimulacao): EstadoSimulacao {
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    logs: [...estadoAtual.logs],
+    empresas: estadoAtual.empresas.map((e) => ({ ...e, funcionariosIds: [...e.funcionariosIds] })),
+    cidadaos: estadoAtual.cidadaos.map((c) => ({ ...c })),
+  };
+  const custo = custoUsinaPublica(estado);
+  if (estado.caixaGoverno < custo) return estadoAtual;
+  const gestor = estado.cidadaos
+    .filter((c) => c.vivo && c.idadeDias >= 25 * 365 && (c.cargo === 'Desempregado' || c.cargo === 'Servidor Público' || c.cargo === 'Autônomo'))
+    .sort((a, b) => b.habilidade - a.habilidade)[0];
+  if (!gestor) return estadoAtual;
+  estado.caixaGoverno -= custo;
+  if (gestor.cargo === 'Servidor Público') gestor.empresaId = null;
+  abrirUsina(estado, gestor, custo, 0, true);
+  return estado;
+}
+
+export function alterarTetoEnergia(estadoAtual: EstadoSimulacao, teto: number): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  estado.tetoEnergia = Math.max(0, teto);
+  adicionarLog(estado, 'politica', `Dia ${estado.dia}: ${teto > 0 ? `teto da energia fixado em $${teto.toFixed(2)}` : 'preço da energia liberado'}.`);
+  return estado;
+}
+
 /** Virada do mês do frete: estatísticas, preço da transportadora pela fila e compra de caminhão. */
 function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
   const fr = statsFrete(estado);
@@ -6331,6 +6634,7 @@ function executarUmDiaMutavel(
   if (estado.dia % 30 === 0) {
     atualizarFreteMensal(estado, indiceMonetario);
     atualizarOnibusMensal(estado, indiceMonetario);
+    atualizarEnergiaMensal(estado, vivos, indiceMonetario);
   }
   chegarCargasAPe(estado, new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa])));
 
@@ -6926,7 +7230,7 @@ function executarUmDiaMutavel(
       for (const m of membros) {
         prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
       }
-      prodTotal *= fatorEquipe * infraFator * multUrgenciaOferta * multiplicadorCapital(emp);
+      prodTotal *= fatorEquipe * infraFator * multUrgenciaOferta * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
       const capFazenda = Math.max(Math.round(54 * FPC), Math.round(membros.length * RENDIMENTO_FAZENDA_POR_MEMBRO * 1.6 * infraFator * multiplicadorCapital(emp)));
       const espacoLivre = Math.max(0, capFazenda - emp.estoqueProduto);
       const graosGerados = Math.min(
@@ -7033,7 +7337,7 @@ function executarUmDiaMutavel(
     (e) =>
       e.ativa &&
       vivosById.has(e.donoId) &&
-      (e.setor === 'padaria' || e.setor === 'fabrica' || e.setor === 'luxo')
+      (e.setor === 'padaria' || e.setor === 'fabrica' || e.setor === 'luxo' || e.setor === 'usina')
   );
   for (const emp of empresasElo2) {
     const membrosCount = emp.funcionariosIds.length + 1;
@@ -7044,13 +7348,18 @@ function executarUmDiaMutavel(
       continue;
     }
 
-    const alvoInsumo = emp.setor === 'padaria' ? Math.round(Math.max(20, membrosCount * 9) * FPC) : Math.max(8, membrosCount * 4);
+    const alvoInsumo =
+      emp.setor === 'usina'
+        ? Math.ceil(((estado.energia?.demandaDia ?? 20) / ENERGIA_POR_MINERIO) * 6) + 4
+        : emp.setor === 'padaria'
+          ? Math.round(Math.max(20, membrosCount * 9) * FPC)
+          : Math.max(8, membrosCount * 4);
     const precisaComprar = Math.max(0, Math.floor(alvoInsumo - emp.estoqueInsumo - emTransitoDe(emp, 'estoqueInsumo') * 0.5));
     const listaOfertas = emp.porto
       ? ofertasPeixe
       : emp.setor === 'padaria'
         ? ofertasGraos
-        : ofertasMinerio.length > 0
+        : ofertasMinerio.length > 0 || emp.setor === 'usina'
           ? ofertasMinerio
           : ofertasGraos;
 
@@ -7153,6 +7462,7 @@ function executarUmDiaMutavel(
 
   // 4. ELO 2 TRANSFORMATION (Padarias: Grãos -> Comida Pronta; Fábricas/Luxo: Minério/Grãos -> Bens)
   for (const emp of empresasElo2) {
+    if (emp.setor === 'usina') continue; // a usina queima o minério na geração de energia
     const membros = [
       vivosById.get(emp.donoId),
       ...emp.funcionariosIds.filter((id) => !ehMotoristaProprio(emp, id)).map((id) => vivosById.get(id)),
@@ -7163,7 +7473,7 @@ function executarUmDiaMutavel(
     for (const m of membros) {
       prodTotal += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
     }
-    prodTotal *= fatorEquipe * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp);
+    prodTotal *= fatorEquipe * infraFator * (emp.setor === 'padaria' ? multUrgenciaOferta : 1.0) * multiplicadorCapital(emp) * fatorEnergia(estado, emp.setor);
 
     // Frota do porto: os barcos do próprio porto saem ao mar e trazem peixe para o armazém
     if (emp.porto) {
@@ -7457,6 +7767,8 @@ function executarUmDiaMutavel(
 
   // Caminhões levam o que foi comprado hoje (ou fica para ir a pé)
   if (freteAtivo(estado)) despacharCargas(estado, vivosById, indiceMonetario);
+  // Rede elétrica: usinas geram, empresas e casas pagam a conta (o ganho vale a partir de amanhã)
+  executarEnergia(estado, vivosById, indiceMonetario);
 
   // Exportação de bens manufaturados que sobraram nas fábricas e ateliês
   exportarSobras(
@@ -8909,8 +9221,8 @@ function executarUmDiaMutavel(
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
       // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
       // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
-      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora';
-      const porMembroAgenda = emp.setor === 'transportadora' ? 1 : ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] ?? 1;
+      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora' || emp.setor === 'usina';
+      const porMembroAgenda = emp.setor === 'transportadora' || emp.setor === 'usina' ? 1 : ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] ?? 1;
       const filaServico =
         agenda &&
         (emp.ocupacaoServico ?? 0) >= 0.8 &&
@@ -9236,6 +9548,7 @@ function executarUmDiaMutavel(
             (estado.frete?.demandaOnibusUltimoMes ?? 0) / 30 >= 6
               ? Math.max(1, Math.round(vivos.length / 50))
               : 0,
+          usina: 0, // usina só abre pelo investimento próprio (executarInvestimentoUsina) ou pelo Estado
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
@@ -10254,6 +10567,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
       ...(e.emTransito ? { emTransito: { ...e.emTransito } } : {}),
     })),
     cargas: estadoAtual.cargas?.map((c) => ({ ...c })),
+    energia: estadoAtual.energia ? { ...estadoAtual.energia } : undefined,
     frete: estadoAtual.frete
       ? { ...estadoAtual.frete, viagensHoje: [...estadoAtual.frete.viagensHoje], linhasHoje: [...(estadoAtual.frete.linhasHoje ?? [])] }
       : undefined,

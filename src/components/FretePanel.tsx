@@ -68,9 +68,9 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
           <span>{cam} un</span>
         </div>
         <div className="flex justify-between" title="Empresas que gastariam com frete mais do que custa um caminhão e um motorista compram o seu (caminhão azul no mapa).">
-          <span>Frota própria ({frotas.length} emp. · {camProprios} cam.)</span>
+          <span>Frota própria · {camProprios} cam.</span>
           <span>
-            {unProprio} un · {pctCam.toFixed(0)}% de cam.
+            {unProprio} un
           </span>
         </div>
         <div className="flex justify-between">

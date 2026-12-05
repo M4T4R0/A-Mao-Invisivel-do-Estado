@@ -625,6 +625,10 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
         {extras.mercado}
         </Secao>
 
+        <Secao id="infra" grade>
+        {extras.infra}
+        </Secao>
+
         <Secao id="sociedade" grade>
         {extras.sociedade}
         </Secao>

@@ -17,6 +17,7 @@ import {
   UserRound,
   Users,
   Wallet,
+  Zap,
 } from 'lucide-react';
 
 /**
@@ -31,6 +32,7 @@ export type IdSecao =
   | 'estado'
   | 'social'
   | 'mercado'
+  | 'infra'
   | 'sociedade'
   | 'financas'
   | 'graficos'
@@ -89,9 +91,17 @@ export const SECOES: InfoSecao[] = [
   {
     id: 'mercado',
     titulo: 'Mercado e comércio exterior',
-    descricao: 'Bancos, câmbio, exportação, importação, frete e lazer',
+    descricao: 'Bancos, câmbio, exportação, importação e lazer',
     icone: Ship,
     cor: { faixa: 'border-l-cyan-400', texto: 'text-cyan-300', fundo: 'bg-cyan-500/10' },
+    controle: true,
+  },
+  {
+    id: 'infra',
+    titulo: 'Infraestrutura e energia',
+    descricao: 'Frete, transportadoras, lotação e rede elétrica',
+    icone: Zap,
+    cor: { faixa: 'border-l-yellow-400', texto: 'text-yellow-300', fundo: 'bg-yellow-500/10' },
     controle: true,
   },
   {

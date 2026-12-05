@@ -14,6 +14,8 @@ import {
   alterarPoliticaLazer,
   alterarTarifaImportacao,
   alterarFreteFisico,
+  alterarTetoEnergia,
+  construirUsinaPublica,
   alterarPoliticaFiscal,
   darCalote,
   dividaPctPib,
@@ -52,6 +54,7 @@ import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
 import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
 import { FretePanel } from './components/FretePanel';
+import { EnergiaPanel } from './components/EnergiaPanel';
 import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
@@ -358,6 +361,14 @@ export default function App() {
 
   const handleChangeTarifa = useCallback((pct: number) => {
     setEstado((prev) => alterarTarifaImportacao(prev, pct));
+  }, []);
+
+  const handleConstruirUsina = useCallback(() => {
+    setEstado((prev) => construirUsinaPublica(prev));
+  }, []);
+
+  const handleTetoEnergia = useCallback((teto: number) => {
+    setEstado((prev) => alterarTetoEnergia(prev, teto));
   }, []);
 
   const handleToggleFrete = useCallback((ligado: boolean) => {
@@ -973,8 +984,13 @@ export default function App() {
                 <>
                   <BankPanel estado={estado} onChangeAlavancagem={handleChangeAlavancagem} />
                   <ComercioExteriorPanel estado={estado} onChangeTarifa={handleChangeTarifa} />
-                  <FretePanel estado={estado} onToggle={handleToggleFrete} />
                   <LazerPanel estado={estado} onChange={handleChangePoliticaLazer} />
+                </>
+              ),
+              infra: (
+                <>
+                  <FretePanel estado={estado} onToggle={handleToggleFrete} />
+                  <EnergiaPanel estado={estado} onConstruirUsina={handleConstruirUsina} onChangeTeto={handleTetoEnergia} />
                 </>
               ),
               sociedade: (

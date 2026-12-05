@@ -869,6 +869,30 @@ function drawPixelCompany(
     ctx.fillStyle = 'rgba(226,232,240,0.5)';
     const fum = Math.floor((time / 400 + x) % 3);
     ctx.fillRect(x + 7, y - 17 - fum, 3, 3);
+  } else if (emp.setor === 'usina') {
+    // Usina termelétrica: galpão de concreto, duas chaminés soltando fumaça e um poste com fios
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillRect(x - 14, y - 8, 28, 15);
+    ctx.fillStyle = '#6B7280';
+    ctx.fillRect(x - 15, y - 11, 30, 4);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 10, y - 24, 4, 14);
+    ctx.fillRect(x - 3, y - 20, 4, 10);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(x - 10, y - 24, 4, 2);
+    ctx.fillRect(x - 3, y - 20, 4, 2);
+    const fum = Math.floor((time / 350 + x) % 4);
+    ctx.fillStyle = 'rgba(203,213,225,0.55)';
+    ctx.fillRect(x - 11 + fum, y - 29 - fum, 4, 3);
+    ctx.fillRect(x - 4 + ((fum + 2) % 4), y - 25 - ((fum + 2) % 4), 4, 3);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 4, y - 4, 7, 7);
+    ctx.fillStyle = '#1F2937';
+    ctx.fillRect(x + 6, y - 3, 2, 3);
+    ctx.fillRect(x + 7, y - 1, 2, 3);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 13, y - 16, 1, 16);
+    ctx.fillRect(x + 11, y - 15, 5, 1);
   } else if (emp.setor === 'transportadora') {
     // Transportadora: galpão-garagem com portão de enrolar e um caminhão estacionado
     ctx.fillStyle = '#64748B';
