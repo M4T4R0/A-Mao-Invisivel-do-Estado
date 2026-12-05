@@ -16,6 +16,7 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | casais.json | Casamento (opcional): quem se casa, cartório, ajuda entre cônjuges e separação |
 | social.json | Dinâmica social (opcional): satisfação, protestos, greves, emigração, tensão e revolta |
 | vida.json | Obra da casa própria, fome e morte, herança, capacidade do território, nascimentos e imigração |
+| mundo.json | Eleição, concurso público, migração entre ofícios, apoio às crianças, ouro, custo do trabalho primário e orçamento público |
 | setores.json | Rendimento, atendimentos e energia por setor |
 | capital.json | Tipos de máquina e investimento das empresas |
 | investimento.json | Como as empresas decidem, financiam e tocam essas obras |

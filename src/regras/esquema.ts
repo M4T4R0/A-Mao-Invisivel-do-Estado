@@ -824,6 +824,99 @@ export interface Regras {
       altruismoSorteio: number;
     };
   };
+  mundo: {
+    indice: {
+      poupancaPeso: number;
+      minimo: number;
+      sinalAltaPrecoRazao: number;
+    };
+    eleicao: {
+      chanceRenovar: number;
+      pesoAmbicao: number;
+      pesoSorte: number;
+      pesoHabilidade: number;
+    };
+    concurso: {
+      habilidadeMinima: number;
+      ambicaoMinima: number;
+      salarioSobreAtual: number;
+      altruismoMinimo: number;
+      rendaAutonomaSobreSalario: number;
+      pesoHabilidade: number;
+      pesoSorte: number;
+      pesoExtra: number;
+    };
+    migracao: {
+      escassezMinima: number;
+      escassezFracao: number;
+      produtoresMinimos: number;
+      comerciantesMinimo: number;
+      comerciantesFracao: number;
+      diasDesempregoParaPlantar: number;
+      dinheiroMinimoParaPlantar: number;
+      refeicoesParaPlantar: number;
+    };
+    garimpo: {
+      minimoDeGarimpeiros: number;
+      fracaoMinima: number;
+      maximoDeGarimpeiros: number;
+      fracaoMaxima: number;
+    };
+    apoioInfantil: {
+      provedorRefeicoes: number;
+      comidaDaCrianca: number;
+      paiComidaMinima: number;
+      repasse: number;
+      paiGraosMinimos: number;
+      alvoMinimo: number;
+      alvoRefeicoes: number;
+      faltanteMinimo: number;
+      folgaPaiRefeicoes: number;
+      mesadaFracao: number;
+      mesadaMinima: number;
+    };
+    ouro: {
+      dinheiroEscasso: number;
+      fatorEscasso: number;
+      dinheiroFarto: number;
+      dinheiroNormal: number;
+      fatorFolgado: number;
+      fatorNormal: number;
+    };
+    producao: {
+      custoTrabalhoMaximo: number;
+      custoTrabalhoMinimo: number;
+      salarioReferenciaPadrao: number;
+      custoTrabalhoSobreSalarioDia: number;
+      urgenciaOferta: number;
+      toleranciaMar: number;
+    };
+    orcamento: {
+      retornoObrasBase: number;
+      retornoObrasQuedaComImposto: number;
+      impostoInicioPct: number;
+      impostoFaixaPct: number;
+      tetoDividaMinimo: number;
+      tetoDividaMeses: number;
+      tetoDividaSemArrecadacaoMinimo: number;
+      tetoDividaSemArrecadacaoFracao: number;
+      expoenteEscalaNominal: number;
+      saudePorHabitante: number;
+      educacaoPorHabitante: number;
+      educacaoGanhoBase: number;
+      educacaoGanhoOutros: number;
+      habilidadeMaximaEducacao: number;
+      amortizacaoDaSobra: number;
+      caixaMinimoObras: number;
+      obraMinima: number;
+      contratadosPorEscala: number;
+      caixaMinimoObrasDiarias: number;
+      obrasDiariasImpostoMaximoPct: number;
+      obrasDiariasImpostoFaixaPct: number;
+      obrasDiariasFracao: number;
+      contratadosDiariasPorEscala: number;
+    };
+  };
   setores: {
     servicoEmpresa: {
       produtividadeBase: number;
@@ -2025,6 +2118,99 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       ambicaoSorteio: n('Ambição sorteada a mais.', 0, 100),
       altruismoBase: n('Altruísmo mínimo.', 0, 100),
       altruismoSorteio: n('Altruísmo sorteado a mais.', 0, 100),
+    }),
+  }),
+  mundo: g('Mundo: eleição, concurso, migração, orçamento público', {
+    indice: g('Índice monetário e sinal de preço', {
+      poupancaPeso: fracao('Quanto da poupança conta como dinheiro circulando.'),
+      minimo: n('Índice monetário mínimo.', 0, 10),
+      sinalAltaPrecoRazao: n('Preço da comida sobre o de equilíbrio a partir do qual o produtor sente a alta.', 1, 10),
+    }),
+    eleicao: g('Eleição de políticos', {
+      chanceRenovar: fracao('Chance de um político sair numa eleição geral.'),
+      pesoAmbicao: n('Peso da ambição na escolha de candidatos.', 0, 10),
+      pesoSorte: n('Peso da sorte.', 0, 10),
+      pesoHabilidade: n('Peso da habilidade.', 0, 10),
+    }),
+    concurso: g('Concurso público', {
+      habilidadeMinima: n('Habilidade a partir da qual a pessoa se inscreve (salário público maior que o privado).', 0, 100),
+      ambicaoMinima: n('Ambição a partir da qual se inscreve.', 0, 100),
+      salarioSobreAtual: n('Se o salário público passa do atual vezes isso, se inscreve.', 0, 10),
+      altruismoMinimo: n('Altruísmo a partir do qual se inscreve (salário público menor).', 0, 100),
+      rendaAutonomaSobreSalario: n('Autônomo com renda abaixo desta parte do salário público se inscreve.', 0, 10),
+      pesoHabilidade: n('Peso da habilidade na nota.', 0, 10),
+      pesoSorte: n('Peso da sorte na nota.', 0, 10),
+      pesoExtra: n('Peso da ambição (ou altruísmo) na nota.', 0, 10),
+    }),
+    migracao: g('Quem vai para a roça e o comércio', {
+      escassezMinima: n('Pessoas sem comida na rodada que contam como escassez (mínimo).', 0, 1000),
+      escassezFracao: fracao('Fração da população sem comida que conta como escassez.'),
+      produtoresMinimos: fracao('Fração de produtores de comida abaixo da qual a comida é escassa (antes do fator).'),
+      comerciantesMinimo: n('Comerciantes e mercados desejados, no mínimo.', 0, 1000),
+      comerciantesFracao: fracao('Comerciantes e mercados desejados por habitante.'),
+      diasDesempregoParaPlantar: n('Dias de desemprego para plantar por fome.', 0, 3650),
+      dinheiroMinimoParaPlantar: n('Dinheiro abaixo do qual a fome leva a plantar (mínimo).', 0, 100000),
+      refeicoesParaPlantar: n('Ou tantas refeições.', 0, 100),
+    }),
+    garimpo: g('Garimpeiros', {
+      minimoDeGarimpeiros: n('Garimpeiros desejados, no mínimo.', 0, 1000),
+      fracaoMinima: fracao('Fração mínima da população.'),
+      maximoDeGarimpeiros: n('Garimpeiros desejados, no máximo (piso).', 0, 1000),
+      fracaoMaxima: fracao('Fração máxima da população.'),
+    }),
+    apoioInfantil: g('Apoio às crianças sem comida', {
+      provedorRefeicoes: n('Adulto com dinheiro acima de tantas refeições pode ajudar crianças.', 0, 100),
+      comidaDaCrianca: n('Criança com menos comida que isso precisa de ajuda.', 0, 10),
+      paiComidaMinima: n('Comida mínima do pai para repassar à criança.', 0, 100),
+      repasse: n('Comida repassada pelo pai.', 0, 10),
+      paiGraosMinimos: n('Grãos mínimos do pai agricultor.', 0, 1000),
+      alvoMinimo: n('Dinheiro mínimo que a criança deve ter.', 0, 100000),
+      alvoRefeicoes: n('Ou tantas refeições.', 0, 100),
+      faltanteMinimo: n('Falta mínima para valer a ajuda.', 0, 100),
+      folgaPaiRefeicoes: n('Folga do pai (em refeições) depois de ajudar.', 0, 100),
+      mesadaFracao: fracao('Parte do dinheiro de um benfeitor dada à criança.'),
+      mesadaMinima: n('Ajuda mínima.', 0, 100),
+    }),
+    ouro: g('Liquidez e procura por ouro', {
+      dinheiroEscasso: n('Dinheiro por pessoa (sobre o inicial) abaixo do qual a liquidez é escassa.', 0, 10),
+      fatorEscasso: n('Fator do ouro com dinheiro escasso.', 0, 10),
+      dinheiroFarto: n('Dinheiro por pessoa acima do qual o ouro não tem procura.', 0, 10),
+      dinheiroNormal: n('Dinheiro por pessoa acima do qual há folga.', 0, 10),
+      fatorFolgado: n('Fator do ouro com folga.', 0, 10),
+      fatorNormal: n('Fator do ouro normal.', 0, 10),
+    }),
+    producao: g('Custo do trabalho e urgência da produção', {
+      custoTrabalhoMaximo: n('Custo do trabalho primário, máximo (antes do índice).', 0, 100),
+      custoTrabalhoMinimo: n('Custo do trabalho primário, mínimo (antes do índice).', 0, 100),
+      salarioReferenciaPadrao: n('Salário de referência assumido se ainda não há um.', 0, 100000),
+      custoTrabalhoSobreSalarioDia: n('Custo do trabalho primário sobre o salário diário.', 0, 10),
+      urgenciaOferta: n('Quanto as padarias aceleram quando há escassez ou preço alto.', 1, 10),
+      toleranciaMar: n('Barcos por limite do mar até a pesca render menos.', 1, 10),
+    }),
+    orcamento: g('Orçamento público', {
+      retornoObrasBase: fracao('Parte da sobra do caixa que vira obras automáticas, sem imposto.'),
+      retornoObrasQuedaComImposto: fracao('Queda dessa parte com imposto alto.'),
+      impostoInicioPct: n('Alíquota (%) a partir da qual as obras automáticas diminuem.', 0, 100),
+      impostoFaixaPct: n('Pontos de alíquota até a queda máxima.', 1, 100),
+      tetoDividaMinimo: n('Teto da dívida pública, no mínimo.', 0, 1000000000),
+      tetoDividaMeses: n('Teto da dívida em meses de arrecadação.', 0, 1000),
+      tetoDividaSemArrecadacaoMinimo: n('Teto da dívida sem arrecadação, no mínimo.', 0, 1000000000),
+      tetoDividaSemArrecadacaoFracao: n('Teto da dívida sem arrecadação, como parte do dinheiro circulando.', 0, 100),
+      expoenteEscalaNominal: n('Expoente com que o gasto público acompanha a inflação.', 0, 2),
+      saudePorHabitante: n('Gasto em saúde por habitante com 100% de investimento.', 0, 100000),
+      educacaoPorHabitante: n('Gasto em educação por habitante com 100% de investimento.', 0, 100000),
+      educacaoGanhoBase: n('Ganho de habilidade dos jovens da base com 100% de educação.', 0, 100),
+      educacaoGanhoOutros: n('Ganho de habilidade dos outros jovens com 100% de educação.', 0, 100),
+      habilidadeMaximaEducacao: n('Habilidade máxima que a educação alcança.', 0, 100),
+      amortizacaoDaSobra: fracao('Parte do caixa que amortiza a dívida pública.'),
+      caixaMinimoObras: n('Caixa mínimo para obras automáticas do mês.', 0, 1000000),
+      obraMinima: n('Obra automática mínima.', 0, 1000000),
+      contratadosPorEscala: n('Pessoas contratadas pelas obras do mês, por escala do mundo.', 0, 100000),
+      caixaMinimoObrasDiarias: n('Caixa mínimo para as obras diárias.', 0, 1000000),
+      obrasDiariasImpostoMaximoPct: n('Alíquota (%) a partir da qual não há obras diárias.', 0, 100),
+      obrasDiariasImpostoFaixaPct: n('Pontos de alíquota até as obras diárias cessarem.', 1, 100),
+      obrasDiariasFracao: fracao('Parte do caixa gasta por dia em obras (sem imposto).'),
+      contratadosDiariasPorEscala: n('Pessoas contratadas pelas obras diárias, por escala do mundo.', 0, 100000),
     }),
   }),
   setores: g('Setores de empresa', {

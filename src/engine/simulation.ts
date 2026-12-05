@@ -7038,10 +7038,10 @@ function executarUmDiaMutavel(
   // Índice monetário: o dinheiro que está circulando (em mãos) mais uma parte pequena da poupança.
   // Dinheiro parado no banco não disputa comida na prateleira: é assim que a Selic alta segura os preços
   // (as pessoas guardam em vez de gastar). Imprimir dinheiro faz o contrário.
-  const dinheiroTotalInicioPre = vivos.reduce((acc, x) => acc + x.dinheiro + (x.poupanca || 0) * 0.25, 0);
+  const dinheiroTotalInicioPre = vivos.reduce((acc, x) => acc + x.dinheiro + (x.poupanca || 0) * R.mundo.indice.poupancaPeso, 0);
   const dinheiroPerCapitaPre = dinheiroTotalInicioPre / Math.max(1, vivos.length);
   const indiceMonetario = Math.max(
-    0.85,
+    R.mundo.indice.minimo,
     dinheiroPerCapitaPre / Math.max(1, estado.dinheiroPerCapitaBase)
   );
   const pressaoMonetaria = indiceMonetario;
@@ -7057,7 +7057,7 @@ function executarUmDiaMutavel(
 
   const fatorCascataAtual = fiscalAvancado(estado) ? 1 + Math.max(0, estado.aliquotaImposto) / 100 : Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
   const precoEquilibrioComida = precoComidaRef() * indiceMonetario * fatorCascataAtual;
-  const sinalAltaPreco = estado.precoMedioComida > precoEquilibrioComida * 1.20;
+  const sinalAltaPreco = estado.precoMedioComida > precoEquilibrioComida * R.mundo.indice.sinalAltaPrecoRazao;
   // Custo REAL de repor comida na prateleira: preço de atacado (já com imposto do Elo 2)
   // + manuseio do comerciante + margem mínima + imposto do varejo
   const aliquotaVarejo = Math.max(0, estado.aliquotaImposto) / 100;
@@ -7124,7 +7124,7 @@ function executarUmDiaMutavel(
       .sort((a, b) => a.ambicao + a.sorte - (b.ambicao + b.sorte))
       .slice(0, Math.max(1, Math.floor(politicosAtuais.length / 2)));
     for (const r of renovaveis) {
-      if (aleatorio() < 0.55) {
+      if (aleatorio() < R.mundo.eleicao.chanceRenovar) {
         r.cargo = 'Autônomo';
         r.salarioMensal = 0;
         r.ultimaAcao = 'Deixou mandato político após eleição';
@@ -7160,10 +7160,10 @@ function executarUmDiaMutavel(
       )
       .sort(
         (a, b) =>
-          b.ambicao * 0.65 +
-          b.sorte * 0.25 +
-          b.habilidade * 0.10 -
-          (a.ambicao * 0.65 + a.sorte * 0.25 + a.habilidade * 0.10)
+          b.ambicao * R.mundo.eleicao.pesoAmbicao +
+          b.sorte * R.mundo.eleicao.pesoSorte +
+          b.habilidade * R.mundo.eleicao.pesoHabilidade -
+          (a.ambicao * R.mundo.eleicao.pesoAmbicao + a.sorte * R.mundo.eleicao.pesoSorte + a.habilidade * R.mundo.eleicao.pesoHabilidade)
       );
 
     let eleitos = 0;
@@ -7222,21 +7222,21 @@ function executarUmDiaMutavel(
           // Skilled and ambitious citizens leave private companies or skip entrepreneurship for public exam
           return (
             c.cargo === 'Desempregado' ||
-            c.habilidade >= 45 ||
-            c.ambicao >= 45 ||
-            salServidorAtual > c.salarioMensal * 0.95
+            c.habilidade >= R.mundo.concurso.habilidadeMinima ||
+            c.ambicao >= R.mundo.concurso.ambicaoMinima ||
+            salServidorAtual > c.salarioMensal * R.mundo.concurso.salarioSobreAtual
           );
         }
         // When public wage <= private wage, only high altruismo or unemployed/low-income apply
         return (
-          c.altruismo >= 65 ||
+          c.altruismo >= R.mundo.concurso.altruismoMinimo ||
           c.cargo === 'Desempregado' ||
-          (c.cargo === 'Autônomo' && c.rendaAutonomaUltimoMes < salServidorAtual * 0.85)
+          (c.cargo === 'Autônomo' && c.rendaAutonomaUltimoMes < salServidorAtual * R.mundo.concurso.rendaAutonomaSobreSalario)
         );
       })
       .sort((a, b) => {
-        const notaA = a.habilidade * 0.72 + a.sorte * 0.28 + (premioPositivo ? a.ambicao * 0.12 : a.altruismo * 0.12);
-        const notaB = b.habilidade * 0.72 + b.sorte * 0.28 + (premioPositivo ? b.ambicao * 0.12 : b.altruismo * 0.12);
+        const notaA = a.habilidade * R.mundo.concurso.pesoHabilidade + a.sorte * R.mundo.concurso.pesoSorte + (premioPositivo ? a.ambicao * R.mundo.concurso.pesoExtra : a.altruismo * R.mundo.concurso.pesoExtra);
+        const notaB = b.habilidade * R.mundo.concurso.pesoHabilidade + b.sorte * R.mundo.concurso.pesoSorte + (premioPositivo ? b.ambicao * R.mundo.concurso.pesoExtra : b.altruismo * R.mundo.concurso.pesoExtra);
         return notaB - notaA;
       });
 
@@ -7316,8 +7316,8 @@ function executarUmDiaMutavel(
   let vagasMar = limiteMar - pescadoresAutonomos.length;
 
   const razaoProdutores = trabalhadoresComida / Math.max(1, vivos.length);
-  const escassezReal = estado.escassezUltimaRodada >= Math.max(2, Math.round(vivos.length * 0.06));
-  const graosEscassos = razaoProdutores < 0.20 / R.economia.fatorProdutividadeComida || escassezReal || sinalAltaPreco;
+  const escassezReal = estado.escassezUltimaRodada >= Math.max(R.mundo.migracao.escassezMinima, Math.round(vivos.length * R.mundo.migracao.escassezFracao));
+  const graosEscassos = razaoProdutores < R.mundo.migracao.produtoresMinimos / R.economia.fatorProdutividadeComida || escassezReal || sinalAltaPreco;
 
   // Quem pode ir para a roça quando falta comida: artesão autônomo, desempregado, garimpeiro/comerciante sem
   // empresa e, em fome de verdade, quem trabalha em serviço (larga a vaga para plantar).
@@ -7383,7 +7383,7 @@ function executarUmDiaMutavel(
     }
   } else if (
     !graosEscassos &&
-    comerciantesAutonomos.length + mercadosAtivos.length < Math.max(5, Math.round(vivos.length * 0.14)) &&
+    comerciantesAutonomos.length + mercadosAtivos.length < Math.max(R.mundo.migracao.comerciantesMinimo, Math.round(vivos.length * R.mundo.migracao.comerciantesFracao)) &&
     artesaosAutonomosElegiveis.length > 2 &&
     estado.dia % 3 === 0
   ) {
@@ -7420,8 +7420,8 @@ function executarUmDiaMutavel(
       c.cargo !== 'Servidor Público' &&
       c.idadeDias >= 16 * 365 &&
       c.diasSemComer >= 2 &&
-      (c.cargo !== 'Desempregado' || c.diasDesempregado >= 45) &&
-      c.dinheiro < Math.max(4, estado.precoMedioComida * 1.1) &&
+      (c.cargo !== 'Desempregado' || c.diasDesempregado >= R.mundo.migracao.diasDesempregoParaPlantar) &&
+      c.dinheiro < Math.max(R.mundo.migracao.dinheiroMinimoParaPlantar, estado.precoMedioComida * R.mundo.migracao.refeicoesParaPlantar) &&
       c.profissao !== 'fazendeiro'
     ) {
       // Fome manda: mesmo com a terra cheia, a pessoa planta para comer (a terra lotada rende menos)
@@ -7440,8 +7440,8 @@ function executarUmDiaMutavel(
   // Garimpeiros (~4%-6% of pop)
   const dinheiroTotalInicio = vivos.reduce((acc, x) => acc + x.dinheiro, 0);
   const dinheiroPerCapita = dinheiroTotalInicio / Math.max(1, vivos.length);
-  const alvoMinGarimpeiros = Math.max(2, Math.round(vivos.length * 0.04));
-  const alvoMaxGarimpeiros = Math.max(3, Math.round(vivos.length * 0.06));
+  const alvoMinGarimpeiros = Math.max(R.mundo.garimpo.minimoDeGarimpeiros, Math.round(vivos.length * R.mundo.garimpo.fracaoMinima));
+  const alvoMaxGarimpeiros = Math.max(R.mundo.garimpo.maximoDeGarimpeiros, Math.round(vivos.length * R.mundo.garimpo.fracaoMaxima));
   if (
     estado.dia % 5 === 0 &&
     !graosEscassos &&
@@ -7471,11 +7471,11 @@ function executarUmDiaMutavel(
 
   // 1.5 Parental & Community Child Support
   const adultosProvedores = vivos
-    .filter((a) => a.idadeDias >= 16 * 365 && a.dinheiro > estado.precoMedioComida * 1.8)
+    .filter((a) => a.idadeDias >= 16 * 365 && a.dinheiro > estado.precoMedioComida * R.mundo.apoioInfantil.provedorRefeicoes)
     .sort((a, b) => b.dinheiro - a.dinheiro);
   let provIdx = 0;
   for (const c of vivos) {
-    if (c.idadeDias < 16 * 365 && c.comida < 0.8) {
+    if (c.idadeDias < 16 * 365 && c.comida < R.mundo.apoioInfantil.comidaDaCrianca) {
       const pai = c.paiId ? vivosById.get(c.paiId) : undefined;
       const mae = c.maeId ? vivosById.get(c.maeId) : undefined;
       const paisVivos = [pai, mae]
@@ -7483,17 +7483,17 @@ function executarUmDiaMutavel(
         .sort((a, b) => b.comida + b.dinheiro - (a.comida + a.dinheiro));
 
       const provedorDireto = paisVivos[0];
-      if (provedorDireto && provedorDireto.comida >= 1.5) {
-        provedorDireto.comida -= 0.5;
-        c.comida += 0.5;
-      } else if (provedorDireto && provedorDireto.profissao === 'fazendeiro' && provedorDireto.graos >= 2) {
+      if (provedorDireto && provedorDireto.comida >= R.mundo.apoioInfantil.paiComidaMinima) {
+        provedorDireto.comida -= R.mundo.apoioInfantil.repasse;
+        c.comida += R.mundo.apoioInfantil.repasse;
+      } else if (provedorDireto && provedorDireto.profissao === 'fazendeiro' && provedorDireto.graos >= R.mundo.apoioInfantil.paiGraosMinimos) {
         provedorDireto.graos -= 1;
         c.comida += 1;
       } else {
-        const alvoDinheiro = Math.max(4.5, estado.precoMedioComida * 1.35);
+        const alvoDinheiro = Math.max(R.mundo.apoioInfantil.alvoMinimo, estado.precoMedioComida * R.mundo.apoioInfantil.alvoRefeicoes);
         const faltante = Math.max(0, alvoDinheiro - c.dinheiro);
-        if (faltante > 0.1) {
-          if (provedorDireto && provedorDireto.dinheiro > faltante + estado.precoMedioComida * 1.1) {
+        if (faltante > R.mundo.apoioInfantil.faltanteMinimo) {
+          if (provedorDireto && provedorDireto.dinheiro > faltante + estado.precoMedioComida * R.mundo.apoioInfantil.folgaPaiRefeicoes) {
             provedorDireto.dinheiro -= faltante;
             provedorDireto.totalGasto += faltante;
             c.dinheiro += faltante;
@@ -7501,8 +7501,8 @@ function executarUmDiaMutavel(
           } else if (adultosProvedores.length > 0) {
             const benfeitor = adultosProvedores[provIdx % adultosProvedores.length];
             provIdx += 1;
-            const mesada = Math.min(benfeitor.dinheiro * 0.35, faltante);
-            if (mesada >= 0.5) {
+            const mesada = Math.min(benfeitor.dinheiro * R.mundo.apoioInfantil.mesadaFracao, faltante);
+            if (mesada >= R.mundo.apoioInfantil.mesadaMinima) {
               benfeitor.dinheiro -= mesada;
               benfeitor.totalGasto += mesada;
               c.dinheiro += mesada;
@@ -7516,26 +7516,26 @@ function executarUmDiaMutavel(
 
   // 2. ELO 1: Primary Production (Grãos & Minério — 1 worker feeds 4–5 people)
   const fatorLiquidezOuro =
-    dinheiroPerCapita < estado.dinheiroPerCapitaBase * 0.72
-      ? 1.25
-      : dinheiroPerCapita > estado.dinheiroPerCapitaBase * 1.15
+    dinheiroPerCapita < estado.dinheiroPerCapitaBase * R.mundo.ouro.dinheiroEscasso
+      ? R.mundo.ouro.fatorEscasso
+      : dinheiroPerCapita > estado.dinheiroPerCapitaBase * R.mundo.ouro.dinheiroFarto
         ? 0.0
-        : dinheiroPerCapita > estado.dinheiroPerCapitaBase * 0.96
-          ? 0.35
-          : 0.85;
+        : dinheiroPerCapita > estado.dinheiroPerCapitaBase * R.mundo.ouro.dinheiroNormal
+          ? R.mundo.ouro.fatorFolgado
+          : R.mundo.ouro.fatorNormal;
   const custoTrabalhoElo1 = Math.min(
-    2.45 * indiceMonetario,
-    Math.max(1.55 * indiceMonetario, ((salPrivRefDia || 195) / 30) * 0.30)
+    R.mundo.producao.custoTrabalhoMaximo * indiceMonetario,
+    Math.max(R.mundo.producao.custoTrabalhoMinimo * indiceMonetario, ((salPrivRefDia || R.mundo.producao.salarioReferenciaPadrao) / 30) * R.mundo.producao.custoTrabalhoSobreSalarioDia)
   );
   const custoTrabalhoComida = custoTrabalhoElo1 / R.economia.fatorProdutividadeComida;
   // Sob congelamento o sinal de preço não chega aos produtores: sem "urgência" de produzir mais
   const multUrgenciaOferta =
-    !estado.congelamentoAtivo && (sinalAltaPreco || escassezReal) ? 1.28 : 1.0;
+    !estado.congelamentoAtivo && (sinalAltaPreco || escassezReal) ? R.mundo.producao.urgenciaOferta : 1.0;
   // Terra superlotada: o rendimento de cada agricultor autônomo cai
   const fatorTerra =
     fazendeirosAutonomos.length > limiteTerra ? limiteTerra / fazendeirosAutonomos.length : 1;
   const nBarcos = pescadoresAutonomos.length + portosAtivos.reduce((a, e) => a + e.funcionariosIds.length + 1, 0);
-  const fatorMar = nBarcos > limiteMar * 1.5 ? (limiteMar * 1.5) / nBarcos : 1;
+  const fatorMar = nBarcos > limiteMar * R.mundo.producao.toleranciaMar ? (limiteMar * R.mundo.producao.toleranciaMar) / nBarcos : 1;
 
   for (const c of vivos) {
     c.comprouHoje = false;
@@ -8871,7 +8871,7 @@ function executarUmDiaMutavel(
   // 8. Orçamento público ÚNICO (não existe mais "modo Estado de Natureza x Fase 2", que mudava tudo em degrau).
   // Paga as políticas programadas; o que sobra amortiza dívida e uma parte vira obras automáticas.
   // Quanto mais o orçamento já está comprometido com políticas, menos obras automáticas (transição suave).
-  const fatorRetornoObras = 0.78 - 0.23 * limitar((estado.aliquotaImposto - 40) / 40, 0, 1);
+  const fatorRetornoObras = R.mundo.orcamento.retornoObrasBase - R.mundo.orcamento.retornoObrasQuedaComImposto * limitar((estado.aliquotaImposto - R.mundo.orcamento.impostoInicioPct) / R.mundo.orcamento.impostoFaixaPct, 0, 1);
   if (estado.dia % 30 === 0) {
     estado.arrecadacaoUltimoMes = Number(estado.arrecadacaoCiclo.toFixed(2));
     estado.arrecadacaoCiclo = 0;
@@ -8886,8 +8886,8 @@ function executarUmDiaMutavel(
     const dinheiroCircAtual = vivos.reduce((acc, c) => acc + c.dinheiro, 0);
     const tetoDivida =
       estado.arrecadacaoUltimoMes > 0
-        ? Math.max(1500, estado.arrecadacaoUltimoMes * 10)
-        : Math.max(3000, dinheiroCircAtual * 0.5);
+        ? Math.max(R.mundo.orcamento.tetoDividaMinimo, estado.arrecadacaoUltimoMes * R.mundo.orcamento.tetoDividaMeses)
+        : Math.max(R.mundo.orcamento.tetoDividaSemArrecadacaoMinimo, dinheiroCircAtual * R.mundo.orcamento.tetoDividaSemArrecadacaoFracao);
 
     // Re-rank wealth tiers first so Focalizado targets current Base da Pirâmide accurately
     recalcularTiersEDistribuicao(estado, false);
@@ -8921,12 +8921,12 @@ function executarUmDiaMutavel(
     const gastoPrevidencia = idososBeneficiarios.length * valorPensaoUnit;
 
     // Priority 3: Serviços Públicos (Saúde, Educação, Infraestrutura)
-    const escalaNominal = Math.pow(pressaoMonetaria, 0.5);
+    const escalaNominal = Math.pow(pressaoMonetaria, R.mundo.orcamento.expoenteEscalaNominal);
     const gastoSaude = Number(
-      (vivos.length * 10 * escalaNominal * (estado.investimentoSaudePct / 100)).toFixed(2)
+      (vivos.length * R.mundo.orcamento.saudePorHabitante * escalaNominal * (estado.investimentoSaudePct / 100)).toFixed(2)
     );
     const gastoEducacao = Number(
-      (vivos.length * 8.5 * escalaNominal * (estado.investimentoEducacaoPct / 100)).toFixed(2)
+      (vivos.length * R.mundo.orcamento.educacaoPorHabitante * escalaNominal * (estado.investimentoEducacaoPct / 100)).toFixed(2)
     );
     const gastoInfraestrutura = Number(
       (vivos.length * 12 * escalaNominal * (estado.investimentoInfraPct / 100)).toFixed(2)
@@ -9068,11 +9068,11 @@ function executarUmDiaMutavel(
     if (estado.investimentoEducacaoPct > 0) {
       const jovens = vivos.filter((c) => c.idadeDias < 18 * 365);
       for (const j of jovens) {
-        const baseGanho = j.tier === 'Base da Pirâmide' ? 2.4 : 1.1;
+        const baseGanho = j.tier === 'Base da Pirâmide' ? R.mundo.orcamento.educacaoGanhoBase : R.mundo.orcamento.educacaoGanhoOutros;
         const inc = baseGanho * (estado.investimentoEducacaoPct / 100);
         const ganhoInt = Math.floor(inc) + (aleatorio() < inc % 1 ? 1 : 0);
-        if (ganhoInt > 0 && j.habilidade < 98) {
-          j.habilidade = Math.min(98, j.habilidade + ganhoInt);
+        if (ganhoInt > 0 && j.habilidade < R.mundo.orcamento.habilidadeMaximaEducacao) {
+          j.habilidade = Math.min(R.mundo.orcamento.habilidadeMaximaEducacao, j.habilidade + ganhoInt);
         }
       }
     }
@@ -9083,13 +9083,13 @@ function executarUmDiaMutavel(
       adicionarLog(
         estado,
         'inflacao',
-        semCredito ? `Dia ${estado.dia}: Sem acesso ao mercado de títulos (calote recente) — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!` : `Dia ${estado.dia}: Dívida atingiu o teto de 10x a arrecadação — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!`
+        semCredito ? `Dia ${estado.dia}: Sem acesso ao mercado de títulos (calote recente) — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!` : `Dia ${estado.dia}: Dívida atingiu o teto de ${R.mundo.orcamento.tetoDividaMeses}x a arrecadação — Banco Central imprimiu $${moedaImpressaJurosMes.toFixed(0)} para cobrir déficit e juros!`
       );
     }
 
     // O que sobrou: amortiza parte da dívida e uma fração vira obras automáticas
     if (estado.dividaPublica > 0 && estado.caixaGoverno >= 10) {
-      const amort = Math.min(estado.dividaPublica, estado.caixaGoverno * 0.3);
+      const amort = Math.min(estado.dividaPublica, estado.caixaGoverno * R.mundo.orcamento.amortizacaoDaSobra);
       estado.caixaGoverno -= amort;
       estado.dividaPublica = Math.max(0, estado.dividaPublica - amort);
     }
@@ -9098,14 +9098,14 @@ function executarUmDiaMutavel(
     );
     const fatorObras = fatorRetornoObras * (1 - estado.intensidadeOrcamento);
     let gastoObras = 0;
-    if (estado.caixaGoverno >= 5 && fatorObras > 0.001 && vivos.length > 0) {
+    if (estado.caixaGoverno >= R.mundo.orcamento.caixaMinimoObras && fatorObras > 0.001 && vivos.length > 0) {
       gastoObras = estado.caixaGoverno * fatorObras;
-      if (gastoObras >= 2) {
+      if (gastoObras >= R.mundo.orcamento.obraMinima) {
         estado.caixaGoverno -= gastoObras;
         estado.totalGastoObrasPublicas += gastoObras;
         const contratados = [...vivos]
           .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
-          .slice(0, Math.min(vivos.length, Math.round(24 * escalaMundo(estado))));
+          .slice(0, Math.min(vivos.length, Math.round(R.mundo.orcamento.contratadosPorEscala * escalaMundo(estado))));
         const pagUnitario = gastoObras / contratados.length;
         for (const trab of contratados) {
           trab.dinheiro += pagUnitario;
@@ -9157,18 +9157,18 @@ function executarUmDiaMutavel(
       salarioServidorMes: servidoresFolha.length > 0 ? salServidorAtual : 0,
       valorBeneficioMes: valorBeneficioUnit,
     };
-  } else if (estado.caixaGoverno >= 20) {
+  } else if (estado.caixaGoverno >= R.mundo.orcamento.caixaMinimoObrasDiarias) {
     // Reciclagem diária suave em obras: diminui aos poucos com imposto alto (30%→50%)
     // e com o quanto o orçamento já está comprometido com políticas
-    const pesoImposto = limitar((50 - estado.aliquotaImposto) / 20, 0, 1);
-    const fracaoDia = 0.12 * pesoImposto * (1 - (estado.intensidadeOrcamento || 0));
+    const pesoImposto = limitar((R.mundo.orcamento.obrasDiariasImpostoMaximoPct - estado.aliquotaImposto) / R.mundo.orcamento.obrasDiariasImpostoFaixaPct, 0, 1);
+    const fracaoDia = R.mundo.orcamento.obrasDiariasFracao * pesoImposto * (1 - (estado.intensidadeOrcamento || 0));
     if (fracaoDia > 0.001) {
       const gastoObras = estado.caixaGoverno * fracaoDia;
       estado.caixaGoverno -= gastoObras;
       estado.totalGastoObrasPublicas += gastoObras;
       const contratados = [...vivos]
         .sort((a, b) => (a.empresaId === null ? -1 : 1) || a.dinheiro - b.dinheiro)
-        .slice(0, Math.min(vivos.length, Math.round(15 * escalaMundo(estado))));
+        .slice(0, Math.min(vivos.length, Math.round(R.mundo.orcamento.contratadosDiariasPorEscala * escalaMundo(estado))));
       const pagUnitario = gastoObras / contratados.length;
       for (const trab of contratados) {
         trab.dinheiro += pagUnitario;
