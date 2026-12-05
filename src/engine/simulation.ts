@@ -909,6 +909,8 @@ export interface EstadoSimulacao {
   totalGastoObrasPublicas: number;
   /** Dinheiro vivo guardado no cofre do banco (reservas). */
   reservaBanco: number;
+  /** Fundo de reserva do banco aplicado em banco externo (fora do jogo): protege a solvência e rende sem inflacionar o crédito local. */
+  reservaExternaBanco?: number;
   /** Soma das poupanças dos cidadãos (o que o banco deve aos depositantes). */
   depositosBanco: number;
   /** Alavancagem máxima: o banco precisa manter em caixa 1/alavancagem dos depósitos. */
@@ -923,6 +925,8 @@ export interface EstadoSimulacao {
   jurosRecebidosBancoCiclo?: number;
   /** Juro que o banco recebeu em dinheiro no último mês fechado: é o que ele pode repassar à poupança. */
   jurosRecebidosBancoMes?: number;
+  /** Rendimento mensal do cofre aplicado em banco externo (fora do jogo), cobrindo dono + pelo menos 1 funcionário. */
+  rendimentoExternoBancoMes?: number;
   /** Juro pago à poupança, ao mês. */
   jurosPoupancaMes: number;
   /**
@@ -1382,7 +1386,8 @@ export function patrimonioBancoDe(estado: EstadoSimulacao): number {
     estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado);
   const banco = estado.empresas.find((e) => e.ativa && e.setor === 'banco');
   const caixaBanco = banco ? Math.max(0, banco.caixa) : 0;
-  return estado.reservaBanco + caixaBanco + creditoAtual - (estado.depositosBanco || 0);
+  const reservaExterna = Math.max(0, estado.reservaExternaBanco ?? 0);
+  return estado.reservaBanco + reservaExterna + caixaBanco + creditoAtual - (estado.depositosBanco || 0);
 }
 
 /** Transfere para o caixa operacional do banco apenas capital próprio excedente do cofre, sem tocar em depósitos nem furar a reserva mínima. */
@@ -1407,9 +1412,20 @@ export function capacidadeEmprestimo(estado: EstadoSimulacao): number {
   const alav = Math.max(R.banco.alavancagemMin, estado.alavancagemBancos || R.banco.alavancagemPadrao);
   const reservaMinima = (estado.depositosBanco || 0) / alav;
   const creditoAtual = (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
-  const patrimonioBanco = patrimonioBancoDe(estado);
-  // Limite de capital (Basileia simplificado): crédito total <= alavancagem x patrimônio do banco
-  const limiteCapital = Math.max(0, patrimonioBanco) * alav - creditoAtual;
+  const banco = estado.empresas.find((e) => e.ativa && e.setor === 'banco');
+  const caixaBanco = banco ? Math.max(0, banco.caixa) : 0;
+  const reservaExterna = Math.max(0, estado.reservaExternaBanco ?? 0);
+  const patrimonioLocal = estado.reservaBanco + caixaBanco + creditoAtual - (estado.depositosBanco || 0);
+  const patrimonioTotal = patrimonioLocal + reservaExterna;
+  // Limite de capital (Basileia simplificado): o fundo de reserva externo protege a solvência contra calotes
+  // sem multiplicar a alavancagem por 10x (evita bolha de crédito). Se o patrimônio local ficar negativo após
+  // calotes mas o banco seguir solvente graças à reserva externa, mantém crédito conservador para não travar a ilha.
+  const limiteLocal = Math.max(0, patrimonioLocal) * alav;
+  const limiteConservador = Math.min(
+    Math.max(0, patrimonioTotal) * Math.min(alav, 1),
+    (estado.depositosBanco || 0) * 0.4
+  );
+  const limiteCapital = Math.max(limiteLocal, limiteConservador) - creditoAtual;
   return Math.max(0, Math.min(estado.reservaBanco - reservaMinima, limiteCapital));
 }
 
@@ -1444,6 +1460,12 @@ function receberPagamentoEmprestimo(estado: EstadoSimulacao, totalPago: number, 
 function sacarPoupanca(estado: EstadoSimulacao, c: Cidadao, valor: number): number {
   const pedido = Math.min(valor, c.poupanca);
   if (pedido <= 0) return 0;
+  // Se o cofre local não cobrir o saque, resgata do fundo de reserva no banco externo antes de declarar corrida
+  if (estado.reservaBanco < pedido && (estado.reservaExternaBanco ?? 0) > 0) {
+    const resgateExt = Math.min(pedido - estado.reservaBanco, estado.reservaExternaBanco ?? 0);
+    estado.reservaExternaBanco = (estado.reservaExternaBanco ?? 0) - resgateExt;
+    estado.reservaBanco += resgateExt;
+  }
   const pago = Math.max(0, Math.min(pedido, estado.reservaBanco));
   if (pago < pedido && estado.dia - estado.ultimoDiaCorridaBancaria >= 15) {
     estado.ultimoDiaCorridaBancaria = estado.dia;
@@ -2502,8 +2524,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     arrecadacaoCiclo: 0,
     arrecadacaoUltimoMes: 0,
     totalGastoObrasPublicas: 0,
-    // Capital próprio do banco no cofre: 600 na vila de 60, proporcional em mundos maiores (0 no modo sobrevivência até abrir o banco)
-    reservaBanco: sobrev ? 0 : Math.round(600 * Math.max(0.67, populacao / 60)),
+    // Capital próprio do banco no cofre (dinheiro vivo local) + fundo de reserva investido em banco externo (fora do jogo)
+    reservaBanco: sobrev ? 0 : Math.round(R.banco.reservaInicialBase * Math.max(0.67, populacao / 60)),
+    reservaExternaBanco: sobrev ? 0 : Math.round(R.banco.reservaExternaInicialBase * Math.max(0.67, populacao / 60)),
     depositosBanco: 0,
     alavancagemBancos: R.banco.alavancagemPadrao,
     jurosEmprestimoMes: R.banco.jurosEmprestimoInicialMes,
@@ -3183,7 +3206,7 @@ function executarMercadoBancario(
     const minimo = estado.depositosBanco * R.banco.capitalMinimoDepositos;
     if (patrimonio < 0 && !estado.bancoInsolvente) estado.diaInsolvencia = estado.dia;
     estado.bancoInsolvente = patrimonio < 0;
-    // Sem resgate: depois de 30 dias quebrado, o banco é liquidado e os depositantes absorvem o prejuízo
+    // Sem resgate: depois de R.banco.diasAteLiquidacao dias quebrado, o banco é liquidado e os depositantes absorvem o prejuízo
     // (cada poupança perde a mesma fração). O dinheiro que só existia no papel some: crédito e preços encolhem.
     if (
       !estado.resgateBancario &&
@@ -3216,6 +3239,10 @@ function executarMercadoBancario(
           }
         }
         bancoEmp.funcionariosIds = [];
+      }
+      if ((estado.reservaExternaBanco ?? 0) > 0) {
+        estado.reservaBanco += Math.max(0, estado.reservaExternaBanco ?? 0);
+        estado.reservaExternaBanco = 0;
       }
       const creditoPos = estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado);
       const patrimonioPos = estado.reservaBanco + creditoPos - estado.depositosBanco;
@@ -10254,6 +10281,37 @@ function executarUmDiaMutavel(
         if (emp.dividaGoverno < 0.5) emp.dividaGoverno = 0;
       }
 
+      if (emp.setor === 'banco' && (estado.reservaExternaBanco ?? 0) > 0) {
+        // O fundo de reserva fica aplicado em um banco externo (fora do jogo), rendendo o suficiente
+        // para pagar o pró-labore do dono e o salário de pelo menos 1 empregado. Só repatria para o caixa local
+        // o que faltar para cobrir essa folha (evitando inflação); se a reserva foi usada em saques, recompõe até o valor base.
+        const salBaseEfetivo = Math.max(emp.salarioBase, pisoLegalSM);
+        const maiorSalBanco = emp.funcionariosIds.reduce(
+          (mx, fid) => Math.max(mx, vivosById.get(fid)?.salarioMensal ?? 0),
+          salBaseEfetivo
+        );
+        const proLaboreMin = Math.max(Math.round(maiorSalBanco * 1.40), Math.round(salBaseEfetivo * 1.50));
+        // Caixa necessário antes da folha para pagar 1 empregado e o pró-labore integral do dono (trava de 78% + reserva de crescimento)
+        const caixaAlvoFolha = salBaseEfetivo * (1 + encargoFolha) + proLaboreMin / 0.78 + salBaseEfetivo * 0.35;
+        const saldoExterno = Math.max(0, estado.reservaExternaBanco ?? 0);
+        const rendExterno = saldoExterno * R.banco.taxaReservaExternaMes;
+        const faltaFolha = Math.max(0, caixaAlvoFolha - emp.caixa);
+        const repasse = Math.min(rendExterno, faltaFolha);
+        if (repasse > 0) {
+          emp.caixa += repasse;
+          emp.receitaCiclo += repasse;
+        }
+        const sobraExterna = Math.max(0, rendExterno - repasse);
+        const escalaPop = Math.max(0.67, (estado.populacaoReferencia || 60) / 60);
+        const tetoReservaExt = Math.round(R.banco.reservaExternaInicialBase * escalaPop);
+        if (sobraExterna > 0 && saldoExterno < tetoReservaExt) {
+          estado.reservaExternaBanco = Math.min(tetoReservaExt, saldoExterno + sobraExterna);
+        }
+        estado.rendimentoExternoBancoMes = Number(rendExterno.toFixed(2));
+      } else if (emp.setor === 'banco') {
+        estado.rendimentoExternoBancoMes = 0;
+      }
+
       const folhaPre = emp.funcionariosIds.reduce((acc, fid) => {
         const f = vivosById.get(fid);
         return acc + (f ? Math.max(0, f.salarioMensal - f.adiantamentoCiclo) : 0);
@@ -10557,7 +10615,12 @@ function executarUmDiaMutavel(
         } else if (emp.setor === 'banco') {
           const patrBanco = patrimonioBancoDe(estado);
           const capMin = (estado.depositosBanco || 0) * R.banco.capitalMinimoDepositos;
-          if (estado.bancoInsolvente || (estado.depositosBanco > 0 && patrBanco < capMin)) {
+          const capReservaAlvo = Math.max(
+            capMin,
+            (estado.depositosBanco || 0) * R.banco.reservaAlvoDepositos,
+            (estado.creditoBancarioTotal || 0) * R.banco.reservaAlvoCredito
+          );
+          if (estado.bancoInsolvente || (estado.depositosBanco > 0 && patrBanco < capReservaAlvo)) {
             estado.reservaBanco += lucroDono;
           } else {
             const impDiv = fisc ? lucroDono * (fisc.dividendosPct / 100) : 0;

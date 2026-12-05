@@ -149,6 +149,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
         <>
           <Bloco titulo="Onde está o dinheiro (cofre)">
             <Linha rotulo="No cofre (dinheiro vivo)" valor={dinheiro(cofre)} cor="text-emerald-300" />
+            <Linha rotulo="Reserva externa (banco fora)" valor={dinheiro(estado.reservaExternaBanco ?? 0)} cor="text-sky-300" />
             <Linha rotulo="Emprestado a empresas" valor={dinheiro(creditoEmpresas)} />
             <Linha rotulo="Emprestado para carros" valor={dinheiro(creditoAuto)} />
             <Linha rotulo="Devido aos depositantes" valor={dinheiro(depositos)} cor="text-amber-300" />
@@ -168,6 +169,11 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             <Linha rotulo="Selic" valor={`${estado.selicAnualPct.toFixed(2).replace('.', ',')}% ao ano`} />
             <Linha rotulo="Juro do empréstimo" valor={`${pctMes(estado.jurosEmprestimoMes)} ao mês`} />
             <Linha rotulo="Juro da poupança" valor={`${pctMes(estado.jurosPoupancaMes)} ao mês`} />
+            <Linha
+              rotulo="Rendimento externo (mês)"
+              valor={dinheiro(estado.rendimentoExternoBancoMes ?? 0)}
+              cor="text-emerald-300"
+            />
             <Linha rotulo="Clientes com poupança" valor={poupadores} />
             <Linha rotulo="Empresas devendo" valor={devedoras} />
           </Bloco>

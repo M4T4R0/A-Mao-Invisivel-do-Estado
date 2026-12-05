@@ -33,6 +33,7 @@ export const BankPanel: React.FC<BankPanelProps> = ({ estado, onChangeAlavancage
     ['· Fundos de previdência privada', moeda(vivos.reduce((s, c) => s + (c.fundoPrevidencia || 0), 0))],
     ['Crédito às empresas', moeda(credito)],
     ['Dinheiro vivo no cofre', moeda(estado.reservaBanco), corridaRecente ? 'text-rose-400' : undefined],
+    ['Fundo de reserva (externo)', moeda(estado.reservaExternaBanco ?? 0), 'text-sky-300'],
     ['Ainda pode emprestar', moeda(livre)],
     ['Dinheiro total (em mãos + banco)', moeda(emMaos + depositos)],
   ];

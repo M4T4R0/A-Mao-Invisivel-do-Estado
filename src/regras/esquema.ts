@@ -233,6 +233,11 @@ export interface Regras {
     premioRiscoPorPctCalote: number;
     anosQuedaPremioRisco: number;
     capitalMinimoDepositos: number;
+    reservaInicialBase: number;
+    reservaExternaInicialBase: number;
+    reservaAlvoDepositos: number;
+    reservaAlvoCredito: number;
+    taxaReservaExternaMes: number;
     diasAteLiquidacao: number;
     perdaMaximaLiquidacao: number;
     diasEntreResgates: number;
@@ -692,6 +697,11 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     premioRiscoPorPctCalote: n('Prêmio extra por ponto percentual da dívida que levou calote.', 0, 10, { unidade: 'p.p. por %' }),
     anosQuedaPremioRisco: n('Anos até o prêmio de risco voltar a zero depois do bloqueio.', 0, 100, { unidade: 'anos' }),
     capitalMinimoDepositos: fracao('Capital mínimo do banco como fração dos depósitos (abaixo disso há resgate, se ligado).'),
+    reservaInicialBase: n('Dinheiro vivo inicial no cofre do banco para uma vila de 60 habitantes (escala com a população).', 0, 1000000),
+    reservaExternaInicialBase: n('Fundo de reserva inicial do banco aplicado em banco externo (fora do jogo) para uma vila de 60 habitantes.', 0, 5000000),
+    reservaAlvoDepositos: fracao('Patrimônio-alvo do banco como fração dos depósitos antes de distribuir dividendos ao dono.'),
+    reservaAlvoCredito: fracao('Patrimônio-alvo do banco como fração do crédito emprestado antes de distribuir dividendos ao dono.'),
+    taxaReservaExternaMes: n('Taxa mensal paga pelo banco externo (fora do jogo) sobre o fundo de reserva aplicado.', 0, 0.2, { unidade: 'fração ao mês' }),
     diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
     perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),
     diasEntreResgates: int('Dias mínimos entre dois resgates do Banco Central.', 1, 3650, { unidade: 'dias' }),
