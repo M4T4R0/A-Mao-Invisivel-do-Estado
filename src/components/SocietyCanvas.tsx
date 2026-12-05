@@ -737,6 +737,22 @@ function drawPixelCompany(
     ctx.fillRect(x - 2, y - 22, 14, 2);
     ctx.fillStyle = '#475569';
     ctx.fillRect(x - 1, y - 20, 1, 5);
+  } else if (emp.setor === 'restaurante') {
+    // Restaurante: fachada vermelha, toldo listrado, mesas e fumaça da cozinha
+    ctx.fillStyle = '#7F1D1D';
+    ctx.fillRect(x - 12, y - 8, 24, 15);
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#DC2626' : '#FEF2F2';
+      ctx.fillRect(x - 13 + i * 5.2, y - 12, 5.2, 4);
+    }
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(x - 9, y - 4, 5, 4);
+    ctx.fillRect(x + 4, y - 4, 5, 4);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(x - 2, y + 1, 4, 6);
+    ctx.fillStyle = 'rgba(226,232,240,0.5)';
+    const fum = Math.floor((time / 400 + x) % 3);
+    ctx.fillRect(x + 7, y - 17 - fum, 3, 3);
   } else if (emp.setor === 'servicos') {
     // Prestadora: sobrado com placa e poste de barbearia
     ctx.fillStyle = '#E2E8F0';

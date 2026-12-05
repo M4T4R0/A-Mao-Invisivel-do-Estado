@@ -17,7 +17,7 @@ import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRev
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -769,6 +769,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   luxo: ['Casa Nobre', 'Atelier Imperial', 'Galeria', 'Joalheria', 'Estúdio'],
   mercado: ['Mercado Central', 'Empório da Praça', 'Armazém', 'Quitanda Real', 'Mercearia'],
   construtora: ['Construtora', 'Obras', 'Alvenaria', 'Reformas', 'Mestre de Obras'],
+  restaurante: ['Restaurante', 'Cantina', 'Casa de Pasto', 'Bistrô', 'Churrascaria'],
   servicos: ['Serviços', 'Ofícios', 'Barbearia e Costura', 'Atende Bem', 'Prestadora'],
 };
 
@@ -826,6 +827,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   luxo: 'Atelier de Luxo (Elo 2)',
   mercado: 'Loja / Mercado (Elo 3)',
   construtora: 'Construtora · obras e reformas (serviços)',
+  restaurante: 'Restaurante · refeição pronta (serviços)',
   servicos: 'Prestadora de serviços pessoais (serviços)',
 };
 
@@ -956,10 +958,13 @@ function bonusEquipe(membros: number): number {
 
 // Empresas de serviço: não têm estoque, vendem atendimentos do dia direto às famílias
 export function ehSetorServico(setor: SetorEmpresa): boolean {
-  return setor === 'construtora' || setor === 'servicos';
+  return setor === 'construtora' || setor === 'servicos' || setor === 'restaurante';
 }
 // Atendimentos por dia por unidade de produtividade de cada membro
-const ATENDIMENTOS_POR_MEMBRO: Record<'construtora' | 'servicos', number> = { construtora: 1.0, servicos: 2.2 };
+type SetorServico = 'construtora' | 'servicos' | 'restaurante';
+const ATENDIMENTOS_POR_MEMBRO: Record<SetorServico, number> = { construtora: 1.0, servicos: 2.2, restaurante: 6 };
+// Refeição de restaurante: mata a fome do dia e é um programa (lazer)
+const GANHO_LAZER_REFEICAO = 12;
 // Uma obra da construtora melhora muito a casa; o artesão autônomo só faz consertos pequenos
 const GANHO_OBRA_CONSTRUTORA = 22;
 const GANHO_CONSERTO_ARTESAO = 7;
@@ -1543,7 +1548,7 @@ function criarEmpresaInicial(
             ? 215
             : setor === 'construtora'
               ? 205
-              : setor === 'servicos'
+              : setor === 'servicos' || setor === 'restaurante'
                 ? 195
                 : 255);
   const proLabore = Math.round(salarioBase * 1.55);
@@ -1607,7 +1612,9 @@ function criarEmpresaInicial(
                 ? 6
                 : setor === 'servicos'
                   ? 3
-                  : 7.4,
+                  : setor === 'restaurante'
+                    ? 3.5
+                    : 7.4,
     estoqueBens: setor === 'mercado' ? 8 : 0,
     custoUnitarioBens: 4.8,
     margemLucro: 0.16,
@@ -5162,7 +5169,10 @@ function executarServicosEmpresas(
   taxaImposto: number,
   fDesloc: (m: Cidadao, emp: Empresa) => number
 ): void {
-  const firmas = empresasAtivas.filter((e) => e.ativa && ehSetorServico(e.setor) && vivosById.has(e.donoId));
+  // ordem sorteada todo dia: nenhuma empresa de serviço fica sempre com o orçamento dos clientes primeiro
+  const firmas = empresasAtivas
+    .filter((e) => e.ativa && ehSetorServico(e.setor) && vivosById.has(e.donoId))
+    .sort(() => Math.random() - 0.5);
   if (firmas.length === 0) return;
   const ref = precoRefNaoComida(avgPriceTemp);
   const precoArt = artesaos.length > 0 ? artesaos.reduce((a, c) => a + c.preco_servico, 0) / artesaos.length : Infinity;
@@ -5174,14 +5184,19 @@ function executarServicosEmpresas(
     let prod = 0;
     for (const m of membros) prod += (0.80 + m.esforco / 115) * (0.80 + m.habilidade / 135) * fDesloc(m, emp);
     prod *= bonusEquipe(membros.length) * multiplicadorCapital(emp);
-    const tipo = emp.setor as 'construtora' | 'servicos';
+    const tipo = emp.setor as SetorServico;
     const capF = prod * ATENDIMENTOS_POR_MEMBRO[tipo];
     // parte fracionária vira chance de um atendimento a mais
     const capacidade = Math.floor(capF) + (Math.random() < capF - Math.floor(capF) ? 1 : 0);
     const folhaDia =
       (emp.proLabore + emp.funcionariosIds.reduce((a, id) => a + (vivosById.get(id)?.salarioMensal ?? 0), 0)) / 30;
     // custo de um atendimento com a casa a 70% de ocupação
-    const custoAtend = folhaDia / Math.max(0.5, capF * 0.7) + (tipo === 'construtora' ? ref * MATERIAL_OBRA_REF : ref * 0.1);
+    const precoInsumo = estado.precoMedioComida || avgPriceTemp;
+    const custoAtend =
+      folhaDia / Math.max(0.5, capF * 0.7) +
+      (tipo === 'construtora' ? ref * MATERIAL_OBRA_REF : tipo === 'restaurante' ? precoInsumo : ref * 0.1);
+    // Fornecedor do restaurante: padaria com estoque (senão, agricultor com grão)
+    const fornecedorPad = tipo === 'restaurante' ? empresasAtivas.find((e) => e.ativa && e.setor === 'padaria' && e.estoqueProduto >= 5) : undefined;
     emp.custoUnitario = Number(custoAtend.toFixed(2));
     const base = Math.max(1, custoAtend * (1 + emp.margemLucro));
     const total = base * (1 + taxaImposto);
@@ -5210,6 +5225,38 @@ function executarServicosEmpresas(
         cli.gastoServMes = (cli.gastoServMes ?? 0) + total;
         cli.necMoradia = Math.min(teto, nec + ganho);
         registrarGasto(estado, 'moradia', total);
+      } else if (tipo === 'restaurante') {
+        // Come fora quem tem orçamento de lazer/serviços sobrando e está sem ânimo ou sem comida em casa
+        // A parte "pão" da refeição sai do dinheiro da comida; só o extra sai do orçamento de lazer/serviços
+        const extra = Math.max(0, total - precoInsumo * 1.1);
+        const orc = (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
+        if (orc < extra) continue;
+        if ((cli.lazer ?? 100) >= 75 && cli.comida >= 2) continue;
+        if (atendidos >= capacidade) {
+          reprimidos += 1;
+          continue;
+        }
+        cli.gastoLuxoMes = (cli.gastoLuxoMes ?? 0) + extra;
+        cli.comida += 1;
+        cli.lazer = Math.min(100, (cli.lazer ?? 50) + GANHO_LAZER_REFEICAO);
+        registrarGasto(estado, 'comida', total - extra);
+        registrarGasto(estado, 'lazer', extra);
+        // compra o insumo: o dinheiro vai para a padaria ou para o agricultor
+        if (fornecedorPad && fornecedorPad.estoqueProduto >= 1) {
+          fornecedorPad.estoqueProduto -= 1;
+          fornecedorPad.caixa += precoInsumo;
+          fornecedorPad.receitaCiclo += precoInsumo;
+          emp.caixa -= precoInsumo;
+        } else {
+          const agr = fila.find((x) => x.profissao === 'fazendeiro' && x.empresaId === null && x.graos >= 3);
+          if (agr) {
+            agr.graos -= 1;
+            agr.dinheiro += precoInsumo;
+            agr.totalGanho += precoInsumo;
+            agr.rendaAutonomaCiclo += precoInsumo;
+            emp.caixa -= precoInsumo;
+          }
+        }
       } else {
         const orc = (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
         if (orc < total) continue;
@@ -7816,7 +7863,7 @@ function executarUmDiaMutavel(
           ehSetorServico(emp.setor)
             ? emp.funcionariosIds.length +
                 ((emp.ocupacaoServico ?? 0.7) >= 0.8
-                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as 'construtora' | 'servicos'] * 1.3))))
+                  ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] * 1.3))))
                   : 0)
             : TETO_EQUIPE_EMPRESA
         );
@@ -8067,6 +8114,7 @@ function executarUmDiaMutavel(
           luxo: Math.max(1, Math.round(vivos.length / 45)),
           construtora: Math.max(1, Math.round(vivos.length / 30)),
           servicos: Math.max(1, Math.round(vivos.length / 25)),
+          restaurante: Math.max(1, Math.round(vivos.length / 30)),
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
@@ -8080,10 +8128,10 @@ function executarUmDiaMutavel(
           dono.profissao === 'pescador'
             ? ['padaria']
             : dono.profissao === 'comerciante'
-            ? ['mercado', 'padaria', 'fabrica', 'servicos']
+            ? ['mercado', 'restaurante', 'padaria', 'fabrica', 'servicos']
             : dono.profissao === 'fazendeiro'
               ? ['fazenda_avancada', 'padaria', 'mercado']
-              : ['construtora', 'servicos', 'padaria', 'fabrica', 'mercado', 'luxo'];
+              : ['construtora', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         const abrirPorto = dono.profissao === 'pescador';
@@ -8092,7 +8140,7 @@ function executarUmDiaMutavel(
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
-        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : 200;
+        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : setor === 'restaurante' ? 130 : 200;
 
         let capProprio = 0;
         let emprestimo = 0;
