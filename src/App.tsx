@@ -114,8 +114,9 @@ export default function App() {
   const [editandoMapa, setEditandoMapa] = useState(false);
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
   // Custo de deslocamento: a distância casa-trabalho tira horas do expediente (desligado = economia como sempre foi)
-  const [custoDesloc, setCustoDesloc] = useState(false);
-  const custoDeslocRef = useRef(false);
+  // Ligado por padrão desde os ônibus: a distância casa-trabalho custa horas (desligue no botão Deslocamento)
+  const [custoDesloc, setCustoDesloc] = useState(true);
+  const custoDeslocRef = useRef(true);
   custoDeslocRef.current = custoDesloc;
   const comFlag = (e: EstadoSimulacao): EstadoSimulacao =>
     e.custoDeslocamento === custoDeslocRef.current ? e : { ...e, custoDeslocamento: custoDeslocRef.current };
@@ -607,6 +608,7 @@ export default function App() {
           precoTeto={estado.precoTeto}
           investimentoInfraPct={estado.investimentoInfraPct}
           viagensCaminhao={estado.frete?.viagensHoje}
+          linhasOnibus={estado.frete?.linhasHoje}
           investimentoSaudePct={estado.investimentoSaudePct}
           investimentoEducacaoPct={estado.investimentoEducacaoPct}
           tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}

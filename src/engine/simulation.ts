@@ -170,6 +170,14 @@ export interface Empresa {
   custoInsumoCiclo?: number;
   /** Transportadora: caminhões da frota (cada um precisa de um motorista). */
   caminhoes?: number;
+  /** Transportadora: ônibus (cada um precisa de um motorista; os ônibus têm prioridade na escala). */
+  onibus?: number;
+  /** Transportadora: passageiros no mês e ônibus que faltaram hoje (fila de passageiros). */
+  passageirosCiclo?: number;
+  passageirosUltimoCiclo?: number;
+  filaOnibusHoje?: number;
+  horasOnibusHoje?: number;
+  mesesOnibusOcioso?: number;
   /** Mercadoria comprada que ainda está na estrada, por estoque de destino. */
   emTransito?: Partial<Record<CampoCarga, number>>;
   /** Frota própria: funcionários que dirigem os caminhões da empresa (não produzem). */
@@ -220,6 +228,17 @@ export interface ViagemCaminhao {
   propria?: boolean;
 }
 
+/** Linha de ônibus do dia: do bairro onde moram os passageiros até o local de trabalho. */
+export interface LinhaOnibus {
+  transportadoraId: number;
+  motoristaId: number;
+  ox: number;
+  oy: number;
+  dx: number;
+  dy: number;
+  passageiros: number;
+}
+
 export interface EstatFrete {
   unCaminhaoMes: number;
   unPeMes: number;
@@ -236,6 +255,19 @@ export interface EstatFrete {
   /** Frete médio pago por unidade no último mês */
   tarifaMediaUltimoMes: number;
   viagensHoje: ViagemCaminhao[];
+  /** Ônibus: passageiros atendidos, faturamento e passageiros que queriam ônibus e não tinham lugar. */
+  passageirosMes?: number;
+  passageirosUltimoMes?: number;
+  receitaOnibusMes?: number;
+  receitaOnibusUltimoMes?: number;
+  demandaOnibusMes?: number;
+  demandaOnibusUltimoMes?: number;
+  /** Horas médias de ida e volta: a pé e de ônibus (de quem foi de ônibus). */
+  horasPeOnibusMes?: number;
+  horasBusMes?: number;
+  horasPeUltimoMes?: number;
+  horasBusUltimoMes?: number;
+  linhasHoje?: LinhaOnibus[];
 }
 
 export type TipoCapitalId =
@@ -508,6 +540,8 @@ export interface Cidadao {
   foiAoMercadoHoje: boolean;
   /** Comerciante autônomo: mercadoria comprada que ainda está na estrada. */
   emTransito?: Partial<Record<CampoCarga, number>>;
+  /** Último dia em que foi trabalhar de ônibus (vale-transporte). */
+  onibusDia?: number;
 }
 
 export interface EventoLog {
@@ -518,11 +552,12 @@ export interface EventoLog {
 }
 
 /** Categorias do orçamento das famílias (o que os adultos gastam no mês). */
-export type CategoriaGasto = 'comida' | 'moradia' | 'bens' | 'servicos' | 'lazer' | 'saude';
-export const CATEGORIAS_GASTO: CategoriaGasto[] = ['comida', 'moradia', 'bens', 'servicos', 'lazer', 'saude'];
+export type CategoriaGasto = 'comida' | 'moradia' | 'transporte' | 'bens' | 'servicos' | 'lazer' | 'saude';
+export const CATEGORIAS_GASTO: CategoriaGasto[] = ['comida', 'moradia', 'transporte', 'bens', 'servicos', 'lazer', 'saude'];
 export const NOMES_CATEGORIA_GASTO: Record<CategoriaGasto, string> = {
   comida: 'Comida',
   moradia: 'Moradia',
+  transporte: 'Transporte',
   bens: 'Bens',
   servicos: 'Serviços',
   lazer: 'Lazer',
@@ -5695,9 +5730,9 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
   const motoristas = new Map<number, number[]>();
   const reprimidas = new Map<number, number>();
   for (const t of transps) {
-    const equipe = [t.donoId, ...t.funcionariosIds].filter((id) => vivosById.has(id));
-    const n = Math.min(equipe.length, Math.max(1, t.caminhoes ?? 1));
-    motoristas.set(t.id, equipe.slice(0, n));
+    const esc = escalaMotoristas(t, vivosById);
+    const n = esc.caminhoes.length;
+    motoristas.set(t.id, esc.caminhoes);
     horasLivres.set(t.id, n * HORAS_MOTORISTA_DIA * (t.greveAteDia && t.greveAteDia >= estado.dia ? 0 : 1));
     reprimidas.set(t.id, 0);
     fr.horasDisponiveisMes += n * HORAS_MOTORISTA_DIA;
@@ -5795,12 +5830,15 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
   estado.cargas = ficam;
   // agenda das transportadoras: ocupação e clientes à espera guiam contratação (como nos serviços)
   for (const t of transps) {
-    const n = motoristas.get(t.id)?.length ?? 1;
-    const total = n * HORAS_MOTORISTA_DIA;
-    const usado = total - Math.max(0, horasLivres.get(t.id) ?? 0);
-    const ocup = total > 0 ? Math.min(1, usado / total) : 0;
+    const n = motoristas.get(t.id)?.length ?? 0;
+    const nOn = Math.min(t.onibus ?? 0, escalaMotoristas(t, vivosById).onibus.length);
+    const total = (n + nOn) * HORAS_MOTORISTA_DIA;
+    const usado = n * HORAS_MOTORISTA_DIA - Math.max(0, horasLivres.get(t.id) ?? 0) + (t.horasOnibusHoje ?? 0);
+    const ocup = total > 0 ? Math.min(1, usado / total) : 1;
     t.ocupacaoServico = (t.ocupacaoServico ?? ocup) * 0.9 + ocup * 0.1;
-    const fila = (reprimidas.get(t.id) ?? 0) / HORAS_MOTORISTA_DIA;
+    // ônibus sem motorista também é fila: precisa contratar
+    const onibusSemMotorista = Math.max(0, (t.onibus ?? 0) - nOn);
+    const fila = (reprimidas.get(t.id) ?? 0) / HORAS_MOTORISTA_DIA + (t.filaOnibusHoje ?? 0) + onibusSemMotorista;
     t.demandaReprimidaServico = (t.demandaReprimidaServico ?? 0) * 0.9 + fila * 0.1;
   }
 }
@@ -5900,6 +5938,196 @@ function contratarMotorista(estado: EstadoSimulacao, e: Empresa, vivosById: Map<
   e.funcionariosIds.push(cand.id);
   e.motoristasIds = [...(e.motoristasIds ?? []), cand.id];
   return cand;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Ônibus (etapa 2): quem mora longe do trabalho perde horas do expediente andando. A empresa paga
+// o vale-transporte quando a hora que o funcionário ganha vale mais que a passagem (o funcionário
+// paga até 6% do salário, como no Brasil). As transportadoras põem ônibus com motorista nas linhas.
+// ---------------------------------------------------------------------------------------------
+
+export const PASSAGEIROS_POR_ONIBUS_DIA = 20; // van/lotação de 10 lugares, 2 viagens de ida e volta
+const VEL_ONIBUS_TRILHA = 90;
+const VEL_ONIBUS_ASFALTO = 170;
+const ESPERA_ONIBUS_H = 0.25;
+const TARIFA_ONIBUS_REF = 0.3;
+export const CUSTO_ONIBUS_REF = 480;
+const DESCONTO_VT_SALARIO = 0.06;
+
+export function velocidadeOnibus(estado: EstadoSimulacao): number {
+  return VEL_ONIBUS_TRILHA + (VEL_ONIBUS_ASFALTO - VEL_ONIBUS_TRILHA) * fracaoAsfalto(estado);
+}
+
+export function tarifaOnibus(estado: EstadoSimulacao, t: Empresa | null, indice: number): number {
+  return TARIFA_ONIBUS_REF * Math.max(0.85, indice) * (t ? t.precoFator : 1);
+}
+
+/** Ida e volta de ônibus (com a espera no ponto): fração do expediente aproveitada. */
+export function fatorDeslocamentoOnibus(estado: EstadoSimulacao, hx: number, hy: number, ex: number, ey: number): { fator: number; horas: number } {
+  const g = lerGrade(estado.mapa);
+  const horas = (2 * tempoDeCaminho(g, hx, hy, ex, ey)) / velocidadeOnibus(estado) + 2 * ESPERA_ONIBUS_H;
+  return { fator: 1 - Math.min(0.6, horas / HORAS_EXPEDIENTE), horas };
+}
+
+/** Motoristas da transportadora: os primeiros vão para os ônibus, os seguintes para os caminhões. */
+function escalaMotoristas(t: Empresa, vivosById: Map<number, Cidadao>): { onibus: number[]; caminhoes: number[] } {
+  const equipe = [t.donoId, ...t.funcionariosIds].filter((id) => vivosById.has(id));
+  const nOn = Math.min(equipe.length, t.onibus ?? 0);
+  const nCam = Math.min(equipe.length - nOn, Math.max(0, t.caminhoes ?? 1));
+  return { onibus: equipe.slice(0, nOn), caminhoes: equipe.slice(nOn, nOn + nCam) };
+}
+
+/**
+ * Começo do dia de trabalho: decide quem vai de ônibus. Só com o custo de deslocamento ligado
+ * (sem ele, andar não custa nada e ninguém pagaria passagem).
+ */
+function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Map<number, Cidadao>, infraFator: number, indice: number): void {
+  const fr = statsFrete(estado);
+  fr.linhasHoje = [];
+  const transps = estado.empresas.filter((e) => e.ativa && e.setor === 'transportadora' && vivosById.has(e.donoId));
+  for (const t of transps) {
+    t.filaOnibusHoje = 0;
+    t.horasOnibusHoje = 0;
+  }
+  if (estado.custoDeslocamento !== true) return;
+  const empById = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+  // lugares nos ônibus de cada transportadora (mais barata primeiro)
+  const porPreco = [...transps].sort((a, b) => a.precoFator - b.precoFator);
+  const lugares = new Map<number, number>();
+  const motOnibus = new Map<number, number[]>();
+  for (const t of porPreco) {
+    const esc = escalaMotoristas(t, vivosById);
+    motOnibus.set(t.id, esc.onibus);
+    lugares.set(t.id, esc.onibus.length * PASSAGEIROS_POR_ONIBUS_DIA);
+  }
+  // quem compensa ir de ônibus: ganho de expediente maior que a passagem de ida e volta
+  const candidatos: { c: Cidadao; emp: Empresa; ganhoDia: number; hPe: number; hBus: number }[] = [];
+  for (const c of vivos) {
+    if (c.empresaId === null || c.idadeDias < 16 * 365) continue;
+    if (c.cargo === 'Político' || c.cargo === 'Servidor Público' || c.cargo === 'Autônomo' || c.cargo === 'Desempregado') continue;
+    const emp = empById.get(c.empresaId);
+    if (!emp || !emp.ativa || emp.estatal) continue;
+    if (emp.motoristasIds?.includes(c.id) || (emp.setor === 'transportadora')) continue;
+    const pe = fatorDeslocamento(estado, c.homeX, c.homeY, emp.x, emp.y, infraFator);
+    if (pe.horas < 0.75) continue;
+    const bus = fatorDeslocamentoOnibus(estado, c.homeX, c.homeY, emp.x, emp.y);
+    const ganhoFrac = bus.fator - pe.fator;
+    if (ganhoFrac <= 0) continue;
+    const salDia = Math.max(c.salarioMensal, emp.salarioBase) / 22;
+    candidatos.push({ c, emp, ganhoDia: salDia * ganhoFrac, hPe: pe.horas, hBus: bus.horas });
+  }
+  candidatos.sort((a, b) => b.ganhoDia - a.ganhoDia);
+  const linhas = new Map<string, LinhaOnibus & { n: number }>();
+  let demandaSemLugar = 0;
+  for (const cand of candidatos) {
+    const t = porPreco.find((tt) => (lugares.get(tt.id) ?? 0) >= 1);
+    const passagemDia = 2 * tarifaOnibus(estado, t ?? null, indice);
+    if (cand.ganhoDia < passagemDia) continue;
+    if (!t) {
+      demandaSemLugar += 1;
+      if (porPreco[0]) porPreco[0].filaOnibusHoje = (porPreco[0].filaOnibusHoje ?? 0) + 1 / PASSAGEIROS_POR_ONIBUS_DIA;
+      continue;
+    }
+    // vale-transporte: o funcionário paga até 6% do salário, a empresa o resto
+    const parteFunc = Math.min(passagemDia, (cand.c.salarioMensal * DESCONTO_VT_SALARIO) / 22, Math.max(0, cand.c.dinheiro));
+    const parteEmp = passagemDia - parteFunc;
+    if (cand.emp.caixa < parteEmp + cand.emp.salarioBase * 0.2) continue;
+    cand.emp.caixa -= parteEmp;
+    cand.emp.custoInsumoCiclo = (cand.emp.custoInsumoCiclo ?? 0) + parteEmp;
+    cand.c.dinheiro -= parteFunc;
+    cand.c.totalGasto += parteFunc;
+    registrarGasto(estado, 'transporte', parteFunc);
+    t.caixa += passagemDia;
+    t.receitaCiclo += passagemDia;
+    t.passageirosCiclo = (t.passageirosCiclo ?? 0) + 1;
+    t.horasOnibusHoje = (t.horasOnibusHoje ?? 0) + HORAS_MOTORISTA_DIA / PASSAGEIROS_POR_ONIBUS_DIA;
+    lugares.set(t.id, (lugares.get(t.id) ?? 0) - 1);
+    cand.c.onibusDia = estado.dia;
+    fr.passageirosMes = (fr.passageirosMes ?? 0) + 1;
+    fr.receitaOnibusMes = (fr.receitaOnibusMes ?? 0) + passagemDia;
+    fr.horasPeOnibusMes = (fr.horasPeOnibusMes ?? 0) + cand.hPe;
+    fr.horasBusMes = (fr.horasBusMes ?? 0) + cand.hBus;
+    // linha: do bairro dos passageiros até o trabalho (um ônibus por linha no desenho)
+    const chave = `${t.id}>${cand.emp.id}`;
+    const l = linhas.get(chave);
+    if (l) {
+      l.ox += cand.c.homeX;
+      l.oy += cand.c.homeY;
+      l.n += 1;
+      l.passageiros += 1;
+    } else {
+      const mots = motOnibus.get(t.id) ?? [];
+      linhas.set(chave, {
+        transportadoraId: t.id,
+        motoristaId: mots[linhas.size % Math.max(1, mots.length)] ?? t.donoId,
+        ox: cand.c.homeX,
+        oy: cand.c.homeY,
+        dx: cand.emp.x,
+        dy: cand.emp.y,
+        passageiros: 1,
+        n: 1,
+      });
+    }
+  }
+  fr.demandaOnibusMes = (fr.demandaOnibusMes ?? 0) + demandaSemLugar;
+  fr.linhasHoje = [...linhas.values()]
+    .sort((a, b) => b.passageiros - a.passageiros)
+    .slice(0, 14)
+    .map(({ n, ...l }) => ({ ...l, ox: l.ox / n, oy: l.oy / n }));
+}
+
+/** Virada do mês dos ônibus: compra ônibus quando sobra passageiro sem lugar, vende quando roda vazio. */
+function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number): void {
+  const fr = statsFrete(estado);
+  fr.passageirosUltimoMes = fr.passageirosMes ?? 0;
+  fr.receitaOnibusUltimoMes = fr.receitaOnibusMes ?? 0;
+  fr.demandaOnibusUltimoMes = fr.demandaOnibusMes ?? 0;
+  fr.horasPeUltimoMes = (fr.passageirosMes ?? 0) > 0 ? (fr.horasPeOnibusMes ?? 0) / (fr.passageirosMes ?? 1) : 0;
+  fr.horasBusUltimoMes = (fr.passageirosMes ?? 0) > 0 ? (fr.horasBusMes ?? 0) / (fr.passageirosMes ?? 1) : 0;
+  fr.passageirosMes = 0;
+  fr.receitaOnibusMes = 0;
+  fr.demandaOnibusMes = 0;
+  fr.horasPeOnibusMes = 0;
+  fr.horasBusMes = 0;
+  const custoOnibus = CUSTO_ONIBUS_REF * Math.max(0.85, indice);
+  const transps = estado.empresas.filter((e) => e.ativa && e.setor === 'transportadora').sort((a, b) => a.precoFator - b.precoFator);
+  // passageiros sem lugar por dia útil: a transportadora mais barata põe mais um ônibus
+  const semLugarDia = (fr.demandaOnibusUltimoMes ?? 0) / 30;
+  let comprou = false;
+  for (const t of transps) {
+    t.passageirosUltimoCiclo = t.passageirosCiclo ?? 0;
+    t.passageirosCiclo = 0;
+    const frota = t.onibus ?? 0;
+    if (!comprou && semLugarDia >= 5 && (t.mesesSemPagarJuros ?? 0) === 0) {
+      if (t.caixa < custoOnibus + t.salarioBase) emprestarParaEmpresa(estado, t, Math.round(custoOnibus + t.salarioBase - t.caixa));
+      if (t.caixa >= custoOnibus + t.salarioBase * 0.5) {
+        t.caixa -= custoOnibus;
+        t.custoInsumoCiclo = (t.custoInsumoCiclo ?? 0) + custoOnibus;
+        t.valorMercado += custoOnibus * 0.8;
+        t.onibus = frota + 1;
+        pagarCaminhao(estado, custoOnibus);
+        // a linha nova já pede motorista (vira fila para contratar)
+        t.demandaReprimidaServico = Math.max(t.demandaReprimidaServico ?? 0, 1.2);
+        t.ocupacaoServico = Math.max(t.ocupacaoServico ?? 0, 0.85);
+        comprou = true;
+        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${t.nome} pôs mais um ônibus na rua ($${custoOnibus.toFixed(0)}); ${Math.round(semLugarDia)} passageiros por dia ficavam sem lugar.`);
+        continue;
+      }
+    }
+    // ônibus rodando quase vazio por 3 meses: vende um
+    if (frota > 0) {
+      const porDia = (t.passageirosUltimoCiclo ?? 0) / 30;
+      if (porDia < frota * PASSAGEIROS_POR_ONIBUS_DIA * 0.25) t.mesesOnibusOcioso = (t.mesesOnibusOcioso ?? 0) + 1;
+      else t.mesesOnibusOcioso = 0;
+      if ((t.mesesOnibusOcioso ?? 0) >= 3) {
+        t.onibus = frota - 1;
+        t.caixa += custoOnibus * 0.4;
+        t.mesesOnibusOcioso = 0;
+        adicionarLog(estado, 'empresa', `Dia ${estado.dia}: ${t.nome} tirou um ônibus de circulação (poucos passageiros).`);
+      }
+    }
+  }
 }
 
 /** Virada do mês do frete: estatísticas, preço da transportadora pela fila e compra de caminhão. */
@@ -6100,7 +6328,10 @@ function executarUmDiaMutavel(
   const pressaoMonetaria = indiceMonetario;
   const salPrivRefDia = calcularSalarioReferenciaPrivado(estado, vivos, indiceMonetario);
   estado.salarioMedioPrivado = salPrivRefDia;
-  if (estado.dia % 30 === 0) atualizarFreteMensal(estado, indiceMonetario);
+  if (estado.dia % 30 === 0) {
+    atualizarFreteMensal(estado, indiceMonetario);
+    atualizarOnibusMensal(estado, indiceMonetario);
+  }
   chegarCargasAPe(estado, new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa])));
 
   const fatorCascataAtual = fiscalAvancado(estado) ? 1 + Math.max(0, estado.aliquotaImposto) / 100 : Math.pow(1 + Math.max(0, estado.aliquotaImposto) / 100, 3);
@@ -6129,12 +6360,16 @@ function executarUmDiaMutavel(
   const fDesloc = (m: Cidadao, emp: Empresa): number => {
     const social = fatorTrabalhoSocial(estado, m) * fatorTrabalhoCrime(estado, m) * fatorTrabalhoSaude(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
     if (!custoDesloc) return social;
-    const r = fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
+    const r =
+      m.onibusDia === estado.dia
+        ? fatorDeslocamentoOnibus(estado, m.homeX, m.homeY, emp.x, emp.y)
+        : fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
     deslocAcc.horas += r.horas;
     deslocAcc.perda += 1 - r.fator;
     deslocAcc.n++;
     return r.fator * social;
   };
+  planejarOnibus(estado, vivos, vivosById, infraFator, indiceMonetario);
 
   // 0. State Institutions: Classe Política & Concurso Público
   const salPoliticoAtual = Math.max(
@@ -8996,7 +9231,9 @@ function executarUmDiaMutavel(
           restaurante: Math.max(1, Math.round(vivos.length / 30)),
           // só abre transportadora quando há carga de sobra indo a pé
           transportadora:
-            (estado.frete?.unPeUltimoMes ?? 0) >= 120 || (estado.frete?.ocupacaoUltimoMes ?? 0) > 0.9
+            (estado.frete?.unPeUltimoMes ?? 0) >= 120 ||
+            (estado.frete?.ocupacaoUltimoMes ?? 0) > 0.9 ||
+            (estado.frete?.demandaOnibusUltimoMes ?? 0) / 30 >= 6
               ? Math.max(1, Math.round(vivos.length / 50))
               : 0,
         };
@@ -10017,7 +10254,9 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
       ...(e.emTransito ? { emTransito: { ...e.emTransito } } : {}),
     })),
     cargas: estadoAtual.cargas?.map((c) => ({ ...c })),
-    frete: estadoAtual.frete ? { ...estadoAtual.frete, viagensHoje: [...estadoAtual.frete.viagensHoje] } : undefined,
+    frete: estadoAtual.frete
+      ? { ...estadoAtual.frete, viagensHoje: [...estadoAtual.frete.viagensHoje], linhasHoje: [...(estadoAtual.frete.linhasHoje ?? [])] }
+      : undefined,
     diasNascimentos: [...estadoAtual.diasNascimentos],
     rotasComerciais: [...estadoAtual.rotasComerciais],
     historico: [...estadoAtual.historico],

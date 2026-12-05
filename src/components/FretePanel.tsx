@@ -1,6 +1,6 @@
 import React from 'react';
-import { Truck } from 'lucide-react';
-import { CAPACIDADE_CAMINHAO, EstadoSimulacao, fracaoAsfalto, velocidadeCaminhao } from '../engine/simulation';
+import { Bus, Truck } from 'lucide-react';
+import { CAPACIDADE_CAMINHAO, EstadoSimulacao, fracaoAsfalto, tarifaOnibus, velocidadeCaminhao } from '../engine/simulation';
 import { moedaCurta } from '../utils/formato';
 
 interface FretePanelProps {
@@ -15,6 +15,10 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
   const caminhoes = transps.reduce((s, e) => s + (e.caminhoes ?? 1), 0);
   const motoristas = transps.reduce((s, e) => s + Math.min(e.funcionariosIds.length + 1, e.caminhoes ?? 1), 0);
   const fr = estado.frete;
+  const desloc = estado.custoDeslocamento === true;
+  const vans = transps.reduce((s, e) => s + (e.onibus ?? 0), 0);
+  const passDia = (fr?.passageirosUltimoMes ?? 0) / 30;
+  const semLugar = (fr?.demandaOnibusUltimoMes ?? 0) / 30;
   const frotas = estado.empresas.filter((e) => e.ativa && e.setor !== 'transportadora' && (e.caminhoes ?? 0) > 0);
   const camProprios = frotas.reduce((s, e) => s + (e.caminhoes ?? 0), 0);
   const unProprio = fr?.unProprioUltimoMes ?? 0;
@@ -29,7 +33,7 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
           <Truck className="h-4 w-4 text-cyan-300" />
-          Frete e transportadoras
+          Frete, transportadoras e lotação
         </div>
         <button
           type="button"
@@ -64,9 +68,9 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
           <span>{cam} un</span>
         </div>
         <div className="flex justify-between" title="Empresas que gastariam com frete mais do que custa um caminhão e um motorista compram o seu (caminhão azul no mapa).">
-          <span>Por frota própria ({frotas.length} empresa{frotas.length === 1 ? '' : 's'}, {camProprios} caminhão{camProprios === 1 ? '' : 'ões'})</span>
+          <span>Frota própria ({frotas.length} emp. · {camProprios} cam.)</span>
           <span>
-            {unProprio} un · {pctCam.toFixed(0)}% de caminhão
+            {unProprio} un · {pctCam.toFixed(0)}% de cam.
           </span>
         </div>
         <div className="flex justify-between">
@@ -95,6 +99,46 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle }) => {
             {velocidadeCaminhao(estado).toFixed(0)} cél/h · {asfalto.toFixed(0)}% asfaltado
           </span>
         </div>
+      </div>
+      <div className="border-t border-slate-800 pt-2 text-[11px] font-mono-tabular text-slate-300">
+        <div className="mb-1 flex items-center gap-1.5 font-sans text-xs font-medium text-slate-200">
+          <Bus className="h-3.5 w-3.5 text-yellow-400" /> Lotação (ônibus)
+        </div>
+        {!desloc ? (
+          <p className="font-sans text-slate-500">
+            Com o Deslocamento desligado, andar não custa nada e ninguém paga passagem. Ligue no botão Deslocamento, no alto do mapa.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <div className="flex justify-between">
+              <span>Vans na rua</span>
+              <span>{vans}</span>
+            </div>
+            <div className="flex justify-between" title="Funcionários que vão de lotação: a empresa paga o vale-transporte e o funcionário entra com até 6% do salário.">
+              <span>Passageiros por dia</span>
+              <span>{passDia.toFixed(1)}</span>
+            </div>
+            <div className="flex justify-between" title="Queriam ir de lotação, mas não havia lugar. Acima de 5 por dia a transportadora põe mais uma van na rua.">
+              <span>Sem lugar por dia</span>
+              <span>{semLugar.toFixed(1)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Ida e volta (a pé → lotação)</span>
+              <span>
+                {(fr?.horasPeUltimoMes ?? 0).toFixed(1)} h → {(fr?.horasBusUltimoMes ?? 0).toFixed(1)} h
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Passagem · faturamento (mês)</span>
+              <span>
+                ${tarifaOnibus(estado, null, 1).toFixed(2)} · {moedaCurta(fr?.receitaOnibusUltimoMes ?? 0)}
+              </span>
+            </div>
+            <p className="font-sans text-slate-500">
+              Só quem é empregado e mora longe vai de lotação. Numa vila onde quase todos trabalham por conta própria, quase não há passageiro: a lotação aparece quando o emprego formal cresce.
+            </p>
+          </div>
+        )}
       </div>
       <p className="text-[11px] text-slate-500">
         Caminhão vermelho é de transportadora; azul é da própria empresa. A transportadora só abre quando há carga indo a pé. Frota cheia: o frete sobe, ela contrata motorista e compra
