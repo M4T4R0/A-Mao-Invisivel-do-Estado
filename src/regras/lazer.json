@@ -1,5 +1,43 @@
 {
-  "capacidade": { "taverna": 14, "teatro": 40 },
-  "custoObra": { "taverna": 45, "teatro": 150 },
-  "equipe": { "taverna": 2, "teatro": 5 }
+  "capacidade": {
+    "taverna": 14,
+    "teatro": 40
+  },
+  "custoObra": {
+    "taverna": 45,
+    "teatro": 150
+  },
+  "equipe": {
+    "taverna": 2,
+    "teatro": 5
+  },
+  "precoRelativo": {
+    "taverna": 1.4,
+    "teatro": 3.2
+  },
+  "manutencaoMes": {
+    "taverna": 6,
+    "teatro": 20
+  },
+  "qualidadeTeatro": 0.95,
+  "qualidadeTavernaMin": 0.6,
+  "qualidadeTavernaVariacao": 0.2,
+  "caixaInicialIngressos": 8,
+  "salarioMinimoEmComida": 12,
+  "salarioSobreMedioPrivado": 0.7,
+  "decaimentoAnimoDia": 1.1,
+  "vontadeSair": 0.45,
+  "ganhoAnimoFixo": 8,
+  "ganhoAnimoQualidade": 55,
+  "subsidioIngresso": 0.4,
+  "retiradaDoDono": 0.6,
+  "lotacaoParaSubirPreco": 0.35,
+  "lotacaoParaBaixarPreco": 0.08,
+  "altaPrecoMes": 1.06,
+  "baixaPrecoMes": 0.94,
+  "precoMinSobreAlvo": 0.5,
+  "precoMaxSobreAlvo": 2.5,
+  "habitantesPorCasaDeLazer": 45,
+  "populacaoMinimaTeatro": 120,
+  "habitantesPorTeatro": 150
 }

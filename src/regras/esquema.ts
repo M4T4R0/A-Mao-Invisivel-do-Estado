@@ -21,6 +21,16 @@ export interface TipoCapitalRegra {
   vidaMeses: number;
 }
 
+export interface ParametrosRitmo {
+  intervaloCopomDias: number;
+  passoMaximo: number;
+  pesoDesvioMeta: number;
+  intervaloBancoDias: number;
+  suavizacaoJuros: number;
+  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
+  diasGastoImpressao: number;
+}
+
 export interface Regras {
   economia: {
     fatorProdutividadeComida: number;
@@ -51,6 +61,21 @@ export interface Regras {
     ganhoEnergia: Partial<Mapa<SetorEmpresa>>;
   };
   capital: Mapa<TipoCapitalId, TipoCapitalRegra>;
+  investimento: {
+    multiplicadorMaximo: number;
+    premioRiscoMes: number;
+    maoDeObraSobreCusto: number;
+    folhaMinimaRef: number;
+    vontadeBase: number;
+    ambicaoPorPontoVontade: number;
+    vontadeSemDono: number;
+    financiamentoMinimo: number;
+    creditoExtraEstouro: number;
+    diasParadaAteAbandonar: number;
+    ciclosPrejuizoAbandono: number;
+    dividaMesesFolhaAbandono: number;
+    valorDeMercadoSobreCusto: number;
+  };
   moradia: {
     valorBaseCasa: Mapa<NivelCasa>;
     valorBasePredio: number;
@@ -59,11 +84,51 @@ export interface Regras {
     margemConstrutor: number;
     custoObraSobreValor: number;
     diasAteTenda: number;
+    aluguelSobreValorMes: number;
+    diasComidaDeFolga: number;
+    fracaoPatrimonioNaCompra: number;
+    precoVendaSobreValor: number;
+    precoHerancaVacanteSobreValor: number;
+    pisoPrecoComDono: number;
+    pisoPrecoSemDono: number;
+    descontoMensalSemComprador: number;
+    diasAVendaAteAlugar: number;
+    diasAteBaixarAluguel: number;
+    descontoMensalAluguelVago: number;
+    pisoAluguelSobreNormal: number;
+    compraSeSobramAlugueis: number;
+    compraSeSobramCasas: number;
+    filaMinimaParaPredio: number;
+    chanceObraPorDia: number;
+    maxCasasAVendaPorConstrutor: number;
   };
   lazer: {
     capacidade: Mapa<TipoLazer>;
     custoObra: Mapa<TipoLazer>;
     equipe: Mapa<TipoLazer>;
+    precoRelativo: Mapa<TipoLazer>;
+    manutencaoMes: Mapa<TipoLazer>;
+    qualidadeTeatro: number;
+    qualidadeTavernaMin: number;
+    qualidadeTavernaVariacao: number;
+    caixaInicialIngressos: number;
+    salarioMinimoEmComida: number;
+    salarioSobreMedioPrivado: number;
+    decaimentoAnimoDia: number;
+    vontadeSair: number;
+    ganhoAnimoFixo: number;
+    ganhoAnimoQualidade: number;
+    subsidioIngresso: number;
+    retiradaDoDono: number;
+    lotacaoParaSubirPreco: number;
+    lotacaoParaBaixarPreco: number;
+    altaPrecoMes: number;
+    baixaPrecoMes: number;
+    precoMinSobreAlvo: number;
+    precoMaxSobreAlvo: number;
+    habitantesPorCasaDeLazer: number;
+    populacaoMinimaTeatro: number;
+    habitantesPorTeatro: number;
   };
   banco: {
     alavancagemPadrao: number;
@@ -76,6 +141,38 @@ export interface Regras {
     metaInflacaoPadraoPct: number;
     juroRealNeutroPct: number;
     mesesSemPagarJurosFalencia: number;
+    selicPisoCopomPct: number;
+    ritmo: { realista: ParametrosRitmo; jogo: ParametrosRitmo };
+    spreadBaseMes: number;
+    spreadUtilizacaoMes: number;
+    tetoJuroMes: number;
+    tetoJuroAcimaSelicMes: number;
+    premioRiscoCalotePct: number;
+    premioRiscoPorPctCalote: number;
+    anosQuedaPremioRisco: number;
+    capitalMinimoDepositos: number;
+    diasAteLiquidacao: number;
+    perdaMaximaLiquidacao: number;
+    diasEntreResgates: number;
+    capitalAposResgate: number;
+    poupanca: {
+      diasEmMaosMax: number;
+      diasEmMaosMin: number;
+      diasEmMaosPorPontoSelic: number;
+      reservaMinimaEmMaos: number;
+      fatorBase: number;
+      fatorTrabalhadora: number;
+      fatorDemais: number;
+      propensaoBase: number;
+      propensaoPaciencia: number;
+      propensaoMin: number;
+      propensaoMax: number;
+      sacaSeJuroAbaixoDe: number;
+      fracaoSaque: number;
+      repasseMaximo: number;
+      repasseNormal: number;
+      pisoSobreSelic: number;
+    };
   };
   governo: {
     precoTetoCongelamento: number;
@@ -220,6 +317,21 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       vidaMeses: int('Vida útil em meses.', 1, 1200, { unidade: 'meses' }),
     })
   ),
+  investimento: g('Como as empresas decidem e tocam obras de capital', {
+    multiplicadorMaximo: n('Maior multiplicador de produtividade somando todo o capital da empresa (1,9 = +90%).', 1, 10),
+    premioRiscoMes: n('Prêmio de risco que o empresário soma ao juro ao calcular se a obra compensa.', 0, 0.2, { unidade: 'fração ao mês' }),
+    maoDeObraSobreCusto: fracao('Parte do custo da obra que é mão de obra (o resto é material).'),
+    folhaMinimaRef: n('Folha mínima usada para medir uma obra, em preços de referência.', 0, 100000),
+    vontadeBase: fracao('Chance base, no mês, de o dono tirar do papel uma obra que compensa.'),
+    ambicaoPorPontoVontade: n('Pontos de ambição do dono para cada +1 na chance (200 = ambição 100 soma +0,5).', 1, 10000),
+    vontadeSemDono: fracao('Chance no mês quando a empresa não tem dono vivo.'),
+    financiamentoMinimo: fracao('Fração mínima do financiamento que o banco precisa liberar para a obra começar.'),
+    creditoExtraEstouro: n('Quando a obra estoura o orçamento, quantas vezes o que falta a empresa pede ao banco.', 1, 100),
+    diasParadaAteAbandonar: int('Dias de obra parada até ser abandonada.', 1, 3650, { unidade: 'dias' }),
+    ciclosPrejuizoAbandono: int('Meses seguidos de prejuízo que, com dívida alta, fazem a empresa abandonar a obra.', 1, 120),
+    dividaMesesFolhaAbandono: n('Dívida, em meses de folha, a partir da qual a empresa no prejuízo abandona a obra.', 0, 1000),
+    valorDeMercadoSobreCusto: n('Quanto do custo da obra pronta vira valor de mercado da empresa.', 0, 10),
+  }),
   moradia: g('Casas, prédios e construção', {
     valorBaseCasa: mapa('Valor base de uma casa por nível.', n('Valor', 0, 100000)),
     valorBasePredio: n('Valor base de um prédio de apartamentos.', 0, 100000),
@@ -228,11 +340,51 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     margemConstrutor: n('Preço da casa nova sobre o custo da obra (1,3 = +30%).', 1, 5),
     custoObraSobreValor: n('Custo da obra como fração do valor da casa.', 0, 5),
     diasAteTenda: int('Dias sem casa até a pessoa montar uma tenda.', 0, 365, { unidade: 'dias' }),
+    aluguelSobreValorMes: fracao('Aluguel mensal de uma casa avulsa como fração do valor dela (0,08 = 8% ao mês).'),
+    diasComidaDeFolga: n('Dias de comida que a pessoa guarda além do preço do imóvel ao comprar ou construir.', 0, 365, { unidade: 'dias' }),
+    fracaoPatrimonioNaCompra: fracao('Fração do patrimônio que a pessoa aceita gastar numa casa.'),
+    precoVendaSobreValor: n('Preço pedido por uma casa herdada ou deixada para trás, sobre o valor.', 0, 5),
+    precoHerancaVacanteSobreValor: n('Preço de uma casa sem herdeiro (vai a leilão), sobre o valor.', 0, 5),
+    pisoPrecoComDono: fracao('Menor preço que o dono aceita, como fração do valor.'),
+    pisoPrecoSemDono: fracao('Menor preço de uma casa sem dono, como fração do valor.'),
+    descontoMensalSemComprador: fracao('Fator aplicado ao preço a cada mês sem comprador (0,92 = cai 8%).'),
+    diasAVendaAteAlugar: int('Dias sem comprador até o dono também oferecer a casa para alugar.', 0, 3650, { unidade: 'dias' }),
+    diasAteBaixarAluguel: int('Dias sem inquilino até o aluguel começar a cair.', 0, 3650, { unidade: 'dias' }),
+    descontoMensalAluguelVago: fracao('Fator aplicado ao aluguel a cada mês sem inquilino.'),
+    pisoAluguelSobreNormal: fracao('Menor aluguel, como fração do aluguel normal da casa.'),
+    compraSeSobramAlugueis: n('Quem aluga só pensa em comprar se tem este número de aluguéis guardados, mais o valor abaixo.', 0, 1000),
+    compraSeSobramCasas: n('... e este número de casas simples (nível 1).', 0, 100),
+    filaMinimaParaPredio: int('Famílias pobres sem vaga necessárias para um construtor fazer um prédio.', 1, 1000),
+    chanceObraPorDia: fracao('Chance por dia de um construtor começar uma obra quando há procura.'),
+    maxCasasAVendaPorConstrutor: int('Casas encalhadas que um construtor aceita ter antes de construir outra.', 1, 100),
   }),
   lazer: g('Tavernas e teatros', {
     capacidade: mapa('Pessoas atendidas por dia.', int('Pessoas', 1, 1000)),
     custoObra: mapa('Custo da obra, em preços de comida.', n('Custo', 0, 100000)),
     equipe: mapa('Funcionários.', int('Pessoas', 0, 100)),
+    precoRelativo: mapa('Preço do ingresso em preços de comida.', n('Preço', 0, 1000)),
+    manutencaoMes: mapa('Manutenção por mês em preços de comida.', n('Custo', 0, 100000)),
+    qualidadeTeatro: fracao('Qualidade do teatro (quanto anima quem vai).'),
+    qualidadeTavernaMin: fracao('Qualidade mínima de uma taverna nova.'),
+    qualidadeTavernaVariacao: fracao('Variação sorteada da qualidade de uma taverna nova.'),
+    caixaInicialIngressos: n('Caixa inicial de uma casa de lazer, em ingressos.', 0, 10000),
+    salarioMinimoEmComida: n('Salário mínimo de quem trabalha no lazer, em preços de comida por mês.', 0, 10000),
+    salarioSobreMedioPrivado: n('Salário no lazer como fração do salário médio privado.', 0, 10),
+    decaimentoAnimoDia: n('Quanto o ânimo (barra de lazer) cai por dia.', 0, 100),
+    vontadeSair: fracao('Chance base de um adulto desanimado sair para se divertir no dia.'),
+    ganhoAnimoFixo: n('Ânimo ganho em qualquer saída.', 0, 100),
+    ganhoAnimoQualidade: n('Ânimo extra ganho conforme a qualidade do lugar.', 0, 100),
+    subsidioIngresso: fracao('Parte do ingresso paga pelo Estado na política de lazer subsidiado.'),
+    retiradaDoDono: fracao('Parte do caixa acima de 2 meses de custo que o dono retira.'),
+    lotacaoParaSubirPreco: fracao('Lotação acima da qual o preço sobe no mês.'),
+    lotacaoParaBaixarPreco: fracao('Lotação abaixo da qual o preço cai no mês.'),
+    altaPrecoMes: n('Fator de alta do preço no mês (1,06 = +6%).', 1, 5),
+    baixaPrecoMes: n('Fator de baixa do preço no mês (0,94 = −6%).', 0, 1),
+    precoMinSobreAlvo: n('Menor preço como fração do preço de referência.', 0, 10),
+    precoMaxSobreAlvo: n('Maior preço como fração do preço de referência.', 0, 100),
+    habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
+    populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
+    habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
   }),
   banco: g('Banco Central e crédito', {
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
@@ -245,6 +397,45 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     metaInflacaoPadraoPct: n('Meta de inflação inicial do Banco Central.', 0, 100, { unidade: '% ao ano' }),
     juroRealNeutroPct: n('Juro real neutro: a Selic que nem acelera nem freia a economia, descontada a inflação.', -10, 50, { unidade: '% ao ano' }),
     mesesSemPagarJurosFalencia: int('Meses seguidos sem pagar o juro do banco até a empresa falir.', 1, 120, { unidade: 'meses' }),
+    selicPisoCopomPct: n('Menor Selic que o Copom automático define pela regra de Taylor.', 0, 100, { unidade: '% ao ano' }),
+    ritmo: mapa('Ritmo da política monetária: realista (como no Brasil) ou de jogo (reage mais rápido).', g('Ritmo', {
+      intervaloCopomDias: int('Dias entre reuniões do Copom.', 1, 365, { unidade: 'dias' }),
+      passoMaximo: n('Maior mudança da Selic numa reunião.', 0.25, 50, { unidade: 'p.p.' }),
+      pesoDesvioMeta: n('Peso da distância entre inflação e meta na regra de Taylor.', 0, 10),
+      intervaloBancoDias: int('Dias entre atualizações do mercado bancário.', 1, 365, { unidade: 'dias' }),
+      suavizacaoJuros: fracao('Quanto o juro do banco anda em direção ao alvo a cada atualização.'),
+      diasGastoImpressao: int('Dias que o Tesouro leva para gastar o dinheiro de uma impressão.', 1, 3650, { unidade: 'dias' }),
+    })),
+    spreadBaseMes: n('Spread normal do banco por cima da Selic (0,003 = 0,3% ao mês).', 0, 0.2, { unidade: 'fração ao mês' }),
+    spreadUtilizacaoMes: n('Spread extra quando o banco já emprestou tudo o que pode (cresce com o quadrado do uso).', 0, 0.5, { unidade: 'fração ao mês' }),
+    tetoJuroMes: fracao('Teto do juro do banco ao mês (vale o maior entre este e a Selic mais a folga abaixo).'),
+    tetoJuroAcimaSelicMes: fracao('Folga do teto do juro acima da Selic mensal.'),
+    premioRiscoCalotePct: n('Prêmio de risco cobrado do governo depois de um calote.', 0, 100, { unidade: 'p.p. ao ano' }),
+    premioRiscoPorPctCalote: n('Prêmio extra por ponto percentual da dívida que levou calote.', 0, 10, { unidade: 'p.p. por %' }),
+    anosQuedaPremioRisco: n('Anos até o prêmio de risco voltar a zero depois do bloqueio.', 0, 100, { unidade: 'anos' }),
+    capitalMinimoDepositos: fracao('Capital mínimo do banco como fração dos depósitos (abaixo disso há resgate, se ligado).'),
+    diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
+    perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),
+    diasEntreResgates: int('Dias mínimos entre dois resgates do Banco Central.', 1, 3650, { unidade: 'dias' }),
+    capitalAposResgate: fracao('Capital do banco depois do resgate, como fração dos depósitos.'),
+    poupanca: g('Quanto as famílias guardam no banco', {
+      diasEmMaosMax: n('Dias de comida que a pessoa deixa na carteira com Selic zero.', 0, 365, { unidade: 'dias' }),
+      diasEmMaosMin: n('Menor número de dias de comida na carteira (Selic alta).', 0, 365, { unidade: 'dias' }),
+      diasEmMaosPorPontoSelic: n('Dias a menos na carteira para cada ponto de Selic.', 0, 50),
+      reservaMinimaEmMaos: n('Menor reserva em dinheiro que a pessoa mantém, em moeda.', 0, 100000),
+      fatorBase: fracao('Quanto a base da pirâmide consegue poupar, comparada às classes altas.'),
+      fatorTrabalhadora: fracao('Quanto a classe trabalhadora consegue poupar, comparada às classes altas.'),
+      fatorDemais: fracao('Quanto as classes média, elite e magnatas poupam.'),
+      propensaoBase: fracao('Parte do excesso que mesmo o mais impaciente guarda.'),
+      propensaoPaciencia: n('Quanto a paciência e o juro aumentam o que a pessoa guarda.', 0, 5),
+      propensaoMin: fracao('Menor fração do excesso que vai para o banco.'),
+      propensaoMax: fracao('Maior fração do excesso que vai para o banco.'),
+      sacaSeJuroAbaixoDe: n('A pessoa saca quando o juro da poupança é menor que esta fração da sua impaciência.', 0, 5),
+      fracaoSaque: fracao('Fração da poupança sacada de cada vez.'),
+      repasseMaximo: fracao('Maior fração do juro do empréstimo que o banco repassa à poupança.'),
+      repasseNormal: fracao('Repasse normal do juro do empréstimo à poupança, proporcional ao que está emprestado.'),
+      pisoSobreSelic: fracao('Piso do juro da poupança como fração da Selic (concorrência com o Tesouro).'),
+    }),
   }),
   governo: g('Governo e controles do jogador', {
     precoTetoCongelamento: n('Teto do preço da comida no congelamento de preços.', 0, 1000),
