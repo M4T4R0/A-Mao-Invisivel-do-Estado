@@ -180,6 +180,28 @@ export interface Regras {
     valorProgramaSocial: number;
     pesosCanaisImpressao: { politica: number; social: number; contratos: number; credito: number };
     limitesFiscal: Record<Exclude<keyof PoliticaFiscal, 'avancado'>, [number, number]>;
+    fiscalPadrao: { igfTetoAnos: number; herancaSobreIva: number; irIsencaoPct: number; indenizacaoPct: number };
+    irFaixaAltaSobreMedia: number;
+    irTetoSobreRendimento: number;
+    margemEstatal: number;
+    igfMaxCaixaEmpresa: number;
+    fuga: {
+      igfMinimoPct: number;
+      igfParaChanceMaxima: number;
+      chanceMaxima: number;
+      maxFamiliasPorDia: number;
+      cargaLucroFechamento: number;
+      chanceFechamentoDia: number;
+    };
+    impressao: { valorMinimo: number; fracaoEmpresasAmigas: number; contratadosPorObra: number; pesoPoliticoSobreServidor: number };
+    calote: {
+      fracaoDividaNoBanco: number;
+      perdaMaximaCofre: number;
+      anosBloqueioTotal: number;
+      anosBloqueioMetade: number;
+      anosBloqueioParcial: number;
+    };
+    fracaoBeneficiadosProgramaSocial: number;
   };
   populacao: {
     inicialPadrao: number;
@@ -194,6 +216,24 @@ export interface Regras {
     tarifaImportacaoPadrao: number;
     precoMundialCombustivel: number;
     impostoCombustivelPadrao: number;
+    precoGraoIlhaRef: number;
+    inflacaoMundialMes: number;
+    variacaoPrecoMundialMes: number;
+    precoMundialMinSobreRef: number;
+    precoMundialMaxSobreRef: number;
+    porto: { graosDia: number; outrosDia: number; ganhoPorPorto: number; importacaoSobreCapacidade: number };
+    cambio: {
+      giroMinimo: number;
+      memoriaBalanca: number;
+      pesoBalancaDoMes: number;
+      pressaoMaxima: number;
+      efeitoBalanca: number;
+      velocidade: number;
+      fatorMinimoMes: number;
+      fatorMaximoMes: number;
+      minimo: number;
+    };
+    reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
   };
   transporte: {
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
@@ -202,7 +242,18 @@ export interface Regras {
     horasAPeDia: number;
     freteBaseUn: number;
     fretePorCelulaUn: number;
-    onibus: { passageirosDia: number; velTrilha: number; velAsfalto: number; esperaHoras: number; tarifaRef: number; custoRef: number };
+    onibus: {
+      passageirosDia: number;
+      velTrilha: number;
+      velAsfalto: number;
+      esperaHoras: number;
+      tarifaRef: number;
+      custoRef: number;
+      horasAPeMinimas: number;
+      semLugarDiaPublico: number;
+      semLugarDiaPrivado: number;
+      usoMinimo: number;
+    };
     descontoValeTransporteSalario: number;
     carro: {
       custoRef: number;
@@ -213,8 +264,28 @@ export interface Regras {
       manutencaoMes: number;
       vidaAnos: number;
       mesesFinanciamento: number;
+      horasAPeMinimas: number;
+      mesesDepreciacao: number;
+      compraSeGanhoCobre: number;
+      luxoRiquezaSobrePreco: number;
+      luxoRendaSobrePreco: number;
+      chanceCompraMesCompensa: number;
+      chanceCompraMesLuxo: number;
+      aVistaSeRiquezaSobrePreco: number;
+      entrada: number;
+      parcelaMaximaRenda: number;
+      parcelasAtrasoRetomada: number;
     };
     posto: { margem: number; agioSemPosto: number; atendimentosFrentistaDia: number };
+    pisoIndicePrecos: number;
+    valorMercadoSobreCusto: number;
+    revendaSobreCusto: number;
+    mesesOciosoAteVender: number;
+    perdaMaximaExpediente: number;
+    ganhoVelocidadeInfra: number;
+    asfalto: { infraInicioPct: number; infraParaTudoPct: number };
+    unidadesPorViagemAPe: number;
+    frotaPropria: { mesesAmortizacao: number; usoMinimo: number };
   };
   energia: {
     porGerador: number;
@@ -224,6 +295,15 @@ export interface Regras {
     custoGeradorRef: number;
     custoUsinaRef: number;
     consumoCasaDia: number;
+    precoFatorEstatal: number;
+    precoFatorMin: number;
+    precoFatorMax: number;
+    altaPrecoMes: number;
+    baixaPrecoMes: number;
+    diasSobrecargaNovoGerador: number;
+    obraSobreCusto: number;
+    minerioInicial: number;
+    usinaPrivada: { riquezaMinimaSobreCusto: number; chanceMes: number; aporteMaximoRiqueza: number };
   };
 }
 
@@ -443,6 +523,38 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     valorProgramaSocial: n('Valor do programa social.', 0, 1000000),
     pesosCanaisImpressao: mapa('Por onde entra o dinheiro impresso (pesos; são reajustados se algum canal não existir).', fracao('Peso')),
     limitesFiscal: mapa('Faixa permitida de cada controle da política fiscal.', { tipo: 'faixa', desc: 'Mínimo e máximo', min: -1000, max: 100000 }),
+    fiscalPadrao: g('Valores iniciais do modo fiscal avançado', {
+      igfTetoAnos: n('Isenção do imposto sobre grandes fortunas, em anos de salário médio.', 0, 1000, { unidade: 'anos' }),
+      herancaSobreIva: n('Imposto sobre herança inicial como fração do IVA.', 0, 10),
+      irIsencaoPct: n('Faixa isenta do IR, em % do salário médio.', 0, 1000, { unidade: '%' }),
+      indenizacaoPct: n('Indenização inicial numa estatização, em % do valor de mercado.', 0, 1000, { unidade: '%' }),
+    }),
+    irFaixaAltaSobreMedia: n('Início da faixa alta do IR, em múltiplos do salário médio.', 0, 100),
+    irTetoSobreRendimento: fracao('Maior fração de um rendimento que o IR pode levar.'),
+    margemEstatal: fracao('Margem de lucro das empresas estatais.'),
+    igfMaxCaixaEmpresa: fracao('Maior fração do caixa da empresa usada para pagar o imposto sobre fortunas do dono.'),
+    fuga: g('Fuga de capitais e fechamento por carga de impostos', {
+      igfMinimoPct: n('Imposto sobre fortunas a partir do qual os ricos pensam em ir embora.', 0, 100, { unidade: '%' }),
+      igfParaChanceMaxima: n('Pontos de imposto acima do mínimo até a chance de fuga chegar ao máximo.', 0.1, 100),
+      chanceMaxima: fracao('Maior chance de fuga.'),
+      maxFamiliasPorDia: int('Maior número de famílias que deixam o país num dia.', 0, 1000),
+      cargaLucroFechamento: fracao('Carga sobre o lucro (empresa + dividendos) a partir da qual empresas fecham.'),
+      chanceFechamentoDia: fracao('Chance por dia de uma empresa fechar com carga acima disso.'),
+    }),
+    impressao: g('Por onde entra o dinheiro impresso', {
+      valorMinimo: n('Menor valor de uma impressão de moeda.', 0, 1000000),
+      fracaoEmpresasAmigas: fracao('Fração das maiores empresas que recebem contratos do governo.'),
+      contratadosPorObra: n('Pessoas contratadas nas obras do governo, para a vila de 60 habitantes.', 0, 10000),
+      pesoPoliticoSobreServidor: n('Quanto um político recebe a mais que um servidor no canal político.', 0, 100),
+    }),
+    calote: g('Calote da dívida pública', {
+      fracaoDividaNoBanco: fracao('Fração dos títulos que está no banco (o resto é de investidores de fora).'),
+      perdaMaximaCofre: fracao('Maior fração do cofre do banco que o calote pode levar.'),
+      anosBloqueioTotal: n('Anos sem vender títulos depois de um calote de 100%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioMetade: n('Anos sem vender títulos depois de um calote de 50% a 99%.', 0, 100, { unidade: 'anos' }),
+      anosBloqueioParcial: n('Anos sem vender títulos depois de um calote menor que 50%.', 0, 100, { unidade: 'anos' }),
+    }),
+    fracaoBeneficiadosProgramaSocial: fracao('Fração mais pobre da população que recebe o programa social.'),
   }),
   populacao: g('Começo do mundo', {
     inicialPadrao: int('População inicial padrão.', 1, 10000, { unidade: 'pessoas' }),
@@ -457,6 +569,33 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     tarifaImportacaoPadrao: n('Tarifa de importação inicial.', 0, 1000, { unidade: '%' }),
     precoMundialCombustivel: n('Preço mundial do galão de combustível (moeda de fora).', 0, 1000),
     impostoCombustivelPadrao: n('Imposto inicial sobre o combustível.', 0, 1000, { unidade: '%' }),
+    precoGraoIlhaRef: n('Preço do grão na ilha no começo do jogo: régua do câmbio inicial e do nível de preços.', 0.01, 100),
+    inflacaoMundialMes: n('Inflação do resto do mundo por mês (0,0017 = ~2% ao ano).', 0, 0.5, { unidade: 'fração ao mês' }),
+    variacaoPrecoMundialMes: fracao('Oscilação sorteada dos preços mundiais por mês.'),
+    precoMundialMinSobreRef: n('Menor preço mundial como fração do de referência.', 0, 10),
+    precoMundialMaxSobreRef: n('Maior preço mundial como fração do de referência.', 0, 100),
+    porto: g('Capacidade do porto', {
+      graosDia: n('Grãos exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      outrosDia: n('Minério ou bens exportados por dia, para a vila de 60 habitantes.', 0, 100000),
+      ganhoPorPorto: n('Capacidade extra por porto de pesca (0,5 = +50%).', 0, 100),
+      importacaoSobreCapacidade: n('Importação máxima como múltiplo da capacidade de exportação.', 0, 100),
+    }),
+    cambio: g('Câmbio', {
+      giroMinimo: n('Comércio mínimo usado para medir a balança, para a vila de 60 habitantes.', 0.01, 100000),
+      memoriaBalanca: fracao('Peso dos meses anteriores na pressão da balança comercial.'),
+      pesoBalancaDoMes: fracao('Peso do mês atual na pressão da balança comercial.'),
+      pressaoMaxima: fracao('Maior pressão da balança, para cima ou para baixo.'),
+      efeitoBalanca: n('Quanto a balança desloca o câmbio de equilíbrio.', 0, 10),
+      velocidade: fracao('Fração do caminho até o câmbio de equilíbrio que ele anda por mês.'),
+      fatorMinimoMes: n('Maior queda do câmbio num mês (0,92 = −8%).', 0, 1),
+      fatorMaximoMes: n('Maior alta do câmbio num mês (1,08 = +8%).', 1, 10),
+      minimo: n('Menor câmbio possível.', 0.0001, 100),
+    }),
+    reservaExportacao: g('O que fica na ilha antes de exportar', {
+      empresa: fracao('Fração do estoque que a empresa guarda para o mercado local.'),
+      graosProdutor: n('Grãos que o produtor guarda para comer.', 0, 1000),
+      outrosProdutor: n('Unidades de minério ou peixe que o produtor guarda.', 0, 1000),
+    }),
   }),
   transporte: g('Frete, ônibus e carros', {
     caminhao: g('Caminhão', {
@@ -478,6 +617,10 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       esperaHoras: n('Espera média no ponto.', 0, 24, { unidade: 'horas' }),
       tarifaRef: n('Passagem de referência, em preços de comida.', 0, 100),
       custoRef: n('Preço de referência do ônibus.', 0, 1000000),
+      horasAPeMinimas: n('Só pega ônibus quem levaria mais que isto a pé até o trabalho.', 0, 24, { unidade: 'horas' }),
+      semLugarDiaPublico: n('Passageiros sem lugar por dia para a linha pública comprar outro ônibus.', 0, 10000),
+      semLugarDiaPrivado: n('Passageiros sem lugar por dia para uma transportadora comprar outro ônibus.', 0, 10000),
+      usoMinimo: fracao('Ocupação abaixo da qual o ônibus conta como ocioso no mês.'),
     }),
     descontoValeTransporteSalario: fracao('Desconto máximo do vale-transporte no salário (0,06 = 6%, como no Brasil).'),
     carro: g('Carro próprio', {
@@ -489,11 +632,37 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       manutencaoMes: fracao('Manutenção por mês, como fração do valor do carro.'),
       vidaAnos: n('Vida útil do carro.', 1, 100, { unidade: 'anos' }),
       mesesFinanciamento: int('Prazo do financiamento.', 1, 600, { unidade: 'meses' }),
+      horasAPeMinimas: n('Quem mora a menos que isto a pé do trabalho não pensa em carro.', 0, 24, { unidade: 'horas' }),
+      mesesDepreciacao: n('Meses em que o carro perde todo o valor, na conta de quem pensa em comprar.', 1, 1200, { unidade: 'meses' }),
+      compraSeGanhoCobre: n('Compra se o tempo ganho vale ao menos esta fração do custo mensal.', 0, 10),
+      luxoRiquezaSobrePreco: n('Compra por conforto quem tem patrimônio de pelo menos tantos carros...', 0, 1000),
+      luxoRendaSobrePreco: n('... e renda mensal de pelo menos esta fração do preço.', 0, 100),
+      chanceCompraMesCompensa: fracao('Chance no mês de comprar quando o carro compensa.'),
+      chanceCompraMesLuxo: fracao('Chance no mês de comprar só por conforto.'),
+      aVistaSeRiquezaSobrePreco: n('Paga à vista quem tem patrimônio de pelo menos tantos carros.', 0, 1000),
+      entrada: fracao('Entrada do financiamento.'),
+      parcelaMaximaRenda: fracao('Maior parcela como fração da renda.'),
+      parcelasAtrasoRetomada: int('Parcelas atrasadas até o banco tomar o carro.', 1, 120),
     }),
     posto: g('Posto de combustível', {
       margem: n('Margem do posto sobre o custo do combustível.', 0, 10),
       agioSemPosto: n('Quanto o combustível sai mais caro sem posto (comprado no porto).', 1, 10),
       atendimentosFrentistaDia: n('Atendimentos por frentista por dia.', 1, 1000),
+    }),
+    pisoIndicePrecos: n('Menor índice de preços usado no preço de veículos, usinas, frete e energia (0,85 = não cai abaixo de 85% da referência).', 0, 10),
+    valorMercadoSobreCusto: n('Quanto do preço de um caminhão, ônibus ou gerador vira valor de mercado da empresa.', 0, 10),
+    revendaSobreCusto: fracao('Quanto a empresa recebe ao vender um veículo ocioso.'),
+    mesesOciosoAteVender: int('Meses de veículo ocioso até a empresa vendê-lo.', 1, 120, { unidade: 'meses' }),
+    perdaMaximaExpediente: fracao('Maior parte do expediente que o trajeto pode tomar.'),
+    ganhoVelocidadeInfra: n('Ganho de velocidade a pé com 100% de investimento em infraestrutura.', 0, 10),
+    asfalto: g('Asfalto', {
+      infraInicioPct: n('Investimento em infraestrutura a partir do qual as trilhas começam a ser asfaltadas.', 0, 100, { unidade: '%' }),
+      infraParaTudoPct: n('Pontos de investimento acima do início para asfaltar tudo.', 0.1, 100, { unidade: 'p.p.' }),
+    }),
+    unidadesPorViagemAPe: n('Unidades que uma pessoa carrega a pé por viagem.', 0.1, 1000),
+    frotaPropria: g('Empresa com caminhão próprio', {
+      mesesAmortizacao: n('Meses para pagar o caminhão, na conta de quem decide comprar.', 1, 1200, { unidade: 'meses' }),
+      usoMinimo: fracao('Frete do mês, como fração do custo, abaixo do qual o caminhão conta como ocioso.'),
     }),
   }),
   energia: g('Energia elétrica', {
@@ -504,5 +673,18 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     custoGeradorRef: n('Preço de referência de um gerador.', 0, 1000000),
     custoUsinaRef: n('Preço de referência da obra da usina.', 0, 1000000),
     consumoCasaDia: n('Energia consumida por casa ligada por dia.', 0, 100),
+    precoFatorEstatal: n('Fator de preço da usina estatal (0,85 = 15% abaixo da referência).', 0, 10),
+    precoFatorMin: n('Menor fator de preço de uma usina privada.', 0, 10),
+    precoFatorMax: n('Maior fator de preço de uma usina privada.', 0, 100),
+    altaPrecoMes: n('Alta do preço no mês quando a usina está cheia ou no prejuízo.', 1, 5),
+    baixaPrecoMes: n('Baixa do preço no mês quando sobra energia e há lucro.', 0, 1),
+    diasSobrecargaNovoGerador: int('Dias de sobrecarga até a usina comprar outro gerador.', 1, 3650, { unidade: 'dias' }),
+    obraSobreCusto: fracao('Parte do custo da usina que vai para a obra (o resto fica de caixa).'),
+    minerioInicial: n('Minério em estoque quando a usina abre.', 0, 100000),
+    usinaPrivada: g('Quando alguém abre uma usina privada', {
+      riquezaMinimaSobreCusto: fracao('Patrimônio mínimo do investidor, como fração do custo da usina.'),
+      chanceMes: fracao('Chance no mês de o investidor abrir a usina.'),
+      aporteMaximoRiqueza: fracao('Maior fração do patrimônio que o investidor põe na usina.'),
+    }),
   }),
 });

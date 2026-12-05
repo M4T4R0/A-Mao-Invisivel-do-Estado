@@ -11,17 +11,59 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { avancarDias, calcularPibMes, criarEstadoInicial, type EstadoSimulacao } from '../src/engine/simulation';
+import {
+  alterarPoliticaFiscal,
+  alterarPoliticaMonetaria,
+  alterarServicosPublicos,
+  aplicarProgramaSocial,
+  avancarDias,
+  construirUsinaPublica,
+  criarLinhaOnibusPublica,
+  calcularPibMes,
+  criarEstadoInicial,
+  darCalote,
+  estatizarEmpresas,
+  imprimirDinheiro,
+  type EstadoSimulacao,
+} from '../src/engine/simulation';
 
 const ARQUIVO = fileURLToPath(new URL('./referencia.json', import.meta.url));
 const ANOS = 10;
 const GRAVAR = process.argv.includes('--gravar');
 
-/** Mundos de teste: um normal e um de sobrevivência com os sistemas opcionais ligados. */
+/**
+ * Mundos de teste: um normal, um de sobrevivência com os sistemas opcionais ligados e um em que o
+ * jogador usa as políticas do Estado (impressão de moeda, programa social, impostos avançados,
+ * estatização, calote, usina e linha de ônibus públicas, deslocamento e asfalto), para cobrir o código
+ * que só roda com essas ações.
+ */
 const MUNDOS = [
-  { nome: 'padrao', mapaSeed: 424242, semente: 12345, modo: 'padrao', opcionais: false },
-  { nome: 'sobrevivencia-completo', mapaSeed: 777001, semente: 98765, modo: 'sobrevivencia', opcionais: true },
+  { nome: 'padrao', mapaSeed: 424242, semente: 12345, modo: 'padrao', opcionais: false, politicas: false },
+  { nome: 'sobrevivencia-completo', mapaSeed: 777001, semente: 98765, modo: 'sobrevivencia', opcionais: true, politicas: false },
+  { nome: 'politicas', mapaSeed: 515151, semente: 24680, modo: 'padrao', opcionais: false, politicas: true },
 ] as const;
+
+/** Ações do jogador no mundo de políticas, no começo de cada ano. */
+function aplicarPoliticas(s: EstadoSimulacao, ano: number): EstadoSimulacao {
+  if (ano === 2) {
+    // Deslocamento ligado e infraestrutura alta: ônibus, carros e asfalto entram em jogo
+    s = { ...s, custoDeslocamento: true };
+    s = alterarServicosPublicos(s, { investimentoInfraPct: 40 });
+    s = construirUsinaPublica(s);
+    s = criarLinhaOnibusPublica(s);
+    s = alterarPoliticaMonetaria(s, { ritmoMonetario: 'realista' });
+    s = imprimirDinheiro(s);
+    s = aplicarProgramaSocial(s);
+    s = alterarPoliticaFiscal(s, { avancado: true, igfPct: 3, irMediaPct: 15, irAltaPct: 27, lucroEmpresaPct: 40, dividendosPct: 45 });
+  }
+  if (ano === 3) {
+    const maior = s.empresas.filter((e) => e.ativa && !e.estatal).sort((a, b) => b.valorMercado - a.valorMercado)[0];
+    if (maior) s = estatizarEmpresas(s, [maior.id], 50);
+  }
+  if (ano === 4) s = darCalote(s, 60);
+  if (ano === 6) s = aplicarProgramaSocial(s);
+  return s;
+}
 
 function arred(v: number | undefined): number | null {
   return v == null || !Number.isFinite(v) ? null : Number(v.toPrecision(12));
@@ -60,6 +102,7 @@ for (const m of MUNDOS) {
   }
   const anos: ReturnType<typeof medir>[] = [];
   for (let ano = 1; ano <= ANOS; ano++) {
+    if (m.politicas) s = aplicarPoliticas(s, ano);
     s = avancarDias(s, 365);
     anos.push(medir(s));
   }

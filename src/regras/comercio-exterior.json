@@ -1,7 +1,38 @@
 {
   "freteExterior": 0.15,
-  "precoMundialInicial": { "graos": 1.0, "minerio": 3.4, "bens": 4.6 },
+  "precoMundialInicial": {
+    "graos": 1.0,
+    "minerio": 3.4,
+    "bens": 4.6
+  },
   "tarifaImportacaoPadrao": 10,
   "precoMundialCombustivel": 0.07,
-  "impostoCombustivelPadrao": 20
+  "impostoCombustivelPadrao": 20,
+  "precoGraoIlhaRef": 0.66,
+  "inflacaoMundialMes": 0.0017,
+  "variacaoPrecoMundialMes": 0.05,
+  "precoMundialMinSobreRef": 0.7,
+  "precoMundialMaxSobreRef": 1.4,
+  "porto": {
+    "graosDia": 10,
+    "outrosDia": 4,
+    "ganhoPorPorto": 0.5,
+    "importacaoSobreCapacidade": 2
+  },
+  "cambio": {
+    "giroMinimo": 20,
+    "memoriaBalanca": 0.85,
+    "pesoBalancaDoMes": 0.15,
+    "pressaoMaxima": 0.6,
+    "efeitoBalanca": 0.6,
+    "velocidade": 0.15,
+    "fatorMinimoMes": 0.92,
+    "fatorMaximoMes": 1.08,
+    "minimo": 0.05
+  },
+  "reservaExportacao": {
+    "empresa": 0.25,
+    "graosProdutor": 6,
+    "outrosProdutor": 1
+  }
 }

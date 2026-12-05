@@ -2,21 +2,100 @@
   "precoTetoCongelamento": 6.0,
   "percentualImpressaoMoeda": 0.3,
   "valorProgramaSocial": 1500,
-  "pesosCanaisImpressao": { "politica": 0.3, "social": 0.3, "contratos": 0.2, "credito": 0.2 },
+  "pesosCanaisImpressao": {
+    "politica": 0.3,
+    "social": 0.3,
+    "contratos": 0.2,
+    "credito": 0.2
+  },
   "limitesFiscal": {
-    "igfPct": [0, 10],
-    "igfTetoAnos": [2, 60],
-    "lucroEmpresaPct": [0, 90],
-    "dividendosPct": [0, 90],
-    "herancaPct": [0, 90],
-    "folhaPct": [0, 80],
-    "irIsencaoPct": [0, 200],
-    "irMediaPct": [0, 60],
-    "irAltaPct": [0, 80],
-    "ivaPct": [0, 150],
-    "cpmfPct": [0, 3],
-    "salarioMinimoPct": [0, 400],
-    "subsidioComidaPct": [0, 90],
-    "indenizacaoPct": [0, 200]
-  }
+    "igfPct": [
+      0,
+      10
+    ],
+    "igfTetoAnos": [
+      2,
+      60
+    ],
+    "lucroEmpresaPct": [
+      0,
+      90
+    ],
+    "dividendosPct": [
+      0,
+      90
+    ],
+    "herancaPct": [
+      0,
+      90
+    ],
+    "folhaPct": [
+      0,
+      80
+    ],
+    "irIsencaoPct": [
+      0,
+      200
+    ],
+    "irMediaPct": [
+      0,
+      60
+    ],
+    "irAltaPct": [
+      0,
+      80
+    ],
+    "ivaPct": [
+      0,
+      150
+    ],
+    "cpmfPct": [
+      0,
+      3
+    ],
+    "salarioMinimoPct": [
+      0,
+      400
+    ],
+    "subsidioComidaPct": [
+      0,
+      90
+    ],
+    "indenizacaoPct": [
+      0,
+      200
+    ]
+  },
+  "fiscalPadrao": {
+    "igfTetoAnos": 15,
+    "herancaSobreIva": 0.25,
+    "irIsencaoPct": 60,
+    "indenizacaoPct": 100
+  },
+  "irFaixaAltaSobreMedia": 2.5,
+  "irTetoSobreRendimento": 0.8,
+  "margemEstatal": 0.02,
+  "igfMaxCaixaEmpresa": 0.5,
+  "fuga": {
+    "igfMinimoPct": 1,
+    "igfParaChanceMaxima": 8,
+    "chanceMaxima": 0.5,
+    "maxFamiliasPorDia": 3,
+    "cargaLucroFechamento": 0.8,
+    "chanceFechamentoDia": 0.06
+  },
+  "impressao": {
+    "valorMinimo": 300,
+    "fracaoEmpresasAmigas": 0.4,
+    "contratadosPorObra": 15,
+    "pesoPoliticoSobreServidor": 3
+  },
+  "calote": {
+    "fracaoDividaNoBanco": 0.5,
+    "perdaMaximaCofre": 0.8,
+    "anosBloqueioTotal": 6,
+    "anosBloqueioMetade": 4,
+    "anosBloqueioParcial": 2
+  },
+  "fracaoBeneficiadosProgramaSocial": 0.35
 }
