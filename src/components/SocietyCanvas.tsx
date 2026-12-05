@@ -2197,7 +2197,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   viagensRef.current = viagensCaminhao ?? [];
   const linhasRef = useRef<LinhaOnibus[]>([]);
   linhasRef.current = linhasOnibus ?? [];
-  const rotasCaminhaoRef = useRef(new Map<string, { pts: { x: number; y: number }[]; ac: number[] }>());
+  const rotasCaminhaoRef = useRef(new Map<string, { pts: { x: number; y: number }[]; ac: number[]; paradasAc?: number[] }>());
 
   const saudeRef = useRef<number>(investimentoSaudePct);
   saudeRef.current = investimentoSaudePct;
@@ -2910,22 +2910,44 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         const g = gradeRef.current;
         linhasRef.current.forEach((l, i) => {
           escondidos.add(l.motoristaId);
-          const chave = `${estradasRedeRef.current?.chave ?? ''}bus${l.ox.toFixed(3)},${l.oy.toFixed(3)}>${l.dx.toFixed(4)},${l.dy.toFixed(4)}`;
+          // mundos salvos antigos podem não ter paradas; usa ox,oy como parada única
+          const paradasOrig = l.paradas && l.paradas.length > 0 ? l.paradas : [{ x: l.ox, y: l.oy }];
+          const chaveParadas = paradasOrig.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';');
+          const chave = `${estradasRedeRef.current?.chave ?? ''}bus${chaveParadas}>${l.dx.toFixed(4)},${l.dy.toFixed(4)}`;
           let r = cacheRotas.get(chave);
           if (!r) {
-            const o = paraTerra(mapaTerra, l.ox, l.oy);
+            const paradasTerra = paradasOrig.map((p) => paraTerra(mapaTerra, p.x, p.y));
             const d = paraTerra(mapaTerra, l.dx, l.dy);
-            // veículo vai pela estrada; sem estrada que ligue as pontas, contorna os obstáculos pela trilha
-            const viaEstrada = rotaPelaEstrada(estradasRedeRef.current, o.x, o.y, d.x, d.y);
-            const meio = viaEstrada
-              ? viaEstrada.pts.slice(0, -1)
-              : g && !linhaLivre(g, o.x, o.y, d.x, d.y)
-                ? acharCaminho(g, o.x, o.y, d.x, d.y)
-                : null;
-            const pts = [o, ...(meio ?? []), d];
+            const pontos = [...paradasTerra, d];
+            const pts: { x: number; y: number }[] = [pontos[0]];
             const ac: number[] = [0];
-            for (let k = 1; k < pts.length; k++) ac.push(ac[k - 1] + Math.hypot((pts[k].x - pts[k - 1].x) * width, (pts[k].y - pts[k - 1].y) * height));
-            r = { pts, ac };
+            // distância acumulada em cada parada para embarcar passageiros ao passar
+            const paradasAc: number[] = [0];
+            for (let j = 0; j < pontos.length - 1; j++) {
+              const a = pontos[j];
+              const b = pontos[j + 1];
+              if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-6) {
+                // veículo vai pela estrada; sem estrada que ligue as pontas, contorna os obstáculos pela trilha
+                const viaEstrada = rotaPelaEstrada(estradasRedeRef.current, a.x, a.y, b.x, b.y);
+                const meio = viaEstrada
+                  ? viaEstrada.pts.slice(0, -1)
+                  : g && !linhaLivre(g, a.x, a.y, b.x, b.y)
+                    ? acharCaminho(g, a.x, a.y, b.x, b.y)
+                    : null;
+                const trecho = [...(meio ?? []), b];
+                for (const p of trecho) {
+                  const ant = pts[pts.length - 1];
+                  pts.push(p);
+                  ac.push(ac[ac.length - 1] + Math.hypot((p.x - ant.x) * width, (p.y - ant.y) * height));
+                }
+              }
+              if (j + 1 < paradasTerra.length) paradasAc.push(ac[ac.length - 1]);
+            }
+            if (pts.length === 1) {
+              pts.push(d);
+              ac.push(0);
+            }
+            r = { pts, ac, paradasAc };
             cacheRotas.set(chave, r);
           }
           const total = r.ac[r.ac.length - 1];
@@ -2942,7 +2964,21 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const y = (r.pts[k - 1].y + (r.pts[k].y - r.pts[k - 1].y) * f) * height;
           const dir = r.pts[k].x - r.pts[k - 1].x;
           const indo = fase < 0.52;
-          drawPixelVan(ctx, x, y, indo ? dir >= 0 : dir < 0, indo ? Math.min(10, l.passageiros) : 0, selectedIdRef.current === l.motoristaId);
+          let aBordo = 0;
+          if (indo && l.passageiros > 0) {
+            const marcas = r.paradasAc;
+            if (marcas && marcas.length > 0) {
+              let embarques = 0;
+              for (let m = 0; m < marcas.length; m++) {
+                if (alvo >= marcas[m] - 1e-3) embarques++;
+              }
+              const teto = Math.min(10, l.passageiros);
+              aBordo = Math.max(1, Math.round((embarques / marcas.length) * teto));
+            } else {
+              aBordo = Math.min(10, l.passageiros);
+            }
+          }
+          drawPixelVan(ctx, x, y, indo ? dir >= 0 : dir < 0, aBordo, selectedIdRef.current === l.motoristaId);
         });
       }
 

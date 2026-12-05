@@ -12,11 +12,11 @@
   "freteBaseUn": 0.03,
   "fretePorCelulaUn": 0.0025,
   "onibus": {
-    "passageirosDia": 20,
+    "passageirosDia": 40,
     "velTrilha": 90,
     "velAsfalto": 170,
     "esperaHoras": 0.25,
-    "tarifaRef": 0.3,
+    "tarifaRef": 0.15,
     "custoRef": 480,
     "horasAPeMinimas": 0.75,
     "semLugarDiaPublico": 3,

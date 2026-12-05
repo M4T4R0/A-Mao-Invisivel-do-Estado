@@ -1,4 +1,4 @@
-import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, Empresa, EstadoSimulacao, TipoLazer } from '../engine/simulation';
+import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, Empresa, espalharCasasSobrepostas, EstadoSimulacao, TipoLazer } from '../engine/simulation';
 import { gerarMapa, lerGrade, locaisCivicos, mapaValido } from '../engine/terreno';
 import { ativarRegras, R } from '../regras';
 
@@ -73,6 +73,8 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     historico: Array.isArray(r.historico) ? r.historico : padrao.historico,
     logs: Array.isArray(r.logs) ? r.logs : padrao.logs,
     rotasComerciais: [],
+    // Preserva o marcador do save original (padrao nasce com true para mundos novos)
+    casasEspalhadas: r.casasEspalhadas === true,
   };
   // Nomes trocados de saves antigos (homem com nome de mulher e vice-versa)
   corrigirNomesPorSexo(estado.cidadaos);
@@ -217,6 +219,12 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
       donoBanco.salarioMensal = empBanco.proLabore;
       estado.empresas.push(empBanco);
     }
+  }
+
+  // Migração única de saves antigos: espalha casas que ficaram sobrepostas
+  if (!estado.casasEspalhadas) {
+    const movidas = espalharCasasSobrepostas(estado);
+    if (movidas > 0) console.log(`[Migração] ${movidas} casa(s) sobreposta(s) recolocada(s).`);
   }
 
   // Saves de antes da rede de estradas: traça a rede ligando as empresas e os bairros que já existem

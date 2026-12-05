@@ -7,6 +7,7 @@ import {
   lugarValido,
   mapaDeLugar,
   MapaSerial,
+  T,
   TipoLugar,
 } from './terreno';
 import { aleatorio, estadoAleatorio, semearAleatorio, sortearSemente } from './aleatorio';
@@ -168,6 +169,8 @@ export interface Empresa {
   custoUnitarioBens: number;
   margemLucro: number;
   vendasDia: number;
+  /** Média móvel exponencial (fator 0,1) das vendas diárias para rateio de custos fixos. */
+  vendasMediaDia?: number;
   encalheDias: number;
   /** Empresas de serviço: ocupação média da agenda (0-1), guia contratação e demissão. */
   ocupacaoServico?: number;
@@ -340,6 +343,7 @@ export interface LinhaOnibus {
   dx: number;
   dy: number;
   passageiros: number;
+  paradas: { x: number; y: number }[];
 }
 
 export interface EstatFrete {
@@ -813,6 +817,8 @@ export interface EstadoSimulacao {
   /** Todas as moradias do mapa (saves antigos não têm). */
   casas?: Casa[];
   nextCasaId?: number;
+  /** Migração única de saves antigos: indica que casas sobrepostas já foram espalhadas. */
+  casasEspalhadas?: boolean;
   /** Trânsito de pedestres numa grade sobre o mapa (TRAFEGO_W x TRAFEGO_H): onde passa mais gente, a estrada de terra é mais larga. */
   trafego?: number[];
   /** Sobrevivência: já surgiu casa de verdade na ilha, então ninguém mais monta barraca. */
@@ -1000,6 +1006,9 @@ export interface EstadoSimulacao {
   volumeComidaNegociada: number;
   escassezUltimaRodada: number;
   compradoresUltimaRodada: number;
+  /** Snapshots mensais para log de diagnóstico (empresas abertas e falidas no mês). */
+  diagNextEmpresaIdMes?: number;
+  diagFalenciasMes?: number;
   rotasComerciais: RotaComercial[];
   historico: PontoHistorico[];
   logs: EventoLog[];
@@ -1581,6 +1590,34 @@ export function calcularPrecoComImposto(
   };
 }
 
+/**
+ * Rateio diário dos custos fixos da empresa por unidade vendida esperada.
+ * Para 'padaria', folha e pró-labore já entram em custoMaoObraUnit; passe
+ * incluirFolhaEProLabore = false para somar só juros e custoAdminMensal.
+ */
+function custoFixoPorUnidade(
+  estado: EstadoSimulacao,
+  emp: Empresa,
+  vendasEsperadasDia: number,
+  vivosById: Map<number, Cidadao>,
+  incluirFolhaEProLabore = true
+): number {
+  const vendas = Math.max(1, vendasEsperadasDia);
+  let custoFixoMensal =
+    (emp.custoAdminMensal || 0) +
+    (emp.dividaBanco || 0) * Math.max(0, estado.jurosEmprestimoMes || 0);
+  if (incluirFolhaEProLabore) {
+    const fisc = fiscalAvancado(estado);
+    const encargoFolha = fisc ? fisc.folhaPct / 100 : 0;
+    const folhaCheia = emp.funcionariosIds.reduce(
+      (acc, fid) => acc + (vivosById.get(fid)?.salarioMensal ?? 0),
+      0
+    );
+    custoFixoMensal += folhaCheia * (1 + encargoFolha) + (emp.proLabore || 0);
+  }
+  return custoFixoMensal / 30 / vendas;
+}
+
 export function gerarNomeAleatorio(nomesUsados?: Set<string>, sexo?: 'F' | 'M'): string {
   const lista = (): readonly string[] => NOMES_POR_SEXO[sexo ?? (aleatorio() < 0.5 ? 'F' : 'M')];
   for (let tentativa = 0; tentativa < 16; tentativa++) {
@@ -1793,8 +1830,10 @@ function criarCidadao(
   genetica?: GeneticaOpcional
 ): Cidadao {
   const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mundo);
+  const fCom = R.economia.fatorProdutividadeComida;
   const precoInicial =
-    precoBase ?? (profissao === 'fazendeiro' ? 4.2 + aleatorio() * 1.3 : 4.5 + aleatorio() * 1.5);
+    precoBase ??
+    ((profissao === 'fazendeiro' ? 4.2 + aleatorio() * 1.3 : 4.5 + aleatorio() * 1.5) / fCom);
 
   const exp = gerarExpectativaIndividual();
   const anos = idadeInicialAnos ?? 18 + Math.floor(aleatorio() * 19);
@@ -1820,11 +1859,17 @@ function criarCidadao(
     barco: profissao === 'pescador' && (idadeInicialAnos ?? 18) >= 16,
     minerio: profissao === 'garimpeiro' ? 3 : 0,
     estoqueLojaComida: profissao === 'comerciante' ? 6 : 0,
-    custoLojaComida: 3.2,
+    custoLojaComida: Number((3.2 / fCom).toFixed(2)),
     estoqueLojaBens: profissao === 'comerciante' ? 2 : 0,
     custoLojaBens: 4.8,
     custoUnitario:
-      profissao === 'fazendeiro' ? 1.35 : profissao === 'pescador' ? 1.45 : profissao === 'garimpeiro' ? 1.8 : 3.2,
+      profissao === 'fazendeiro'
+        ? Number((1.35 / fCom).toFixed(2))
+        : profissao === 'pescador'
+          ? Number((1.45 / fCom).toFixed(2))
+          : profissao === 'garimpeiro'
+            ? 1.8
+            : 3.2,
     margemLucro: 0.16,
     preco_aceitavel: Number(precoInicial.toFixed(2)),
     preco_servico: Number((6.0 + aleatorio() * 3.0).toFixed(2)),
@@ -1912,19 +1957,20 @@ function perfilSetor(setor: SetorEmpresa | 'porto'): PerfilSetor {
     lugar: 'dono',
     ...p,
   });
+  const fCom = R.economia.fatorProdutividadeComida;
   switch (setor) {
     case 'porto':
-      return base({ salario: 195, custoAbertura: 145, estoqueInsumo: 28, custoInsumo: 1.55, estoqueProduto: 20, custoUnitario: 2.65, profissao: 'pescador', lugar: 'costa' });
+      return base({ salario: 195, custoAbertura: 145, estoqueInsumo: 28, custoInsumo: Number((1.55 / fCom).toFixed(2)), estoqueProduto: 20, custoUnitario: Number((2.65 / fCom).toFixed(2)), profissao: 'pescador', lugar: 'costa' });
     case 'fazenda_avancada':
-      return base({ salario: 185, custoAbertura: 120, estoqueProduto: 26, custoUnitario: 1.35, profissao: 'fazendeiro' });
+      return base({ salario: 185, custoAbertura: 120, estoqueProduto: 26, custoUnitario: Number((1.35 / fCom).toFixed(2)), profissao: 'fazendeiro' });
     case 'mina':
       return base({ salario: 205, custoAbertura: 150, estoqueProduto: 14, custoUnitario: 2.0, profissao: 'garimpeiro', lugar: 'montanha' });
     case 'madeireira':
       return base({ salario: 190, custoAbertura: 125, estoqueProduto: 16, custoUnitario: 1.85, profissao: 'fazendeiro', lugar: 'floresta' });
     case 'padaria':
-      return base({ salario: 195, custoAbertura: 145, estoqueInsumo: 28, custoInsumo: 1.55, estoqueProduto: 20, custoUnitario: 2.65 });
+      return base({ salario: 195, custoAbertura: 145, estoqueInsumo: 28, custoInsumo: Number((1.55 / fCom).toFixed(2)), estoqueProduto: 20, custoUnitario: Number((2.65 / fCom).toFixed(2)) });
     case 'mercado':
-      return base({ salario: 200, custoAbertura: 140, estoqueProduto: 20, custoUnitario: 3.25, profissao: 'comerciante', lugar: 'praca' });
+      return base({ salario: 200, custoAbertura: 140, estoqueProduto: 20, custoUnitario: Number((3.25 / fCom).toFixed(2)), profissao: 'comerciante', lugar: 'praca' });
     case 'fabrica':
       return base({ salario: 215, custoAbertura: 160, estoqueInsumo: 14, estoqueProduto: 10, custoUnitario: 4.2 });
     case 'marcenaria':
@@ -2511,6 +2557,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     taxaDesempregoPct: taxaDesempInit,
     totalOuroGarimpado: 0,
     casasConstruidas: 0,
+    casasEspalhadas: true,
     modoJogo: sobrev ? 'sobrevivencia' : 'estabelecido',
     selvagemMax: sobrev ? Math.round(populacao * 12) : undefined,
     selvagem: sobrev ? Math.round(populacao * 12) : undefined,
@@ -2554,7 +2601,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     vendasMercadoNegroDia: 0,
     ultimoDiaLogMercadoNegro: -999,
     totalMultasMercadoNegro: 0,
-    precoComidaMesAnterior: 4.35,
+    precoComidaMesAnterior: Number((4.35 / R.economia.fatorProdutividadeComida).toFixed(2)),
     populacaoReferencia: populacao,
     intensidadeOrcamento: 0,
     dividaPublica: 0,
@@ -2562,7 +2609,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     congelamentoAtivo: false,
     precoTeto: R.governo.precoTetoCongelamento,
     viabilidadeProducao: 1,
-    custoReposicaoVarejo: 4.35,
+    custoReposicaoVarejo: Number((4.35 / R.economia.fatorProdutividadeComida).toFixed(2)),
     tamanhoClassePoliticaPct: 0,
     salarioPoliticoRelativoPct: 0,
     metaFuncionalismoPct: 0,
@@ -2646,6 +2693,8 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   }
   estado.taxaFecundidadeTotal = calcularTaxaFecundidadeTotal(estado, estado.cidadaos, estado.precoMedioComida, 0);
   criarLazerInicial(estado);
+  estado.diagNextEmpresaIdMes = estado.nextEmpresaId;
+  estado.diagFalenciasMes = estado.falencias;
   const dinheiroTotal = cidadaos.reduce((acc, c) => acc + c.dinheiro, 0);
 
   estado.historico.push({
@@ -3408,24 +3457,296 @@ function novaCasa(
   return casa;
 }
 
-function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }, denso = false): { x: number; y: number } {
-  const casas = estado.casas ?? [];
-  const base = ref ?? (casas.length > 0 ? pick(casas) : { x: 0.5, y: 0.5 });
+// Distâncias mínimas entre moradias/empresas (em células da grade do mapa)
+const DIST_MIN_CASA = 4;
+const DIST_MIN_BARRACO = 2.5;
+
+function ehBarracoCasa(h: Casa): boolean {
+  return !h.predio && h.nivel === 0 && !!h.autoconstruida;
+}
+
+/** Marca no mapa de ocupação todas as células cujo centro está a menos de distMin de (px, py) [0..1]. */
+function marcarOcupado(
+  ocupado: Uint8Array,
+  cols: number,
+  rows: number,
+  px: number,
+  py: number,
+  distMin: number
+): void {
+  const fx = px * cols;
+  const fy = py * rows;
+  const rCel = Math.ceil(distMin);
+  const d2Max = distMin * distMin;
+  const y0 = Math.max(0, Math.floor(fy - rCel));
+  const y1 = Math.min(rows - 1, Math.floor(fy + rCel));
+  const x0 = Math.max(0, Math.floor(fx - rCel));
+  const x1 = Math.min(cols - 1, Math.floor(fx + rCel));
+  for (let ty = y0; ty <= y1; ty++) {
+    const dy = ty + 0.5 - fy;
+    const dy2 = dy * dy;
+    const off = ty * cols;
+    for (let tx = x0; tx <= x1; tx++) {
+      const dx = tx + 0.5 - fx;
+      if (dx * dx + dy2 < d2Max) ocupado[off + tx] = 1;
+    }
+  }
+}
+
+/** Marca a praça central como ocupada (mesma regra elíptica usada na fundação). */
+function marcarPracaCentral(ocupado: Uint8Array, cols: number, rows: number): void {
+  const x0 = Math.max(0, Math.floor((0.5 - 0.08) * cols));
+  const x1 = Math.min(cols - 1, Math.ceil((0.5 + 0.08) * cols));
+  const y0 = Math.max(0, Math.floor((0.5 - 0.08 / 1.2) * rows));
+  const y1 = Math.min(rows - 1, Math.ceil((0.5 + 0.08 / 1.2) * rows));
+  for (let ty = y0; ty <= y1; ty++) {
+    const ny = (ty + 0.5) / rows;
+    const off = ty * cols;
+    for (let tx = x0; tx <= x1; tx++) {
+      const nx = (tx + 0.5) / cols;
+      if (Math.hypot(nx - 0.5, (ny - 0.5) * 1.2) < 0.08) ocupado[off + tx] = 1;
+    }
+  }
+}
+
+/** Monta a grade de ocupação em O((casas + empresas) * distMin²). */
+function montarGradeOcupacao(
+  cols: number,
+  rows: number,
+  casas: { x: number; y: number }[],
+  empresasAtivas: { x: number; y: number }[],
+  distMin: number,
+  buffer?: Uint8Array
+): Uint8Array {
+  const ocupado = buffer ?? new Uint8Array(cols * rows);
+  if (buffer) ocupado.fill(0);
+  marcarPracaCentral(ocupado, cols, rows);
+  for (const h of casas) marcarOcupado(ocupado, cols, rows, h.x, h.y, distMin);
+  for (const e of empresasAtivas) marcarOcupado(ocupado, cols, rows, e.x, e.y, distMin);
+  return ocupado;
+}
+
+/** Varre anéis crescentes de Chebyshev a partir de base e escolhe uma célula livre aleatória no primeiro anel disponível. */
+function buscarEmAneis(
+  g: GradeMundo,
+  ocupado: Uint8Array,
+  base: { x: number; y: number },
+  raioMax: number,
+  terrenoOk: (idx: number) => boolean
+): { x: number; y: number } | null {
+  const { cols, rows } = g;
+  const cx0 = Math.min(cols - 1, Math.max(0, Math.floor(base.x * cols)));
+  const cy0 = Math.min(rows - 1, Math.max(0, Math.floor(base.y * rows)));
+  const candidatas: number[] = [];
+  for (let r = 0; r <= raioMax; r++) {
+    if (r === 0) {
+      const idx = cy0 * cols + cx0;
+      if (!ocupado[idx] && terrenoOk(idx)) candidatas.push(idx);
+    } else {
+      const yTop = cy0 - r;
+      const yBot = cy0 + r;
+      const xLeft = cx0 - r;
+      const xRight = cx0 + r;
+      const xIni = Math.max(0, xLeft);
+      const xFim = Math.min(cols - 1, xRight);
+      if (yTop >= 0 && yTop < rows) {
+        const off = yTop * cols;
+        for (let tx = xIni; tx <= xFim; tx++) {
+          const idx = off + tx;
+          if (!ocupado[idx] && terrenoOk(idx)) candidatas.push(idx);
+        }
+      }
+      if (yBot >= 0 && yBot < rows) {
+        const off = yBot * cols;
+        for (let tx = xIni; tx <= xFim; tx++) {
+          const idx = off + tx;
+          if (!ocupado[idx] && terrenoOk(idx)) candidatas.push(idx);
+        }
+      }
+      const yIni = Math.max(0, yTop + 1);
+      const yFim = Math.min(rows - 1, yBot - 1);
+      if (xLeft >= 0 && xLeft < cols) {
+        for (let ty = yIni; ty <= yFim; ty++) {
+          const idx = ty * cols + xLeft;
+          if (!ocupado[idx] && terrenoOk(idx)) candidatas.push(idx);
+        }
+      }
+      if (xRight >= 0 && xRight < cols) {
+        for (let ty = yIni; ty <= yFim; ty++) {
+          const idx = ty * cols + xRight;
+          if (!ocupado[idx] && terrenoOk(idx)) candidatas.push(idx);
+        }
+      }
+    }
+    if (candidatas.length > 0) {
+      const esc = candidatas[Math.floor(aleatorio() * candidatas.length)];
+      const tx = esc % cols;
+      const ty = Math.floor(esc / cols);
+      // Pequeno desvio aleatório (±0,3 célula), mantendo o ponto dentro da célula escolhida
+      return {
+        x: (tx + 0.5 + (aleatorio() - 0.5) * 0.6) / cols,
+        y: (ty + 0.5 + (aleatorio() - 0.5) * 0.6) / rows,
+      };
+    }
+  }
+  return null;
+}
+
+/** Fallback legado (10 sorteios + noTerreno), usado só se o mapa inteiro estiver lotado até distMin = 1,5. */
+function posicaoNovaCasaLegada(
+  estado: EstadoSimulacao,
+  base: { x: number; y: number },
+  casas: { x: number; y: number }[],
+  empresasAtivas: { x: number; y: number }[],
+  denso: boolean
+): { x: number; y: number } {
   let melhor = { x: base.x, y: base.y };
   let melhorD = -1;
-  const f = denso ? 0.3 : 1; // favela: barracos colados uns nos outros
+  const f = denso ? 0.3 : 1;
   for (let t = 0; t < 10; t++) {
     const x = limitar(base.x + (aleatorio() - 0.5) * 0.12 * f, 0.1, 0.9);
     const y = limitar(base.y + (aleatorio() - 0.5) * 0.1 * f, 0.1, 0.9);
-    let d = Math.hypot(x - 0.5, (y - 0.5) * 1.2) < 0.08 ? 0 : 1; // praça central livre
+    let d = Math.hypot(x - 0.5, (y - 0.5) * 1.2) < 0.08 ? 0 : 1;
     for (const o of casas) d = Math.min(d, Math.hypot(x - o.x, y - o.y));
-    for (const e of estado.empresas) if (e.ativa) d = Math.min(d, Math.hypot(x - e.x, y - e.y) * 0.8);
+    for (const e of empresasAtivas) d = Math.min(d, Math.hypot(x - e.x, y - e.y) * 0.8);
     if (d > melhorD) {
       melhorD = d;
       melhor = { x, y };
     }
   }
   return noTerreno(estado, melhor);
+}
+
+/** Encontra posição livre em anéis (primeiro grama, depois clareira em areia/floresta, reduzindo distMin até 1,5). */
+function acharPosicaoCasa(
+  estado: EstadoSimulacao,
+  g: GradeMundo,
+  base: { x: number; y: number },
+  casas: { x: number; y: number }[],
+  empresasAtivas: { x: number; y: number }[],
+  denso: boolean,
+  gradeInicial?: Uint8Array,
+  bufferFallback?: Uint8Array
+): { x: number; y: number } {
+  const RAIO_BUSCA_MAX = Math.max(g.cols, g.rows);
+  const valida = mapaDeLugar(g, 'casa');
+  const ehGramaValida = (idx: number) => valida.alvo[idx] === idx;
+  const ehClareira = (idx: number) => {
+    const t = g.terreno[idx];
+    return t === T.GRAMA || t === T.AREIA || t === T.FLORESTA;
+  };
+  const distInicial = denso ? DIST_MIN_BARRACO : DIST_MIN_CASA;
+  const distancias: number[] = [];
+  for (let d = distInicial; d > 1.5; d -= 1) distancias.push(d);
+  distancias.push(1.5);
+
+  let buf = bufferFallback;
+  for (let i = 0; i < distancias.length; i++) {
+    const d = distancias[i];
+    const ocupado =
+      i === 0 && gradeInicial
+        ? gradeInicial
+        : (buf = montarGradeOcupacao(g.cols, g.rows, casas, empresasAtivas, d, buf));
+    const emGrama = buscarEmAneis(g, ocupado, base, RAIO_BUSCA_MAX, ehGramaValida);
+    if (emGrama) return emGrama;
+    const emClareira = buscarEmAneis(g, ocupado, base, RAIO_BUSCA_MAX, ehClareira);
+    if (emClareira) return emClareira;
+  }
+  return posicaoNovaCasaLegada(estado, base, casas, empresasAtivas, denso);
+}
+
+function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }, denso = false): { x: number; y: number } {
+  const g = lerGrade(estado.mapa);
+  const casas = estado.casas ?? [];
+  const barracos = denso ? casas.filter(ehBarracoCasa) : [];
+  const base =
+    ref ??
+    (denso && barracos.length >= 3 && aleatorio() < 0.7
+      ? pick(barracos)
+      : casas.length > 0
+        ? pick(casas)
+        : { x: 0.5, y: 0.5 });
+  const empresasAtivas = estado.empresas.filter((e) => e.ativa);
+  return acharPosicaoCasa(estado, g, base, casas, empresasAtivas, denso);
+}
+
+/**
+ * Migração única para saves antigos: percorre as casas por ordem de id e recoloca
+ * qualquer uma que esteja a menos de distMin de uma casa anterior ou empresa ativa,
+ * atualizando homeX/homeY de todos os moradores. Devolve quantas casas foram movidas.
+ */
+export function espalharCasasSobrepostas(estado: EstadoSimulacao): number {
+  if (estado.casasEspalhadas) return 0;
+  const casas = estado.casas ?? [];
+  if (casas.length === 0) {
+    estado.casasEspalhadas = true;
+    return 0;
+  }
+  const g = lerGrade(estado.mapa);
+  const { cols, rows } = g;
+  const empresasAtivas = estado.empresas.filter((e) => e.ativa);
+  const cidadaosPorId = new Map<number, Cidadao>(estado.cidadaos.map((c) => [c.id, c]));
+  const ordenadas = [...casas].sort((a, b) => a.id - b.id);
+
+  // Grades incrementais para evitar remontar a cada casa quando a distância padrão já tem vaga
+  const ocupadoCasa = montarGradeOcupacao(cols, rows, [], empresasAtivas, DIST_MIN_CASA);
+  const ocupadoBarraco = montarGradeOcupacao(cols, rows, [], empresasAtivas, DIST_MIN_BARRACO);
+  const bufferFallback = new Uint8Array(cols * rows);
+
+  const fixas: Casa[] = [];
+  let movidas = 0;
+
+  for (const h of ordenadas) {
+    const denso = ehBarracoCasa(h);
+    const distMin = denso ? DIST_MIN_BARRACO : DIST_MIN_CASA;
+    const d2Min = distMin * distMin;
+    let sobreposta = false;
+    for (const o of fixas) {
+      const dx = (h.x - o.x) * cols;
+      const dy = (h.y - o.y) * rows;
+      if (dx * dx + dy * dy < d2Min) {
+        sobreposta = true;
+        break;
+      }
+    }
+    if (!sobreposta) {
+      for (const e of empresasAtivas) {
+        const dx = (h.x - e.x) * cols;
+        const dy = (h.y - e.y) * rows;
+        if (dx * dx + dy * dy < d2Min) {
+          sobreposta = true;
+          break;
+        }
+      }
+    }
+    if (sobreposta) {
+      const novo = acharPosicaoCasa(
+        estado,
+        g,
+        { x: h.x, y: h.y },
+        fixas,
+        empresasAtivas,
+        denso,
+        denso ? ocupadoBarraco : ocupadoCasa,
+        bufferFallback
+      );
+      h.x = novo.x;
+      h.y = novo.y;
+      for (const mid of h.moradoresIds) {
+        const c = cidadaosPorId.get(mid);
+        if (!c) continue;
+        c.homeX = h.x;
+        c.homeY = h.y;
+      }
+      movidas++;
+    }
+    fixas.push(h);
+    marcarOcupado(ocupadoCasa, cols, rows, h.x, h.y, DIST_MIN_CASA);
+    marcarOcupado(ocupadoBarraco, cols, rows, h.x, h.y, DIST_MIN_BARRACO);
+  }
+
+  estado.casasEspalhadas = true;
+  return movidas;
 }
 
 function sairDaCasa(c: Cidadao, porId: Map<number, Casa>): void {
@@ -6815,7 +7136,7 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
     candidatos.push({ c, emp, ganhoDia: salDia * ganhoFrac, hPe: pe.horas, hBus: bus.horas });
   }
   candidatos.sort((a, b) => b.ganhoDia - a.ganhoDia);
-  const linhas = new Map<string, LinhaOnibus & { n: number }>();
+  const grupos = new Map<string, { transportadoraId: number; donoId: number; dx: number; dy: number; paradas: { x: number; y: number }[] }>();
   let demandaSemLugar = 0;
   for (const cand of candidatos) {
     const t = porPreco.find((tt) => (lugares.get(tt.id) ?? 0) >= 1);
@@ -6845,33 +7166,134 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
     fr.receitaOnibusMes = (fr.receitaOnibusMes ?? 0) + passagemDia;
     fr.horasPeOnibusMes = (fr.horasPeOnibusMes ?? 0) + cand.hPe;
     fr.horasBusMes = (fr.horasBusMes ?? 0) + cand.hBus;
-    // linha: do bairro dos passageiros até o trabalho (um ônibus por linha no desenho)
+    // linha: casas dos passageiros até o trabalho (um ônibus por linha no desenho)
     const chave = `${t.id}>${cand.emp.id}`;
-    const l = linhas.get(chave);
-    if (l) {
-      l.ox += cand.c.homeX;
-      l.oy += cand.c.homeY;
-      l.n += 1;
-      l.passageiros += 1;
+    const g = grupos.get(chave);
+    const casa = { x: cand.c.homeX, y: cand.c.homeY };
+    if (g) {
+      g.paradas.push(casa);
     } else {
-      const mots = motOnibus.get(t.id) ?? [];
-      linhas.set(chave, {
+      grupos.set(chave, {
         transportadoraId: t.id,
-        motoristaId: mots[linhas.size % Math.max(1, mots.length)] ?? t.donoId,
-        ox: cand.c.homeX,
-        oy: cand.c.homeY,
+        donoId: t.donoId,
         dx: cand.emp.x,
         dy: cand.emp.y,
-        passageiros: 1,
-        n: 1,
+        paradas: [casa],
       });
     }
   }
   fr.demandaOnibusMes = (fr.demandaOnibusMes ?? 0) + demandaSemLugar;
-  fr.linhasHoje = [...linhas.values()]
+
+  // ordena as paradas começando pela mais distante do trabalho e seguindo pelo vizinho mais próximo
+  const ordenarParadas = (pontos: { x: number; y: number }[], dx: number, dy: number): { x: number; y: number }[] => {
+    if (pontos.length <= 1) return [...pontos];
+    const restantes = [...pontos];
+    let idxIni = 0;
+    let maiorD2 = -1;
+    for (let i = 0; i < restantes.length; i++) {
+      const d2 = (restantes[i].x - dx) ** 2 + (restantes[i].y - dy) ** 2;
+      if (d2 > maiorD2) {
+        maiorD2 = d2;
+        idxIni = i;
+      }
+    }
+    const ord: { x: number; y: number }[] = [restantes.splice(idxIni, 1)[0]];
+    while (restantes.length > 0) {
+      const atual = ord[ord.length - 1];
+      let idxProx = 0;
+      let menorD2 = Infinity;
+      for (let i = 0; i < restantes.length; i++) {
+        const d2 = (restantes[i].x - atual.x) ** 2 + (restantes[i].y - atual.y) ** 2;
+        if (d2 < menorD2) {
+          menorD2 = d2;
+          idxProx = i;
+        }
+      }
+      ord.push(restantes.splice(idxProx, 1)[0]);
+    }
+    return ord;
+  };
+
+  const diagonal = (pontos: { x: number; y: number }[]): number => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pontos) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    return Math.hypot(maxX - minX, maxY - minY);
+  };
+
+  // divide a linha por setor angular em volta do trabalho se passar da lotação ou ficar espalhada demais
+  const capOnibus = R.transporte.onibus.passageirosDia;
+  const maxDiag = 0.35;
+  const maxArco = Math.PI * 0.65;
+  const dividirGrupo = (pontos: { x: number; y: number }[], dx: number, dy: number): { x: number; y: number }[][] => {
+    if (pontos.length <= 1) return [pontos];
+    const diag = diagonal(pontos);
+    const angs = pontos.map((p) => Math.atan2(p.y - dy, p.x - dx)).sort((a, b) => a - b);
+    let maiorVao = angs[0] + Math.PI * 2 - angs[angs.length - 1];
+    for (let i = 1; i < angs.length; i++) {
+      const vao = angs[i] - angs[i - 1];
+      if (vao > maiorVao) maiorVao = vao;
+    }
+    const arco = Math.PI * 2 - maiorVao;
+    if (pontos.length <= capOnibus && diag <= maxDiag && !(arco > maxArco && diag > 0.15)) {
+      return [pontos];
+    }
+    const numSetores = Math.max(4, Math.ceil(pontos.length / capOnibus));
+    const setores: { x: number; y: number }[][] = Array.from({ length: numSetores }, () => []);
+    for (const p of pontos) {
+      const a = Math.atan2(p.y - dy, p.x - dx) + Math.PI; // [0, 2π]
+      const s = Math.min(numSetores - 1, Math.floor((a / (Math.PI * 2)) * numSetores));
+      setores[s].push(p);
+    }
+    const lotes: { x: number; y: number }[][] = [];
+    for (const setor of setores) {
+      if (setor.length === 0) continue;
+      const diagSetor = diagonal(setor);
+      const partesCap = Math.ceil(setor.length / capOnibus);
+      const partesDist = diagSetor > maxDiag ? Math.ceil(diagSetor / maxDiag) : 1;
+      const partes = Math.min(setor.length, Math.max(partesCap, partesDist));
+      if (partes <= 1) {
+        lotes.push(setor);
+      } else {
+        // agrupa por distância ao trabalho para não misturar ponta perto com ponta longe
+        setor.sort((a, b) => ((b.x - dx) ** 2 + (b.y - dy) ** 2) - ((a.x - dx) ** 2 + (a.y - dy) ** 2));
+        const tam = Math.ceil(setor.length / partes);
+        for (let i = 0; i < setor.length; i += tam) lotes.push(setor.slice(i, i + tam));
+      }
+    }
+    return lotes;
+  };
+
+  const linhasLista: LinhaOnibus[] = [];
+  for (const g of grupos.values()) {
+    const mots = motOnibus.get(g.transportadoraId) ?? [];
+    for (const lote of dividirGrupo(g.paradas, g.dx, g.dy)) {
+      const paradas = ordenarParadas(lote, g.dx, g.dy);
+      let sx = 0;
+      let sy = 0;
+      for (const p of paradas) {
+        sx += p.x;
+        sy += p.y;
+      }
+      linhasLista.push({
+        transportadoraId: g.transportadoraId,
+        motoristaId: mots[linhasLista.length % Math.max(1, mots.length)] ?? g.donoId,
+        ox: sx / paradas.length,
+        oy: sy / paradas.length,
+        dx: g.dx,
+        dy: g.dy,
+        passageiros: paradas.length,
+        paradas,
+      });
+    }
+  }
+  fr.linhasHoje = linhasLista
     .sort((a, b) => b.passageiros - a.passageiros)
-    .slice(0, 14)
-    .map(({ n, ...l }) => ({ ...l, ox: l.ox / n, oy: l.oy / n }));
+    .slice(0, 14);
 }
 
 /** Virada do mês dos ônibus: compra ônibus quando sobra passageiro sem lugar, vende quando roda vazio. */
@@ -7944,7 +8366,7 @@ function executarUmDiaMutavel(
   // + manuseio do comerciante + margem mínima + imposto do varejo
   const aliquotaVarejo = Math.max(0, estado.aliquotaImposto) / 100;
   estado.custoReposicaoVarejo = Number(
-    ((estado.precoMedioAtacado + 0.36 * indiceMonetario) * 1.02 * (1 + aliquotaVarejo)).toFixed(2)
+    ((estado.precoMedioAtacado + (0.36 / R.economia.fatorProdutividadeComida) * indiceMonetario) * 1.02 * (1 + aliquotaVarejo)).toFixed(2)
   );
   const viabilidadeAlvo = calcularViabilidadeCongelamento(estado, estado.custoReposicaoVarejo);
   const viabilidadeAnterior = estado.viabilidadeProducao ?? 1;
@@ -8885,8 +9307,11 @@ function executarUmDiaMutavel(
       const corte = 0.10 + Math.min(0.10, (1 - selRate) * 0.12);
       novoMargem = Math.max(0.02, (1 + curM) * (1 - corte) - 1);
       if (of.empresa) {
+        const ehComidaElo1 = of.tipo === 'graos' || of.tipo === 'peixe';
+        const pisoElo1 = (ehComidaElo1 ? 1.45 / R.economia.fatorProdutividadeComida : 1.45) * indiceMonetario;
+        const refTrabalho = ehComidaElo1 ? custoTrabalhoComida : custoTrabalhoElo1;
         of.empresa.custoUnitario = Number(
-          Math.max(1.45 * indiceMonetario, of.empresa.custoUnitario * 0.90 + custoTrabalhoElo1 * 0.10).toFixed(2)
+          Math.max(pisoElo1, of.empresa.custoUnitario * 0.90 + refTrabalho * 0.10).toFixed(2)
         );
       }
     }
@@ -8983,13 +9408,33 @@ function executarUmDiaMutavel(
     imposto: number;
   }
 
+  // Elo 3 buyers: Mercado companies + autonomous Comerciantes
+  const lojasEmpresas = empresasAtivas.filter((e) => e.ativa && vivosById.has(e.donoId) && e.setor === 'mercado');
+  const lojistasAutonomos = vivos.filter(
+    (c) => c.profissao === 'comerciante' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
+  );
+  const numVendedoresVarejo = Math.max(1, lojasEmpresas.length + lojistasAutonomos.length);
+  const demandaPorLojaDia = vivos.length / numVendedoresVarejo;
+
   const ofertasPadarias: OfertaElo2[] = [];
   const ofertasFabricas: OfertaElo2[] = [];
   const ofertasLuxo: OfertaElo2[] = [];
 
   for (const emp of empresasElo2) {
     if (emp.estoqueProduto < 1) continue;
-    const calc = calcularPrecoComImposto(emp.custoUnitario, emp.margemLucro, aliquotaAtacado(estado));
+    // Padaria já inclui folha e pró-labore em custoMaoObraUnit; soma só juros e custoAdminMensal
+    const custoOferta =
+      emp.setor === 'padaria'
+        ? emp.custoUnitario +
+          custoFixoPorUnidade(
+            estado,
+            emp,
+            Math.max(emp.vendasMediaDia ?? 0, 0.5 * demandaPorLojaDia, 1),
+            vivosById,
+            false
+          )
+        : emp.custoUnitario;
+    const calc = calcularPrecoComImposto(custoOferta, emp.margemLucro, aliquotaAtacado(estado));
     const entry: OfertaElo2 = {
       empresa: emp,
       setor: emp.setor,
@@ -9009,14 +9454,6 @@ function executarUmDiaMutavel(
   let somaAtacadoValor = 0;
   let somaAtacadoUn = 0;
 
-  // Elo 3 buyers: Mercado companies + autonomous Comerciantes
-  const lojasEmpresas = empresasAtivas.filter((e) => e.ativa && vivosById.has(e.donoId) && e.setor === 'mercado');
-  const lojistasAutonomos = vivos.filter(
-    (c) => c.profissao === 'comerciante' && c.empresaId === null && c.cargo === 'Autônomo' && c.idadeDias >= 16 * 365
-  );
-  const numVendedoresVarejo = Math.max(1, lojasEmpresas.length + lojistasAutonomos.length);
-  const demandaPorLojaDia = vivos.length / numVendedoresVarejo;
-
   // Order Food from Padarias
   for (const loja of lojasEmpresas) {
     const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
@@ -9030,7 +9467,8 @@ function executarUmDiaMutavel(
         const of = ofertasPadarias.find((o) => {
           if (o.estoqueRestante < 1 || loja.caixa < o.precoVenda) return false;
           // Custo real dessa unidade na prateleira (manuseio + margem mínima + imposto do varejo)
-          const custoNaPrateleira = (o.precoVenda + 0.38 * indiceMonetario) * 1.02 * (1 + aliquotaVarejo);
+          const manuseioLoja = (0.38 / R.economia.fatorProdutividadeComida) * indiceMonetario;
+          const custoNaPrateleira = (o.precoVenda + manuseioLoja) * 1.02 * (1 + aliquotaVarejo);
           if (
             estado.congelamentoAtivo &&
             custoNaPrateleira > estado.precoTeto &&
@@ -9043,7 +9481,7 @@ function executarUmDiaMutavel(
 
         loja.caixa -= of.precoVenda;
         loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + of.precoVenda;
-        const custoComManuseio = of.precoVenda + 0.38 * indiceMonetario;
+        const custoComManuseio = of.precoVenda + (0.38 / R.economia.fatorProdutividadeComida) * indiceMonetario;
         loja.custoUnitario = atualizarCustoMedio(loja.estoqueProduto, loja.custoUnitario, 1, custoComManuseio);
         enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, loja, 'estoqueProduto', of.empresa.id);
 
@@ -9147,7 +9585,7 @@ function executarUmDiaMutavel(
     for (let k = 0; k < precisa; k++) {
       const of = ofertasPadarias.find((o) => {
         if (o.estoqueRestante < 1 || com.dinheiro < o.precoVenda + estado.precoMedioComida) return false;
-        const custoNaPrateleira = (o.precoVenda + 0.34 * indiceMonetario) * 1.02 * (1 + aliquotaVarejo);
+        const custoNaPrateleira = (o.precoVenda + (0.34 / R.economia.fatorProdutividadeComida) * indiceMonetario) * 1.02 * (1 + aliquotaVarejo);
         if (
           estado.congelamentoAtivo &&
           custoNaPrateleira > estado.precoTeto &&
@@ -9160,7 +9598,7 @@ function executarUmDiaMutavel(
 
       com.dinheiro -= of.precoVenda;
       com.totalGasto += of.precoVenda;
-      const custoComManuseio = of.precoVenda + 0.34 * indiceMonetario;
+      const custoComManuseio = of.precoVenda + (0.34 / R.economia.fatorProdutividadeComida) * indiceMonetario;
       com.custoLojaComida = atualizarCustoMedio(com.estoqueLojaComida, com.custoLojaComida, 1, custoComManuseio);
       enviarCarga(estado, 'comida', 1, of.empresa.x, of.empresa.y, com, 'estoqueLojaComida', of.empresa.id);
 
@@ -9274,7 +9712,10 @@ function executarUmDiaMutavel(
     if (loja.estoqueProduto < 1) continue;
     const dono = vivosById.get(loja.donoId);
     if (!dono) continue;
-    const calc = calcularPrecoComImposto(loja.custoUnitario, loja.margemLucro, estado.aliquotaImposto);
+    const vendasEspLoja = Math.max(loja.vendasMediaDia ?? 0, 0.5 * demandaPorLojaDia, 1);
+    const custoTotalLoja =
+      loja.custoUnitario + custoFixoPorUnidade(estado, loja, vendasEspLoja, vivosById, true);
+    const calc = calcularPrecoComImposto(custoTotalLoja, loja.margemLucro, estado.aliquotaImposto);
     const precoFinal = estado.congelamentoAtivo ? Math.min(calc.precoVenda, estado.precoTeto) : calc.precoVenda;
     const taxa = Math.max(0, estado.aliquotaImposto / 100);
     const baseFinal = precoFinal / (1 + taxa);
@@ -9542,7 +9983,10 @@ function executarUmDiaMutavel(
       ? compradores.reduce((s, cp) => s + Math.max(cp.agente.preco_aceitavel, cp.agente.dinheiro * 0.30), 0) /
         compradores.length
       : estado.precoMedioComida;
-  const custoReposicaoVarejo = Math.max(3.50 * indiceMonetario, estado.precoMedioAtacado || 3.65 * indiceMonetario);
+  const custoReposicaoVarejo = Math.max(
+    (3.50 / R.economia.fatorProdutividadeComida) * indiceMonetario,
+    estado.precoMedioAtacado || (3.65 / R.economia.fatorProdutividadeComida) * indiceMonetario
+  );
 
   for (const v of vendedoresVarejo) {
     const vendido = v.estoqueInicial - v.estoqueRestante;
@@ -11101,7 +11545,6 @@ function executarUmDiaMutavel(
 
     // Competitive Startup Creation across all 3 stages
     const ativasAgora = estado.empresas.filter((e) => e.ativa);
-    const maxEmpresas = Math.max(10, Math.round(vivos.length * 0.18));
     const haGiganteCaro = ativasAgora.some((e) => e.funcionariosIds.length >= 4 || e.margemLucro >= 0.35);
 
     // Crédito barato = mais tentativas de abrir negócio por mês (e mundos maiores têm mais empreendedores)
@@ -11109,12 +11552,9 @@ function executarUmDiaMutavel(
     const tentativasAbertura = Math.max(1, Math.round(escalaMundo(estado) * (1 + 2 * creditoFacil)));
     for (let tentativa = 0; tentativa < tentativasAbertura; tentativa++) {
     if (
-      estado.empresas.filter((e) => e.ativa).length < maxEmpresas &&
       aleatorio() >= pressaoFiscal &&
       !(estado.modoJogo === 'sobrevivencia' && estado.dia < 90)
     ) {
-      const podeAbrirMina =
-        ativasAgora.filter((e) => e.setor === 'mina').length < Math.max(1, Math.round(vivos.length / 40));
       const empreendedores = vivos
         .filter(
           (c) =>
@@ -11122,7 +11562,6 @@ function executarUmDiaMutavel(
             c.cargo !== 'Político' &&
             c.cargo !== 'Servidor Público' &&
             (c.empresaId === null || (haGiganteCaro && c.habilidade >= 58)) &&
-            (c.profissao !== 'garimpeiro' || podeAbrirMina) &&
             c.ambicao >= 56 &&
             c.dinheiro + (c.poupanca || 0) >= 65 &&
             c.idadeDias >= 18 * 365
@@ -11131,64 +11570,55 @@ function executarUmDiaMutavel(
 
       if (empreendedores.length > 0 && aleatorio() < (haGiganteCaro ? 0.72 : 0.48)) {
         const dono = empreendedores[0];
-        // O empreendedor olha o mercado antes de abrir: não entra em setor saturado
-        // (estoque encalhado ou empresas demais para a população). Antes quase todo mundo abria padaria.
+        // O empreendedor olha o mercado antes de abrir: não entra em setor com estoque encalhado
+        // nem em setores sem demanda mínima de viabilidade (sem teto arbitrário de quantidade).
         const ativasHoje = estado.empresas.filter((e) => e.ativa);
         const doSetor = (st: SetorEmpresa) => ativasHoje.filter((e) => e.setor === st);
         const encalheMedio = (st: SetorEmpresa) => {
           const fs = doSetor(st);
           return fs.length > 0 ? fs.reduce((s2, e) => s2 + e.encalheDias, 0) / fs.length : 0;
         };
-        const maxPorSetor: Record<SetorEmpresa, number> = {
-          padaria: Math.max(1, Math.round(vivos.length / 20)),
-          mercado: Math.max(2, Math.round(vivos.length / 12)),
-          fazenda_avancada: Math.max(1, Math.round(vivos.length / 25)),
-          mina: Math.max(1, Math.round(vivos.length / 40)),
-          madeireira: Math.max(1, Math.round(vivos.length / 40)),
-          fabrica: Math.max(1, Math.round(vivos.length / 30)),
-          marcenaria: Math.max(1, Math.round(vivos.length / 35)),
-          luxo: Math.max(1, Math.round(vivos.length / 45)),
-          construtora: Math.max(1, Math.round(vivos.length / 30)),
-          servicos: Math.max(1, Math.round(vivos.length / 25)),
-          restaurante: Math.max(1, Math.round(vivos.length / 30)),
-          // só abre transportadora quando há carga de sobra indo a pé
+        const setorViavel: Record<SetorEmpresa, boolean> = {
+          padaria: true,
+          mercado: true,
+          fazenda_avancada: true,
+          mina: true,
+          madeireira: true,
+          fabrica: true,
+          marcenaria: true,
+          luxo: true,
+          construtora: true,
+          servicos: true,
+          restaurante: true,
+          // só abre transportadora quando há carga de sobra indo a pé ou fila de ônibus
           transportadora:
             (estado.frete?.unPeUltimoMes ?? 0) >= 120 ||
             (estado.frete?.ocupacaoUltimoMes ?? 0) > 0.9 ||
-            (estado.frete?.demandaOnibusUltimoMes ?? 0) / 30 >= 6
-              ? Math.max(1, Math.round(vivos.length / 50))
-              : 0,
-          usina: 0, // usina só abre pelo investimento próprio (executarInvestimentoUsina) ou pelo Estado
+            (estado.frete?.demandaOnibusUltimoMes ?? 0) / 30 >= 6,
+          usina: false, // usina só abre pelo investimento próprio (executarInvestimentoUsina) ou pelo Estado
           // posto abre quando a ilha tem carros que precisam de combustível
-          posto: (estado.carros?.frota ?? 0) >= 20 ? Math.max(1, Math.round((estado.carros?.frota ?? 0) / 40)) : 0,
-          // concessionária abre quando a ilha já roda com carros, caminhões e vans (e há quem compre mais)
-          concessionaria:
-            frotaVeiculos(estado) >= R.empresas.concessionaria.frotaParaAbrir
-              ? Math.max(1, Math.round(frotaVeiculos(estado) / R.empresas.concessionaria.veiculosPorConcessionaria))
-              : 0,
-          // exportadora abre quando a ilha tem o que vender para fora
-          // (só quando a comissão sobre o comércio exterior do mês paga pelo menos uma equipe)
-          exportadora: exportadoraViavel(estado, ativasHoje)
-            ? Math.max(1, Math.round(vivos.length / R.empresas.exportadora.habitantesPorExportadora))
-            : 0,
+          posto: (estado.carros?.frota ?? 0) >= 20,
+          // concessionária abre quando a ilha já roda com carros, caminhões e vans
+          concessionaria: frotaVeiculos(estado) >= R.empresas.concessionaria.frotaParaAbrir,
+          // exportadora abre quando a comissão sobre o comércio exterior paga pelo menos uma equipe
+          exportadora: exportadoraViavel(estado, ativasHoje),
+          // o motor bancário usa cofre único (estado.reservaBanco), então só abre se não houver banco ativo
           banco:
-            estado.modoJogo === 'sobrevivencia'
-              ? 0
-              : doSetor('padaria').length > 0 && doSetor('mercado').length > 0
-                ? 1
-                : 0,
-          bar: 0, // lazer e mídia abrem na lógica de demanda de lazer em executarLazer
-          teatro: 0,
-          jornal: 0,
-          radio: 0,
+            estado.modoJogo !== 'sobrevivencia' &&
+            doSetor('banco').length === 0 &&
+            doSetor('padaria').length > 0 &&
+            doSetor('mercado').length > 0,
+          bar: false, // lazer e mídia abrem na lógica de demanda de lazer em executarLazer
+          teatro: false,
+          jornal: false,
+          radio: false,
         };
         const setorLivre = (st: SetorEmpresa) =>
-          doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
-        // Quem vive da pesca abre um porto (se o mar comporta e o armazém dos portos não está encalhado)
+          setorViavel[st] && encalheMedio(st) < 8;
+        // Quem vive da pesca abre um porto (se o armazém dos portos não está encalhado)
         const portosHoje = ativasHoje.filter((e) => e.porto);
         const portoLivre =
           dono.profissao === 'pescador' &&
-          portosHoje.length < Math.max(1, Math.round(vivos.length / 50)) &&
           (portosHoje.length === 0 || portosHoje.reduce((s2, e) => s2 + e.encalheDias, 0) / portosHoje.length < 8);
         const preferidos: SetorEmpresa[] =
           dono.profissao === 'pescador'
@@ -11203,15 +11633,24 @@ function executarUmDiaMutavel(
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         // Cadeia que falta (a ilha tem carros mas nenhuma concessionária, tem comércio mas nenhuma exportadora): passa na frente
-        const faltando = (st: SetorEmpresa) => maxPorSetor[st] > 0 && doSetor(st).length === 0;
+        const faltando = (st: SetorEmpresa) => setorViavel[st] && doSetor(st).length === 0;
         if (!escassezReal) preferidos.sort((a, b) => Number(faltando(b)) - Number(faltando(a)));
         const abrirPorto = dono.profissao === 'pescador';
-        const setores = abrirPorto ? (portoLivre ? preferidos : []) : preferidos.filter(setorLivre);
-        if (setores.length === 0) continue; // mercado saturado: ninguém abre negócio novo
-        // Usa a poupança para montar o negócio
-        if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
-        const setor = dono.dinheiro >= 150 && !(faltando(setores[0]) && aleatorio() < 0.6) ? pick(setores) : setores[0];
+        // Só considera setores cujo custo de abertura cabe em dinheiro + poupança + crédito disponível
+        const recursosDono = dono.dinheiro + (dono.poupanca || 0);
+        const creditoDisp = capacidadeEmprestimo(estado);
+        const cabeNoCapital = (st: SetorEmpresa) => {
+          const custoSt = perfilSetor(abrirPorto ? 'porto' : st).custoAbertura;
+          return st === 'banco'
+            ? recursosDono >= custoSt + 30
+            : recursosDono + creditoDisp >= custoSt;
+        };
+        const setores = (abrirPorto ? (portoLivre ? preferidos : []) : preferidos.filter(setorLivre)).filter(cabeNoCapital);
+        if (setores.length === 0) continue; // sem setor viável ou sem capital/crédito suficiente
+        const setor = recursosDono >= 150 && !(faltando(setores[0]) && aleatorio() < 0.6) ? pick(setores) : setores[0];
         const custo = perfilSetor(abrirPorto ? 'porto' : setor).custoAbertura;
+        // Usa a poupança para montar o negócio
+        if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, Math.max(260, custo + 30 - dono.dinheiro)));
 
         let capProprio = 0;
         let emprestimo = 0;
@@ -12164,11 +12603,40 @@ function executarUmDiaMutavel(
   estado.creditoBancarioTotal = Number(
     (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado)).toFixed(2)
   );
+  // Atualiza média móvel de vendas diárias (fator 0,1) para rateio de custos fixos
+  for (const e of estado.empresas) {
+    if (!e.ativa) continue;
+    e.vendasMediaDia =
+      e.vendasMediaDia === undefined
+        ? e.vendasDia
+        : Number((e.vendasMediaDia * 0.9 + e.vendasDia * 0.1).toFixed(3));
+  }
   estado.precoMedioComida = Number(avgPrice.toFixed(2));
   estado.volumeComidaNegociada = totalUnidadesNegociadas;
   atualizarInflacaoECopom(estado, avgPrice);
   estado.escassezUltimaRodada = compradoresSemComida;
   estado.compradoresUltimaRodada = compradores.length;
+
+  // Instrumentação mensal para acompanhar preços, abertura/falência e juros
+  if (estado.dia > 0 && estado.dia % 30 === 0) {
+    const porSetor: Record<string, number> = {};
+    for (const e of estado.empresas) {
+      if (e.ativa) porSetor[e.setor] = (porSetor[e.setor] ?? 0) + 1;
+    }
+    const setoresStr = Object.entries(porSetor)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v}`)
+      .join(' ');
+    const salRef = estado.salarioMedioMensal > 0 ? estado.salarioMedioMensal : estado.salarioMedioPrivado;
+    const pctComida = salRef > 0 ? ((estado.precoMedioComida * 30) / salRef) * 100 : 0;
+    const abertasMes = Math.max(0, estado.nextEmpresaId - (estado.diagNextEmpresaIdMes ?? estado.nextEmpresaId));
+    const falidasMes = Math.max(0, estado.falencias - (estado.diagFalenciasMes ?? estado.falencias));
+    estado.diagNextEmpresaIdMes = estado.nextEmpresaId;
+    estado.diagFalenciasMes = estado.falencias;
+    console.log(
+      `[Dia ${estado.dia}] comida=$${estado.precoMedioComida.toFixed(2)} (${pctComida.toFixed(1)}% sal) | abertas=${abertasMes} falidas=${falidasMes} | selic=${estado.selicAnualPct.toFixed(2)}% infl=${estado.inflacaoCurtaPct.toFixed(1)}% | setores: ${setoresStr || 'nenhum'}`
+    );
+  }
 
   if (registrarPontoHistorico) {
     estado.historico.push({
