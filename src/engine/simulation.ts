@@ -8326,7 +8326,7 @@ function executarUmDiaMutavel(
         c.profissao === 'fazendeiro' &&
         c.empresaId === null &&
         c.graos >= 2 &&
-        c.dinheiro < estado.precoMedioComida * 1.25
+        c.dinheiro < estado.precoMedioComida * R.varejo.compra.comeColheitaSeDinheiroAbaixo
       ) {
         c.graos -= 1;
         c.comida += 1;
@@ -8335,7 +8335,7 @@ function executarUmDiaMutavel(
         registrarGasto(estado, 'comida', estado.precoMedioGraos > 0 ? estado.precoMedioGraos : estado.precoMedioComida);
         continue;
       }
-      const querBuffer = estado.congelamentoAtivo && c.dinheiro > estado.precoTeto * 2.5 ? 2 : 1;
+      const querBuffer = estado.congelamentoAtivo && c.dinheiro > estado.precoTeto * R.varejo.compra.estocarSobCongelamentoSeDinheiro ? 2 : 1;
       compradores.push({ agente: c, desejado: querBuffer, comprou: 0 });
       c.foiAoMercadoHoje = true;
     }
@@ -8410,7 +8410,7 @@ function executarUmDiaMutavel(
         c.preco_aceitavel =
           preco > c.preco_aceitavel
             ? Number(preco.toFixed(2))
-            : Number((c.preco_aceitavel * 0.78 + preco * 0.22).toFixed(2));
+            : Number((c.preco_aceitavel * R.varejo.compra.memoriaPrecoAntigo + preco * R.varejo.compra.memoriaPrecoNovo).toFixed(2));
 
         registrarVendaVarejo(vend);
 
@@ -8499,9 +8499,9 @@ function executarUmDiaMutavel(
     const c = comp.agente;
     if (comp.comprou === 0) {
       compradoresSemComida += 1;
-      const tetoLanceIndiv = Math.max(12 * indiceMonetario * fatorCascataAtual, c.dinheiro * 0.65);
+      const tetoLanceIndiv = Math.max(R.varejo.compra.tetoLanceMinimo * indiceMonetario * fatorCascataAtual, c.dinheiro * R.varejo.compra.tetoLanceCarteira);
       c.preco_aceitavel = Number(
-        Math.min(tetoLanceIndiv, Math.max(c.preco_aceitavel * 1.08, c.dinheiro * 0.40)).toFixed(2)
+        Math.min(tetoLanceIndiv, Math.max(c.preco_aceitavel * R.varejo.compra.altaLanceSemComida, c.dinheiro * R.varejo.compra.lanceCarteiraSemComida)).toFixed(2)
       );
       c.ultimaAcao = `Não conseguiu comprar na loja · teto $${c.preco_aceitavel.toFixed(2)}`;
     } else {
@@ -8515,20 +8515,20 @@ function executarUmDiaMutavel(
   }
 
   // Update Elo 3 margins dynamically: excess shelf stock triggers aggressive -10% to -20% markdown!
-  const maxMargemElo3 = Math.min(2.10, 0.90 + Math.max(0, indiceMonetario - 1) * 0.55);
+  const maxMargemElo3 = Math.min(R.varejo.margem.margemTeto, R.varejo.margem.margemMaximaBase + Math.max(0, indiceMonetario - 1) * R.varejo.margem.margemMaximaInflacao);
   const mediaLance =
     compradores.length > 0
-      ? compradores.reduce((s, cp) => s + Math.max(cp.agente.preco_aceitavel, cp.agente.dinheiro * 0.30), 0) /
+      ? compradores.reduce((s, cp) => s + Math.max(cp.agente.preco_aceitavel, cp.agente.dinheiro * R.varejo.margem.lanceCarteiraMedio), 0) /
         compradores.length
       : estado.precoMedioComida;
-  const custoReposicaoVarejo = Math.max(3.50 * indiceMonetario, estado.precoMedioAtacado || 3.65 * indiceMonetario);
+  const custoReposicaoVarejo = Math.max(R.varejo.margem.reposicaoMinima * indiceMonetario, estado.precoMedioAtacado || R.varejo.margem.reposicaoPadrao * indiceMonetario);
 
   for (const v of vendedoresVarejo) {
     const vendido = v.estoqueInicial - v.estoqueRestante;
     const taxaVenda = vendido / Math.max(1, v.estoqueInicial);
     if (v.estoqueRestante === 0 && v.estoqueInicial > 0) {
-      const gapLance = mediaLance > v.precoVenda * 1.15 ? 0.09 : 0.04;
-      const boost = indiceMonetario > 1.15 ? Math.max(0.08, gapLance) : gapLance;
+      const gapLance = mediaLance > v.precoVenda * R.varejo.margem.lanceAcimaDoPreco ? R.varejo.margem.altaComLanceAlto : R.varejo.margem.altaNormal;
+      const boost = indiceMonetario > R.varejo.margem.indiceInflacaoAlta ? Math.max(R.varejo.margem.altaComInflacao, gapLance) : gapLance;
       if (v.empresa) {
         v.empresa.margemLucro = Number(Math.min(maxMargemElo3, v.empresa.margemLucro + boost).toFixed(3));
         v.empresa.encalheDias = Math.max(0, v.empresa.encalheDias - 1);
@@ -8536,10 +8536,10 @@ function executarUmDiaMutavel(
         v.agente.margemLucro = Number(Math.min(maxMargemElo3, v.agente.margemLucro + boost).toFixed(3));
         v.agente.ultimaAcao = `Esgotou prateleira (${v.estoqueInicial} un.)`;
       }
-    } else if (taxaVenda >= 0.55) {
+    } else if (taxaVenda >= R.varejo.margem.taxaVendaBoa) {
       // Healthy turnover: if buyers have higher post-print bids, adjust margin up smoothly toward monetary plateau
-      if (mediaLance > v.precoVenda * 1.25 && indiceMonetario > 1.12) {
-        const ajMon = 0.04;
+      if (mediaLance > v.precoVenda * R.varejo.margem.lanceMuitoAcima && indiceMonetario > R.varejo.margem.indiceAjusteMonetario) {
+        const ajMon = R.varejo.margem.ajusteMonetario;
         if (v.empresa) {
           v.empresa.margemLucro = Number(Math.min(maxMargemElo3, v.empresa.margemLucro + ajMon).toFixed(3));
         } else {
@@ -8547,26 +8547,26 @@ function executarUmDiaMutavel(
         }
       }
       if (v.empresa) v.empresa.encalheDias = Math.max(0, v.empresa.encalheDias - 1);
-    } else if (v.estoqueRestante >= 3) {
+    } else if (v.estoqueRestante >= R.varejo.margem.sobraParaCortar) {
       // Excess stock on shelf -> aggressive -10% to -20% price drop before spoilage!
-      const corte = 0.10 + Math.min(0.10, (1 - taxaVenda) * 0.12);
+      const corte = R.varejo.margem.corteBase + Math.min(R.varejo.margem.corteExtraMaximo, (1 - taxaVenda) * R.varejo.margem.corteSobreEncalhe);
       if (v.empresa) {
         v.empresa.margemLucro = Number(
-          Math.max(0.02, (1 + v.empresa.margemLucro) * (1 - corte) - 1).toFixed(3)
+          Math.max(R.varejo.margem.margemMinima, (1 + v.empresa.margemLucro) * (1 - corte) - 1).toFixed(3)
         );
-        if (v.estoqueRestante >= 4 && v.empresa.custoUnitario > custoReposicaoVarejo * 1.15) {
+        if (v.estoqueRestante >= R.varejo.margem.sobraParaBaixarCusto && v.empresa.custoUnitario > custoReposicaoVarejo * R.varejo.margem.gatilhoReposicao) {
           v.empresa.custoUnitario = Number(
-            (v.empresa.custoUnitario * 0.88 + custoReposicaoVarejo * 0.12).toFixed(2)
+            (v.empresa.custoUnitario * R.varejo.margem.pesoCustoAntigo + custoReposicaoVarejo * R.varejo.margem.pesoReposicao).toFixed(2)
           );
         }
-        if (v.estoqueRestante >= 6 && taxaVenda < 0.45) v.empresa.encalheDias += 1;
+        if (v.estoqueRestante >= R.varejo.margem.encalheSobra && taxaVenda < R.varejo.margem.encalheTaxaVenda) v.empresa.encalheDias += 1;
       } else {
         v.agente.margemLucro = Number(
-          Math.max(0.02, (1 + v.agente.margemLucro) * (1 - corte) - 1).toFixed(3)
+          Math.max(R.varejo.margem.margemMinima, (1 + v.agente.margemLucro) * (1 - corte) - 1).toFixed(3)
         );
-        if (v.agente.profissao === 'comerciante' && v.agente.custoLojaComida > custoReposicaoVarejo * 1.15) {
+        if (v.agente.profissao === 'comerciante' && v.agente.custoLojaComida > custoReposicaoVarejo * R.varejo.margem.gatilhoReposicao) {
           v.agente.custoLojaComida = Number(
-            (v.agente.custoLojaComida * 0.88 + custoReposicaoVarejo * 0.12).toFixed(2)
+            (v.agente.custoLojaComida * R.varejo.margem.pesoCustoAntigo + custoReposicaoVarejo * R.varejo.margem.pesoReposicao).toFixed(2)
           );
         }
         v.agente.ultimaAcao = `Queima de estoque (-${Math.round(corte * 100)}%) · ${v.estoqueRestante} un. a $${v.precoVenda.toFixed(2)}`;
@@ -8639,7 +8639,7 @@ function executarUmDiaMutavel(
   for (const c of vivos) {
     if (vendedoresBens.length === 0) break;
     if (c.idadeDias < 16 * 365) continue;
-    const diasReserva = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(20, diasAtePagamento + 2) : 3.2;
+    const diasReserva = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(R.varejo.bens.reservaDiasMaxAssalariado, diasAtePagamento + R.varejo.bens.reservaDiasFolga) : R.varejo.bens.reservaDiasAutonomo;
     const reservaComida = avgPriceTemp * diasReserva;
     // Utilidade marginal: só compra quem precisa (barra de bens baixa) e ainda tem orçamento no mês
     const necB = c.necBens ?? 60;
@@ -8651,7 +8651,7 @@ function executarUmDiaMutavel(
       (v) =>
         v.estoqueRestante >= 1 &&
         v.precoVenda <= orcRest * R.familias.estouroOrcamentoBens &&
-        c.dinheiro > reservaComida + v.precoVenda * 1.1
+        c.dinheiro > reservaComida + v.precoVenda * R.varejo.bens.folgaSobrePreco
     );
     if (vb) {
       c.dinheiro -= vb.precoVenda;
@@ -8685,11 +8685,11 @@ function executarUmDiaMutavel(
   const potenciaisClientes = vivos
     .filter((c) => {
       if (c.idadeDias < 16 * 365) return false;
-      const dRes = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 3.0;
+      const dRes = (c.empresaId !== null || c.lazerTrabalhoId != null) ? Math.min(R.autonomos.artesao.reservaDiasMaxAssalariado, diasAtePagamento + R.varejo.bens.reservaDiasFolga) : R.autonomos.artesao.reservaDiasClienteAutonomo;
       // Contrata conserto quem precisa (casa abaixo do conforto que ela permite) e tem orçamento de moradia,
       // ou serviço pessoal com o orçamento da camada 4
-      const querCasa = (c.necMoradia ?? 60) < (c.tetoMoradia ?? 60) - 5 && (c.orcServMes ?? 0) - (c.gastoServMes ?? 0) >= 2;
-      const querLuxo = (c.orcLuxoMes ?? 0) - (c.gastoLuxoMes ?? 0) >= 2;
+      const querCasa = (c.necMoradia ?? 60) < (c.tetoMoradia ?? 60) - R.autonomos.artesao.folgaMoradia && (c.orcServMes ?? 0) - (c.gastoServMes ?? 0) >= R.autonomos.artesao.orcamentoMinimo;
+      const querLuxo = (c.orcLuxoMes ?? 0) - (c.gastoLuxoMes ?? 0) >= R.autonomos.artesao.orcamentoMinimo;
       if (!querCasa && !querLuxo) return false;
       return c.dinheiro > avgPriceTemp * dRes;
     })
@@ -8701,27 +8701,27 @@ function executarUmDiaMutavel(
   const haPrestadora = empresasAtivas.some((e) => e.ativa && e.setor === 'servicos');
   for (const art of artesaosAutonomos) {
     if (potenciaisClientes.length === 0) break;
-    const topSlice = Math.max(1, Math.ceil(potenciaisClientes.length * 0.8));
+    const topSlice = Math.max(1, Math.ceil(potenciaisClientes.length * R.autonomos.artesao.fracaoClientesMaisRicos));
     let contratadoHoje = false;
 
-    for (let tent = 0; tent < 4; tent++) {
+    for (let tent = 0; tent < R.autonomos.artesao.tentativasPorDia; tent++) {
       const cli = potenciaisClientes[Math.floor(aleatorio() * topSlice)];
       if (!cli || cli.id === art.id) continue;
-      const dResCli = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 2.8;
+      const dResCli = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(R.autonomos.artesao.reservaDiasMaxAssalariado, diasAtePagamento + R.varejo.bens.reservaDiasFolga) : R.autonomos.artesao.reservaDiasAutonomoAoContratar;
       const reservaCli = avgPriceTemp * dResCli;
-      const orcCasaRest = (cli.necMoradia ?? 60) < (cli.tetoMoradia ?? 60) - 5 ? (cli.orcServMes ?? 0) - (cli.gastoServMes ?? 0) : 0;
-      const ehCasa = orcCasaRest >= 2;
+      const orcCasaRest = (cli.necMoradia ?? 60) < (cli.tetoMoradia ?? 60) - R.autonomos.artesao.folgaMoradia ? (cli.orcServMes ?? 0) - (cli.gastoServMes ?? 0) : 0;
+      const ehCasa = orcCasaRest >= R.autonomos.artesao.orcamentoMinimo;
       if (!ehCasa && haPrestadora) continue;
       const orcServRest = ehCasa ? orcCasaRest : (cli.orcLuxoMes ?? 0) - (cli.gastoLuxoMes ?? 0);
-      if (orcServRest < 2) continue;
+      if (orcServRest < R.autonomos.artesao.orcamentoMinimo) continue;
       const baseSrv = Math.min(
-        cli.dinheiro * 0.12,
-        art.preco_servico * (0.75 + art.habilidade / 170),
+        cli.dinheiro * R.autonomos.artesao.carteiraMaxima,
+        art.preco_servico * (R.autonomos.artesao.precoBase + art.habilidade / R.autonomos.artesao.habilidadePorPonto),
         orcServRest / (1 + taxaImposto)
       );
       const impSrv = baseSrv * taxaImposto;
       const totalSrv = baseSrv + impSrv;
-      if (cli.dinheiro - totalSrv >= reservaCli && baseSrv >= 2.0) {
+      if (cli.dinheiro - totalSrv >= reservaCli && baseSrv >= R.autonomos.artesao.servicoMinimo) {
         cli.dinheiro -= totalSrv;
         cli.totalGasto += totalSrv;
         if (ehCasa) {
@@ -8739,7 +8739,7 @@ function executarUmDiaMutavel(
         art.vendasRealizadas += 1;
         receberImposto(estado, 'consumo', impSrv);
         art.preco_servico = Number(
-          Math.min(Math.max(40, precoRefNaoComida(avgPriceTemp) * 4), art.preco_servico * 1.03).toFixed(2)
+          Math.min(Math.max(R.autonomos.artesao.precoTetoMinimo, precoRefNaoComida(avgPriceTemp) * R.autonomos.artesao.precoTetoSobreRef), art.preco_servico * R.autonomos.artesao.altaAoVender).toFixed(2)
         );
         if (!art.foiAoMercadoHoje) {
           art.foiAoMercadoHoje = true;
@@ -8751,7 +8751,7 @@ function executarUmDiaMutavel(
     }
 
     if (!contratadoHoje) {
-      art.preco_servico = Number(Math.max(2.5, art.preco_servico * 0.90).toFixed(2));
+      art.preco_servico = Number(Math.max(R.autonomos.artesao.precoPiso, art.preco_servico * R.autonomos.artesao.quedaSemCliente).toFixed(2));
     }
   }
 

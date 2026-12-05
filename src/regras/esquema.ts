@@ -67,6 +67,24 @@ export interface Regras {
     estouroOrcamentoBens: number;
   };
   autonomos: {
+    artesao: {
+      reservaDiasMaxAssalariado: number;
+      reservaDiasClienteAutonomo: number;
+      reservaDiasAutonomoAoContratar: number;
+      folgaMoradia: number;
+      orcamentoMinimo: number;
+      fracaoClientesMaisRicos: number;
+      tentativasPorDia: number;
+      carteiraMaxima: number;
+      precoBase: number;
+      habilidadePorPonto: number;
+      servicoMinimo: number;
+      precoTetoMinimo: number;
+      precoTetoSobreRef: number;
+      altaAoVender: number;
+      precoPiso: number;
+      quedaSemCliente: number;
+    };
     chanceJovemBuscaVaga: number;
     descontoCustoHabilidade: number;
     estoqueCheio: number;
@@ -154,6 +172,52 @@ export interface Regras {
       padariaGatilhoReposicao: number;
       padariaPesoCustoAntigo: number;
       padariaPesoReposicao: number;
+    };
+  };
+  varejo: {
+    compra: {
+      comeColheitaSeDinheiroAbaixo: number;
+      estocarSobCongelamentoSeDinheiro: number;
+      memoriaPrecoAntigo: number;
+      memoriaPrecoNovo: number;
+      tetoLanceMinimo: number;
+      tetoLanceCarteira: number;
+      altaLanceSemComida: number;
+      lanceCarteiraSemComida: number;
+    };
+    margem: {
+      margemTeto: number;
+      margemMaximaBase: number;
+      margemMaximaInflacao: number;
+      lanceCarteiraMedio: number;
+      reposicaoMinima: number;
+      reposicaoPadrao: number;
+      lanceAcimaDoPreco: number;
+      altaComLanceAlto: number;
+      altaNormal: number;
+      indiceInflacaoAlta: number;
+      altaComInflacao: number;
+      taxaVendaBoa: number;
+      lanceMuitoAcima: number;
+      indiceAjusteMonetario: number;
+      ajusteMonetario: number;
+      sobraParaCortar: number;
+      corteBase: number;
+      corteExtraMaximo: number;
+      corteSobreEncalhe: number;
+      margemMinima: number;
+      sobraParaBaixarCusto: number;
+      gatilhoReposicao: number;
+      pesoCustoAntigo: number;
+      pesoReposicao: number;
+      encalheSobra: number;
+      encalheTaxaVenda: number;
+    };
+    bens: {
+      reservaDiasMaxAssalariado: number;
+      reservaDiasFolga: number;
+      reservaDiasAutonomo: number;
+      folgaSobrePreco: number;
     };
   };
   setores: {
@@ -542,6 +606,24 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     estouroOrcamentoBens: n('Quanto um bem pode passar do orçamento restante do mês (1,5 = 50% a mais).', 1, 10),
   }),
   autonomos: g('Produção por conta própria (agricultor, pescador, garimpeiro)', {
+    artesao: g('Artesão autônomo vendendo serviço e conserto', {
+      reservaDiasMaxAssalariado: n('Máximo de dias de comida que o cliente assalariado guarda antes de contratar.', 0, 365),
+      reservaDiasClienteAutonomo: n('Dias de comida que o cliente autônomo precisa ter para entrar na lista.', 0, 365),
+      reservaDiasAutonomoAoContratar: n('Dias de comida que o cliente autônomo guarda ao contratar.', 0, 365),
+      folgaMoradia: n('Pontos abaixo do teto de moradia para querer conserto.', 0, 100),
+      orcamentoMinimo: n('Orçamento restante mínimo para contratar.', 0, 10000),
+      fracaoClientesMaisRicos: fracao('Parte dos clientes mais ricos onde o artesão procura.'),
+      tentativasPorDia: n('Clientes que o artesão tenta por dia.', 0, 100),
+      carteiraMaxima: fracao('Parte máxima do dinheiro do cliente num serviço.'),
+      precoBase: n('Preço cobrado sobre o preço do artesão, sem habilidade.', 0, 10),
+      habilidadePorPonto: n('Pontos de habilidade para +100% no preço.', 1, 10000),
+      servicoMinimo: n('Valor mínimo de um serviço.', 0, 10000),
+      precoTetoMinimo: n('Teto do preço do artesão (mínimo).', 0, 100000),
+      precoTetoSobreRef: n('Teto do preço sobre o preço de referência.', 0, 1000),
+      altaAoVender: n('Quanto o preço sobe a cada serviço vendido.', 1, 10),
+      precoPiso: n('Preço mínimo do artesão.', 0, 10000),
+      quedaSemCliente: fracao('Quanto o preço cai num dia sem cliente.'),
+    }),
     chanceJovemBuscaVaga: fracao('Chance de quem faz 16 anos entrar na fila de empregos (o resto vira autônomo).'),
     descontoCustoHabilidade: fracao('Quanto o custo cai com habilidade máxima.'),
     estoqueCheio: n('Estoque (antes do fator de produtividade) a partir do qual o produtor reduz bastante o ritmo.', 0, 10000),
@@ -641,6 +723,52 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       padariaGatilhoReposicao: n('Custo acima da reposição a partir do qual a padaria baixa o custo.', 1, 10),
       padariaPesoCustoAntigo: fracao('Peso do custo antigo ao baixar.'),
       padariaPesoReposicao: fracao('Peso do custo de reposição ao baixar.'),
+    }),
+  }),
+  varejo: g('Varejo: lojas e bancas vendendo para as famílias', {
+    compra: g('Família comprando comida na loja', {
+      comeColheitaSeDinheiroAbaixo: n('O agricultor come a própria colheita se tem menos dinheiro que tantas refeições.', 0, 100),
+      estocarSobCongelamentoSeDinheiro: n('Sob congelamento, compra 2 refeições quem tem dinheiro para tantas pelo preço teto.', 0, 100),
+      memoriaPrecoAntigo: fracao('Peso do preço que a pessoa aceitava ao lembrar o preço pago mais baixo.'),
+      memoriaPrecoNovo: fracao('Peso do preço pago (mais baixo) na lembrança.'),
+      tetoLanceMinimo: n('Teto mínimo do preço que aceita após ficar sem comida (antes do índice).', 0, 10000),
+      tetoLanceCarteira: fracao('Teto do lance como parte do dinheiro, após ficar sem comida.'),
+      altaLanceSemComida: n('Quanto o preço aceito sobe num dia sem conseguir comprar.', 1, 10),
+      lanceCarteiraSemComida: fracao('Parte do dinheiro que passa a aceitar pagar após ficar sem comida.'),
+    }),
+    margem: g('Margem das lojas e bancas ao vender comida', {
+      margemTeto: n('Margem máxima absoluta.', 0, 20),
+      margemMaximaBase: n('Margem máxima sem inflação.', 0, 20),
+      margemMaximaInflacao: n('Margem máxima extra por ponto de índice de preços acima de 1.', 0, 20),
+      lanceCarteiraMedio: fracao('Parte do dinheiro usada para estimar o lance médio dos clientes.'),
+      reposicaoMinima: n('Custo mínimo de reposição na loja (antes do índice).', 0, 100),
+      reposicaoPadrao: n('Custo de reposição se não há preço de atacado (antes do índice).', 0, 100),
+      lanceAcimaDoPreco: n('Lance médio sobre o preço a partir do qual a margem sobe mais.', 1, 10),
+      altaComLanceAlto: fracao('Alta da margem ao esgotar com clientes dispostos a pagar mais.'),
+      altaNormal: fracao('Alta da margem ao esgotar a prateleira.'),
+      indiceInflacaoAlta: n('Índice de preços a partir do qual a margem sobe mais rápido.', 0, 100),
+      altaComInflacao: fracao('Alta mínima da margem ao esgotar, com inflação.'),
+      taxaVendaBoa: fracao('Parte vendida considerada boa.'),
+      lanceMuitoAcima: n('Lance médio sobre o preço para ajustar a margem à inflação.', 1, 10),
+      indiceAjusteMonetario: n('Índice de preços a partir do qual a margem acompanha a inflação.', 0, 100),
+      ajusteMonetario: fracao('Alta da margem para acompanhar a inflação.'),
+      sobraParaCortar: n('Sobra mínima na prateleira para cortar o preço.', 0, 10000),
+      corteBase: fracao('Corte mínimo no preço quando sobra.'),
+      corteExtraMaximo: fracao('Corte extra máximo quando sobra muito.'),
+      corteSobreEncalhe: fracao('Corte extra por parte não vendida.'),
+      margemMinima: n('Margem mínima.', -1, 10),
+      sobraParaBaixarCusto: n('Sobra a partir da qual a loja baixa o custo contábil.', 0, 10000),
+      gatilhoReposicao: n('Custo acima da reposição a partir do qual baixa o custo.', 1, 10),
+      pesoCustoAntigo: fracao('Peso do custo antigo ao baixar.'),
+      pesoReposicao: fracao('Peso do custo de reposição ao baixar.'),
+      encalheSobra: n('Sobra que conta dia de encalhe da loja.', 0, 10000),
+      encalheTaxaVenda: fracao('Parte vendida abaixo da qual conta encalhe.'),
+    }),
+    bens: g('Família comprando bens na loja', {
+      reservaDiasMaxAssalariado: n('Máximo de dias de comida que o assalariado guarda antes de comprar bens.', 0, 365),
+      reservaDiasFolga: n('Dias extras de comida além dos dias até o salário.', 0, 365),
+      reservaDiasAutonomo: n('Dias de comida que o autônomo guarda antes de comprar bens.', 0, 365),
+      folgaSobrePreco: n('Dinheiro sobre o preço do bem, além da reserva.', 1, 10),
     }),
   }),
   setores: g('Setores de empresa', {
