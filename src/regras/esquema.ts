@@ -49,8 +49,74 @@ export interface Regras {
     tetoMoradiaRenda: number;
     tetoSecundarioRenda: number;
     tetoMoradiaPorNivel: Mapa<NivelCasa>;
+    tetoMoradiaSemCasa: number;
+    tetoMoradiaPredio: number;
+    graosNoSiloParaEconomizar: number;
+    gastoComidaComSilo: number;
+    diasComidaReserva: number;
+    usoDaFolgaMes: number;
+    urgenciaBensPeso: number;
+    urgenciaBensMinima: number;
+    poupancaMin: number;
+    poupancaPaciencia: number;
+    produtividadeBensVazia: number;
+    produtividadeBensGanho: number;
+    lanceComida: { alimentado: number; umDiaSemComer: number; doisDiasSemComer: number };
+    barraBensSemCompra: number;
+    vontadeComprarBens: number;
+    estouroOrcamentoBens: number;
+  };
+  autonomos: {
+    chanceJovemBuscaVaga: number;
+    descontoCustoHabilidade: number;
+    estoqueCheio: number;
+    estoqueMedio: number;
+    ritmoEstoqueCheio: number;
+    ritmoEstoqueMedio: number;
+    ritmoEstoqueBaixo: number;
+    agricultor: { custoBase: number; colheitaMinima: number; colheitaBase: number; colheitaEsforco: number; siloMaximo: number };
+    pescador: { custoBase: number; pescaMinima: number; pescaBase: number; pescaEsforco: number; estoqueMaximo: number };
+    garimpeiro: {
+      custoSobreTrabalho: number;
+      chanceDobroBase: number;
+      chanceDobroEsforco: number;
+      estoqueMaximo: number;
+      ouroBase: number;
+      ouroEsforco: number;
+    };
   };
   setores: {
+    transformacao: {
+      produtividadeBase: number;
+      esforcoPorPonto: number;
+      habilidadePorPonto: number;
+      portoEstoqueMinimo: number;
+      portoEstoquePorMembro: number;
+      portoPescaPorProdutividade: number;
+      portoCustoPescaMinimo: number;
+      portoCustoPescaSobreTrabalho: number;
+      padariaCapacidadeMinima: number;
+      padariaPorProdutividade: number;
+      fabricaCapacidadeMinima: number;
+      fabricaPorProdutividade: number;
+      luxoCapacidadeMinima: number;
+      luxoPorProdutividade: number;
+      armazemMinimo: number;
+      armazemPorMembro: number;
+      maoDeObraMinima: number;
+      maoDeObraMaxima: number;
+      capacidadeMinimaRateio: number;
+      portoDescontoMaoDeObra: number;
+      fracaoEstoqueParaCarros: number;
+    };
+    fazenda: {
+      produtividadeBase: number;
+      esforcoPorPonto: number;
+      habilidadePorPonto: number;
+      capacidadeMinima: number;
+      capacidadeSobreProducao: number;
+      colheitaMinima: number;
+    };
     rendimentoFazendaPorMembro: number;
     atendimentosPorMembro: { construtora: number; servicos: number; restaurante: number };
     ganhoLazerRefeicao: number;
@@ -202,6 +268,16 @@ export interface Regras {
       anosBloqueioParcial: number;
     };
     fracaoBeneficiadosProgramaSocial: number;
+    mercadoNegro: {
+      premioSobreCusto: number;
+      minimoSobreTeto: number;
+      aceitaSobrePrecoHabitual: number;
+      lanceAlimentado: number;
+      lanceUmDiaSemComer: number;
+      lanceDoisDiasSemComer: number;
+      chanceFiscalizacao: number;
+      multaSobreVenda: number;
+    };
   };
   populacao: {
     inicialPadrao: number;
@@ -373,8 +449,90 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     tetoMoradiaRenda: fracao('Fração máxima da renda do mês para moradia (aluguel e manutenção).'),
     tetoSecundarioRenda: fracao('Fração máxima da renda do mês para bens.'),
     tetoMoradiaPorNivel: mapa('Barra máxima de moradia por nível de casa (0 = barraco, 3 = mansão).', n('Barra máxima', 0, 100)),
+    tetoMoradiaSemCasa: n('Barra máxima de moradia de quem não tem casa.', 0, 100),
+    tetoMoradiaPredio: n('Barra máxima de moradia num apartamento.', 0, 100),
+    graosNoSiloParaEconomizar: n('Grãos guardados a partir dos quais a família gasta menos com comida no mês.', 0, 10000),
+    gastoComidaComSilo: fracao('Gasto com comida de quem tem grão no silo, como fração do normal.'),
+    diasComidaReserva: n('Dias de comida que a família mantém guardados antes de usar o patrimônio no orçamento.', 0, 3650, { unidade: 'dias' }),
+    usoDaFolgaMes: fracao('Fração do patrimônio acima da reserva que entra no orçamento do mês.'),
+    urgenciaBensPeso: n('Quanto a barra de bens vazia aumenta o orçamento de bens.', 0, 10),
+    urgenciaBensMinima: fracao('Orçamento de bens mesmo com a barra cheia, como fração do teto.'),
+    poupancaMin: fracao('Fração do que sobra que o mais impaciente poupa.'),
+    poupancaPaciencia: fracao('Fração extra que o mais paciente poupa.'),
+    produtividadeBensVazia: n('Produtividade de quem está com a barra de bens vazia (0,9 = −10%).', 0, 5),
+    produtividadeBensGanho: n('Produtividade extra de quem está com a barra de bens cheia.', 0, 5),
+    lanceComida: g('Quanto do dinheiro na carteira a pessoa aceita dar por uma comida', {
+      alimentado: fracao('Comeu ontem.'),
+      umDiaSemComer: fracao('Um dia sem comer.'),
+      doisDiasSemComer: fracao('Dois dias ou mais sem comer.'),
+    }),
+    barraBensSemCompra: n('Barra de bens a partir da qual a pessoa não compra.', 0, 100),
+    vontadeComprarBens: fracao('Chance de compra com a barra de bens vazia (cai conforme ela enche).'),
+    estouroOrcamentoBens: n('Quanto um bem pode passar do orçamento restante do mês (1,5 = 50% a mais).', 1, 10),
+  }),
+  autonomos: g('Produção por conta própria (agricultor, pescador, garimpeiro)', {
+    chanceJovemBuscaVaga: fracao('Chance de quem faz 16 anos entrar na fila de empregos (o resto vira autônomo).'),
+    descontoCustoHabilidade: fracao('Quanto o custo cai com habilidade máxima.'),
+    estoqueCheio: n('Estoque (antes do fator de produtividade) a partir do qual o produtor reduz bastante o ritmo.', 0, 10000),
+    estoqueMedio: n('Estoque a partir do qual o produtor reduz um pouco o ritmo.', 0, 10000),
+    ritmoEstoqueCheio: n('Ritmo de produção com estoque cheio.', 0, 5),
+    ritmoEstoqueMedio: n('Ritmo de produção com estoque médio.', 0, 5),
+    ritmoEstoqueBaixo: n('Ritmo de produção com estoque baixo.', 0, 5),
+    agricultor: g('Agricultor familiar', {
+      custoBase: n('Custo por unidade sobre o custo do trabalho, sem habilidade.', 0, 10),
+      colheitaMinima: n('Colheita mínima por dia (antes do fator de produtividade).', 0, 1000),
+      colheitaBase: n('Colheita por dia sem esforço (antes do fator).', 0, 1000),
+      colheitaEsforco: n('Colheita extra com esforço máximo.', 0, 1000),
+      siloMaximo: n('Grãos que cabem no silo (antes do fator).', 0, 100000),
+    }),
+    pescador: g('Pescador', {
+      custoBase: n('Custo por unidade sobre o custo do trabalho, sem habilidade.', 0, 10),
+      pescaMinima: n('Pesca mínima por dia (antes do fator).', 0, 1000),
+      pescaBase: n('Pesca por dia sem esforço (antes do fator).', 0, 1000),
+      pescaEsforco: n('Pesca extra com esforço máximo.', 0, 1000),
+      estoqueMaximo: n('Peixe que o pescador consegue guardar (antes do fator).', 0, 100000),
+    }),
+    garimpeiro: g('Garimpeiro', {
+      custoSobreTrabalho: n('Custo por unidade sobre o custo do trabalho.', 0, 10),
+      chanceDobroBase: fracao('Chance de tirar 2 de minério no dia, sem esforço.'),
+      chanceDobroEsforco: fracao('Chance extra com esforço máximo.'),
+      estoqueMaximo: n('Minério que o garimpeiro guarda.', 0, 100000),
+      ouroBase: n('Ouro por dia sem esforço.', 0, 100),
+      ouroEsforco: n('Ouro extra com esforço máximo.', 0, 100),
+    }),
   }),
   setores: g('Setores de empresa', {
+    transformacao: g('Transformação: padaria, fábrica, luxo e porto', {
+      produtividadeBase: n('Produtividade mínima de cada membro (sem esforço nem habilidade).', 0, 10),
+      esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),
+      habilidadePorPonto: n('Pontos de habilidade para +1 de produtividade.', 1, 10000),
+      portoEstoqueMinimo: n('Peixe que o porto guarda no mínimo (antes do fator da comida).', 0, 100000),
+      portoEstoquePorMembro: n('Peixe guardado por membro do porto (antes do fator).', 0, 10000),
+      portoPescaPorProdutividade: n('Peixe por dia que a frota do porto traz por ponto de produtividade (antes do fator).', 0, 1000),
+      portoCustoPescaMinimo: n('Custo mínimo do peixe da frota própria (antes do fator e do índice de preços).', 0, 100),
+      portoCustoPescaSobreTrabalho: n('Custo do peixe da frota sobre o custo do trabalho da comida.', 0, 10),
+      padariaCapacidadeMinima: n('Comida pronta mínima por dia de uma padaria (antes do fator).', 0, 10000),
+      padariaPorProdutividade: n('Comida pronta por ponto de produtividade (antes do fator).', 0, 1000),
+      fabricaCapacidadeMinima: n('Bens mínimos por dia de uma fábrica.', 0, 10000),
+      fabricaPorProdutividade: n('Bens por dia por ponto de produtividade da fábrica.', 0, 1000),
+      luxoCapacidadeMinima: n('Itens de luxo mínimos por dia.', 0, 10000),
+      luxoPorProdutividade: n('Itens de luxo por ponto de produtividade.', 0, 1000),
+      armazemMinimo: n('Produto pronto que o armazém guarda no mínimo.', 0, 100000),
+      armazemPorMembro: n('Produto pronto guardado por membro.', 0, 10000),
+      maoDeObraMinima: n('Custo mínimo de mão de obra por unidade (antes do fator e do índice).', 0, 100),
+      maoDeObraMaxima: n('Custo máximo de mão de obra por unidade (antes do fator e do índice).', 0, 100),
+      capacidadeMinimaRateio: n('Produção mínima usada para dividir a folha por unidade.', 1, 10000),
+      portoDescontoMaoDeObra: n('Mão de obra do porto sobre a das outras padarias.', 0, 10),
+      fracaoEstoqueParaCarros: fracao('Parte do estoque da fábrica que pode ir para montar carros encomendados.'),
+    }),
+    fazenda: g('Fazenda com equipe', {
+      produtividadeBase: n('Produtividade de um membro sem esforço nem habilidade (multiplica as duas partes).', 0, 10),
+      esforcoPorPonto: n('Pontos de esforço para +1 de produtividade.', 1, 10000),
+      habilidadePorPonto: n('Pontos de habilidade para +1 de produtividade.', 1, 10000),
+      capacidadeMinima: n('Capacidade mínima do silo da fazenda (antes do fator).', 0, 100000),
+      capacidadeSobreProducao: n('Capacidade do silo em múltiplos da produção diária da equipe.', 0, 1000),
+      colheitaMinima: n('Colheita mínima por dia (antes do fator).', 0, 1000),
+    }),
     rendimentoFazendaPorMembro: n('Grãos por unidade de produtividade de cada membro da fazenda, antes do fator de produtividade da comida.', 0, 100),
     atendimentosPorMembro: mapa('Atendimentos por dia por membro nas empresas de serviço.', n('Atendimentos por dia', 0, 50)),
     ganhoLazerRefeicao: n('Quanto uma refeição no restaurante enche a barra de lazer.', 0, 100),
@@ -555,6 +713,16 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       anosBloqueioParcial: n('Anos sem vender títulos depois de um calote menor que 50%.', 0, 100, { unidade: 'anos' }),
     }),
     fracaoBeneficiadosProgramaSocial: fracao('Fração mais pobre da população que recebe o programa social.'),
+    mercadoNegro: g('Mercado negro sob congelamento de preços', {
+      premioSobreCusto: n('Preço do mercado negro sobre o custo de reposição (1,4 = +40%).', 1, 100),
+      minimoSobreTeto: n('Menor preço do mercado negro sobre o teto (1,25 = +25%).', 1, 100),
+      aceitaSobrePrecoHabitual: n('Quanto acima do preço habitual a pessoa aceita pagar por fora.', 1, 100),
+      lanceAlimentado: fracao('Fração da carteira que quem comeu ontem aceita pagar.'),
+      lanceUmDiaSemComer: fracao('Fração da carteira com um dia sem comer.'),
+      lanceDoisDiasSemComer: fracao('Fração da carteira com dois dias ou mais sem comer.'),
+      chanceFiscalizacao: fracao('Chance por dia de a fiscalização pegar uma padaria que vendeu por fora.'),
+      multaSobreVenda: n('Multa como múltiplo do que a padaria vendeu por fora.', 0, 100),
+    }),
   }),
   populacao: g('Começo do mundo', {
     inicialPadrao: int('População inicial padrão.', 1, 10000, { unidade: 'pessoas' }),
