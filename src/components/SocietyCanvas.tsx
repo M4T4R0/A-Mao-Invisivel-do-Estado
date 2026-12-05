@@ -2827,9 +2827,9 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
 
   const profLabel = (p: Profissao) =>
     p === 'fazendeiro'
-      ? 'Agricultor familiar (Elo 1)'
+      ? 'Fazendeiro (Elo 1)'
       : p === 'pescador'
-        ? 'Pescador de barco próprio (Elo 1)'
+        ? 'Pescador (Elo 1)'
         : p === 'garimpeiro'
           ? 'Garimpeiro (Elo 1)'
           : p === 'comerciante'
@@ -3090,17 +3090,19 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                   <>
                     <div className="mt-1 text-xl font-semibold font-mono-tabular text-emerald-400">
                       {selectedAgent.profissao === 'comerciante'
-                        ? 'Lojista (banca própria)'
+                        ? 'Empresário · Lojista'
                         : selectedAgent.profissao === 'fazendeiro'
-                          ? 'Agricultor familiar'
+                          ? 'Empresário · Fazendeiro'
                           : selectedAgent.profissao === 'pescador'
-                            ? 'Pescador (barco próprio)'
+                            ? 'Empresário · Pescador'
                             : selectedAgent.profissao === 'garimpeiro'
-                              ? 'Garimpeiro'
-                              : 'Artesão'}
+                              ? 'Autônomo · Garimpeiro'
+                              : 'Autônomo · Artesão'}
                     </div>
                     <div className="text-[11px] text-emerald-300/80 font-mono-tabular">
-                      Conta própria · trabalha sozinho, sem funcionários
+                      {selectedAgent.profissao === 'comerciante' || selectedAgent.profissao === 'fazendeiro' || selectedAgent.profissao === 'pescador'
+                        ? 'Negócio próprio, ainda sem funcionários'
+                        : 'Vende o próprio serviço'}
                     </div>
                     <div className="text-[11px] text-slate-400 font-mono-tabular">
                       Renda mês ant.: ${selectedAgent.rendaAutonomaUltimoMes.toFixed(0)} · Comida: {selectedAgent.comida.toFixed(1)} un.
