@@ -3574,9 +3574,9 @@ export function criarLazerInicial(estado: EstadoSimulacao): void {
       donoId: dono ? dono.id : null,
       x: pos.x,
       y: pos.y,
-      preco: Math.round(preco * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-      qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
-      caixa: preco * 8,
+      preco: Math.round(preco * R.lazer.precoRelativo[tipo] * 100) / 100,
+      qualidade: tipo === 'teatro' ? R.lazer.qualidadeTeatro : R.lazer.qualidadeTavernaMin + aleatorio() * R.lazer.qualidadeTavernaVariacao,
+      caixa: preco * R.lazer.caixaInicialIngressos,
       receitaMes: 0,
       custoMes: 0,
       visitasHoje: 0,
@@ -3602,13 +3602,13 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
   const locais = estado.lazerLocais!;
   const politica = estado.politicaLazer ?? 'livre';
   const impExtra = Math.max(0, estado.impostoLazerPct ?? 0) / 100;
-  const salBase = Math.max(avgPrice * 12, (estado.salarioMedioPrivado || 0) * 0.7);
+  const salBase = Math.max(avgPrice * R.lazer.salarioMinimoEmComida, (estado.salarioMedioPrivado || 0) * R.lazer.salarioSobreMedioPrivado);
 
   // Ânimo: cai um pouco por dia (crianças vivem brincando)
   for (const c of vivos) {
     if (c.lazer === undefined) c.lazer = 40 + Math.floor(aleatorio() * 40);
     c.lazerHojeId = null;
-    c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - 1.1);
+    c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - R.lazer.decaimentoAnimoDia);
   }
   for (const l of locais) l.visitasHoje = 0;
 
@@ -3636,7 +3636,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 
   const ativos = locais.filter((l) => l.ativa);
   const folga = avgPrice * 6;
-  const subsidioPct = politica === 'subsidiado' ? 0.4 : 0;
+  const subsidioPct = politica === 'subsidiado' ? R.lazer.subsidioIngresso : 0;
 
   // 1. Visitas do dia
   if (ativos.length > 0) {
@@ -3646,7 +3646,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const falta = (100 - (c.lazer ?? 100)) / 100;
       const impac = (c.preferenciaTemporal ?? 50) / 100;
       // quem é impaciente gasta mais com diversão
-      if (aleatorio() > falta * 0.45 * (0.55 + impac * 0.9)) continue;
+      if (aleatorio() > falta * R.lazer.vontadeSair * (0.55 + impac * 0.9)) continue;
       const disponiveis = ativos.filter((l) => l.visitasHoje < l.capacidadeDia);
       if (disponiveis.length === 0) break;
       let alvo: EstabelecimentoLazer | null = null;
@@ -3685,7 +3685,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       estado.visitasLazerAcum = (estado.visitasLazerAcum ?? 0) + 1;
       const atual = c.lazer ?? 0;
       // utilidade marginal decrescente: o 1º copo vale muito, o 5º quase nada
-      c.lazer = Math.min(100, atual + (8 + 55 * alvo.qualidade * (1 - atual / 100)));
+      c.lazer = Math.min(100, atual + (R.lazer.ganhoAnimoFixo + R.lazer.ganhoAnimoQualidade * alvo.qualidade * (1 - atual / 100)));
       c.lazerHojeId = alvo.id;
       c.ultimaAcao = `Foi ao ${alvo.nome} ($${pago.toFixed(1)})`;
     }
@@ -3710,7 +3710,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const equipeAlvo = Math.round(R.lazer.equipe[l.tipo] * (lotacaoMes > 0.5 ? 2 : lotacaoMes > 0.25 ? 1.5 : 1));
       const salLazer = Math.round(salBase);
       // Só fica com a equipe que o caixa consegue pagar inteira (antes a "folha" ia a qualquer um)
-      const manutPrev = l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6;
+      const manutPrev = avgPrice * R.lazer.manutencaoMes[l.tipo];
       const equipe = Math.min(equipeAlvo, Math.floor(Math.max(0, l.caixa - manutPrev) / Math.max(1, salLazer)));
       if (equipeAtual.length < equipe) {
         const candidatos = adultos
@@ -3743,7 +3743,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
         sai.ultimaAcao = `Dispensado por ${l.nome} (casa vazia)`;
       }
       l.funcionariosIds = equipeAtual.map((f) => f.id);
-      const custo = salLazer * equipeAtual.length + (l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6); // folha + manutenção
+      const custo = salLazer * equipeAtual.length + avgPrice * R.lazer.manutencaoMes[l.tipo]; // folha + manutenção
       l.custoMes = custo;
       const pagaveis = Math.min(custo, Math.max(0, l.caixa));
       l.caixa -= pagaveis;
@@ -3766,15 +3766,15 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       // O dono saca o excedente (reserva de 2 meses de custo)
       const excedente = l.caixa - custo * 2;
       if (excedente > 0 && dono) {
-        dono.dinheiro += excedente * 0.6;
-        dono.totalGanho += excedente * 0.6;
-        l.caixa -= excedente * 0.6;
+        dono.dinheiro += excedente * R.lazer.retiradaDoDono;
+        dono.totalGanho += excedente * R.lazer.retiradaDoDono;
+        l.caixa -= excedente * R.lazer.retiradaDoDono;
       }
       // Preço acompanha a procura e a inflação
       const lotacao = l.visitasMes / (l.capacidadeDia * 30);
-      const alvoPreco = avgPrice * (l.tipo === 'teatro' ? 3.2 : 1.4);
-      let novo = l.preco * (lotacao > 0.35 ? 1.06 : lotacao < 0.08 ? 0.94 : 1);
-      novo = limitar(novo, alvoPreco * 0.5, alvoPreco * 2.5);
+      const alvoPreco = avgPrice * R.lazer.precoRelativo[l.tipo];
+      let novo = l.preco * (lotacao > R.lazer.lotacaoParaSubirPreco ? R.lazer.altaPrecoMes : lotacao < R.lazer.lotacaoParaBaixarPreco ? R.lazer.baixaPrecoMes : 1);
+      novo = limitar(novo, alvoPreco * R.lazer.precoMinSobreAlvo, alvoPreco * R.lazer.precoMaxSobreAlvo);
       l.preco = Math.round(novo * 100) / 100;
       l.receitaMes = 0;
       l.visitasMes = 0;
@@ -3804,12 +3804,12 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
     const lotados = ativos.filter((l) => l.visitasMes / Math.max(1, l.capacidadeDia * 15) > 0.3).length;
     const adultosComPosse = vivos.filter((c) => c.idadeDias >= 16 * 365 && c.comida >= 1.5 && c.dinheiro > folga * 2);
     const semAnimo = adultosComPosse.filter((c) => (c.lazer ?? 100) < 50).length;
-    const limite = Math.max(1, Math.ceil(vivos.length / 45));
+    const limite = Math.max(1, Math.ceil(vivos.length / R.lazer.habitantesPorCasaDeLazer));
     const pop = vivos.length;
     const querAbrir = semAnimo >= 4 && (ativos.length < limite || (lotados === ativos.length && ativos.length < limite * 2));
     if (querAbrir) {
       const tipo: TipoLazer =
-        pop >= 120 && ativos.filter((l) => l.tipo === 'taverna').length >= 2 && ativos.filter((l) => l.tipo === 'teatro').length < Math.ceil(pop / 150)
+        pop >= R.lazer.populacaoMinimaTeatro && ativos.filter((l) => l.tipo === 'taverna').length >= 2 && ativos.filter((l) => l.tipo === 'teatro').length < Math.ceil(pop / R.lazer.habitantesPorTeatro)
           ? 'teatro'
           : 'taverna';
       const custo = R.lazer.custoObra[tipo] * avgPrice;
@@ -3841,9 +3841,9 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
             donoId: dono.id,
             x: pos.x,
             y: pos.y,
-            preco: Math.round(avgPrice * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-            qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
-            caixa: avgPrice * 8,
+            preco: Math.round(avgPrice * R.lazer.precoRelativo[tipo] * 100) / 100,
+            qualidade: tipo === 'teatro' ? R.lazer.qualidadeTeatro : R.lazer.qualidadeTavernaMin + aleatorio() * R.lazer.qualidadeTavernaVariacao,
+            caixa: avgPrice * R.lazer.caixaInicialIngressos,
             receitaMes: 0,
             custoMes: 0,
             visitasHoje: 0,

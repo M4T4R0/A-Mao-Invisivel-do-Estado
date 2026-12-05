@@ -91,6 +91,29 @@ export interface Regras {
     capacidade: Mapa<TipoLazer>;
     custoObra: Mapa<TipoLazer>;
     equipe: Mapa<TipoLazer>;
+    precoRelativo: Mapa<TipoLazer>;
+    manutencaoMes: Mapa<TipoLazer>;
+    qualidadeTeatro: number;
+    qualidadeTavernaMin: number;
+    qualidadeTavernaVariacao: number;
+    caixaInicialIngressos: number;
+    salarioMinimoEmComida: number;
+    salarioSobreMedioPrivado: number;
+    decaimentoAnimoDia: number;
+    vontadeSair: number;
+    ganhoAnimoFixo: number;
+    ganhoAnimoQualidade: number;
+    subsidioIngresso: number;
+    retiradaDoDono: number;
+    lotacaoParaSubirPreco: number;
+    lotacaoParaBaixarPreco: number;
+    altaPrecoMes: number;
+    baixaPrecoMes: number;
+    precoMinSobreAlvo: number;
+    precoMaxSobreAlvo: number;
+    habitantesPorCasaDeLazer: number;
+    populacaoMinimaTeatro: number;
+    habitantesPorTeatro: number;
   };
   banco: {
     alavancagemPadrao: number;
@@ -309,6 +332,29 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     capacidade: mapa('Pessoas atendidas por dia.', int('Pessoas', 1, 1000)),
     custoObra: mapa('Custo da obra, em preços de comida.', n('Custo', 0, 100000)),
     equipe: mapa('Funcionários.', int('Pessoas', 0, 100)),
+    precoRelativo: mapa('Preço do ingresso em preços de comida.', n('Preço', 0, 1000)),
+    manutencaoMes: mapa('Manutenção por mês em preços de comida.', n('Custo', 0, 100000)),
+    qualidadeTeatro: fracao('Qualidade do teatro (quanto anima quem vai).'),
+    qualidadeTavernaMin: fracao('Qualidade mínima de uma taverna nova.'),
+    qualidadeTavernaVariacao: fracao('Variação sorteada da qualidade de uma taverna nova.'),
+    caixaInicialIngressos: n('Caixa inicial de uma casa de lazer, em ingressos.', 0, 10000),
+    salarioMinimoEmComida: n('Salário mínimo de quem trabalha no lazer, em preços de comida por mês.', 0, 10000),
+    salarioSobreMedioPrivado: n('Salário no lazer como fração do salário médio privado.', 0, 10),
+    decaimentoAnimoDia: n('Quanto o ânimo (barra de lazer) cai por dia.', 0, 100),
+    vontadeSair: fracao('Chance base de um adulto desanimado sair para se divertir no dia.'),
+    ganhoAnimoFixo: n('Ânimo ganho em qualquer saída.', 0, 100),
+    ganhoAnimoQualidade: n('Ânimo extra ganho conforme a qualidade do lugar.', 0, 100),
+    subsidioIngresso: fracao('Parte do ingresso paga pelo Estado na política de lazer subsidiado.'),
+    retiradaDoDono: fracao('Parte do caixa acima de 2 meses de custo que o dono retira.'),
+    lotacaoParaSubirPreco: fracao('Lotação acima da qual o preço sobe no mês.'),
+    lotacaoParaBaixarPreco: fracao('Lotação abaixo da qual o preço cai no mês.'),
+    altaPrecoMes: n('Fator de alta do preço no mês (1,06 = +6%).', 1, 5),
+    baixaPrecoMes: n('Fator de baixa do preço no mês (0,94 = −6%).', 0, 1),
+    precoMinSobreAlvo: n('Menor preço como fração do preço de referência.', 0, 10),
+    precoMaxSobreAlvo: n('Maior preço como fração do preço de referência.', 0, 100),
+    habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
+    populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
+    habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
   }),
   banco: g('Banco Central e crédito', {
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),
