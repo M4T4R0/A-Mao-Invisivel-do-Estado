@@ -107,5 +107,13 @@
     "lanceDoisDiasSemComer": 0.9,
     "chanceFiscalizacao": 0.08,
     "multaSobreVenda": 3
+  },
+  "pressaoFiscal": {
+    "aliquotaInicio": 50,
+    "aliquotaFaixa": 40,
+    "cargaLucroInicio": 0.45,
+    "cargaLucroFaixa": 0.4,
+    "encargoFolhaInicio": 35,
+    "encargoFolhaFaixa": 50
   }
 }
