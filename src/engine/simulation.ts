@@ -10,7 +10,7 @@ import {
   TipoLugar,
 } from './terreno';
 import { aleatorio, estadoAleatorio, semearAleatorio, sortearSemente } from './aleatorio';
-import { ativarRegras, R, type AjustesRegras } from '../regras';
+import { ativarRegras, R, type AjustesRegras, type ParametrosRitmo } from '../regras';
 import { acharCaminho, medirCaminho } from './caminhos';
 import { atualizarCasais, CasaisStats } from './casais';
 import { atualizarSaude, Doenca, fatorTrabalhoSaude, SaudeStats } from './saude';
@@ -1252,9 +1252,9 @@ export function creditoPublicoBloqueado(estado: EstadoSimulacao): boolean {
 export function premioRiscoAnualPct(estado: EstadoSimulacao): number {
   const c = estado.calote;
   if (!c) return 0;
-  if (estado.dia < c.bloqueadoAteDia) return 8 + c.pct * 0.07;
+  if (estado.dia < c.bloqueadoAteDia) return R.banco.premioRiscoCalotePct + c.pct * R.banco.premioRiscoPorPctCalote;
   const diasDepois = estado.dia - c.bloqueadoAteDia;
-  return Math.max(0, (8 + c.pct * 0.07) * (1 - diasDepois / (5 * 365)));
+  return Math.max(0, (R.banco.premioRiscoCalotePct + c.pct * R.banco.premioRiscoPorPctCalote) * (1 - diasDepois / (R.banco.anosQuedaPremioRisco * 365)));
 }
 
 /** Juros efetivos da dívida (Selic + prêmio de risco), % ao ano. */
@@ -2550,34 +2550,9 @@ function aplicarAjusteExpectativaSaude(estado: EstadoSimulacao, c: Cidadao): voi
   c.expectativaVidaAnos = Number((c.expectativaBaseAnos * bonusSaude).toFixed(1));
 }
 
-interface ParametrosRitmo {
-  intervaloCopomDias: number;
-  passoMaximo: number;
-  pesoDesvioMeta: number;
-  intervaloBancoDias: number;
-  suavizacaoJuros: number;
-  /** Em quantos dias o Tesouro gasta o dinheiro de uma impressão. */
-  diasGastoImpressao: number;
-}
 
 function parametrosRitmo(estado: EstadoSimulacao): ParametrosRitmo {
-  return estado.ritmoMonetario === 'realista'
-    ? {
-        intervaloCopomDias: 45,
-        passoMaximo: 1.5,
-        pesoDesvioMeta: 1.0,
-        intervaloBancoDias: 30,
-        suavizacaoJuros: 0.3,
-        diasGastoImpressao: 150,
-      }
-    : {
-        intervaloCopomDias: 30,
-        passoMaximo: 3,
-        pesoDesvioMeta: 1.5,
-        intervaloBancoDias: 10,
-        suavizacaoJuros: 0.6,
-        diasGastoImpressao: 60,
-      };
+  return estado.ritmoMonetario === 'realista' ? R.banco.ritmo.realista : R.banco.ritmo.jogo;
 }
 
 
@@ -2771,7 +2746,7 @@ function atualizarInflacaoECopom(estado: EstadoSimulacao, precoDia: number): voi
     const inflacao = limitar(referencia.valor, -20, 2000);
     const alvo = limitar(
       R.banco.juroRealNeutroPct + inflacao + ritmo.pesoDesvioMeta * (inflacao - estado.metaInflacaoPct),
-      2,
+      R.banco.selicPisoCopomPct,
       R.banco.selicMaxPct
     );
     const passo = limitar(
@@ -2829,8 +2804,8 @@ function executarMercadoBancario(
   //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
   // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
   // na carteira e mandam o resto para o banco (Selic baixa: guardam até 45 dias em mãos)
-  const diasEmMaos = limitar(45 - estado.selicAnualPct * 1.2, 15, 45);
-  const reservaConsumo = Math.max(30, precoComida * diasEmMaos);
+  const diasEmMaos = limitar(R.banco.poupanca.diasEmMaosMax - estado.selicAnualPct * R.banco.poupanca.diasEmMaosPorPontoSelic, R.banco.poupanca.diasEmMaosMin, R.banco.poupanca.diasEmMaosMax);
+  const reservaConsumo = Math.max(R.banco.poupanca.reservaMinimaEmMaos, precoComida * diasEmMaos);
   // Preferência temporal: cada um compara o que o banco paga com a própria impaciência.
   // Paciente + juro acima da sua taxa = guarda muito. Impaciente + juro baixo = gasta e até saca.
   const jPoup = estado.jurosPoupancaMes;
@@ -2839,13 +2814,13 @@ function executarMercadoBancario(
     const excesso = c.dinheiro - reservaConsumo;
     const rPessoal = taxaDescontoMes(c);
     if (excesso > 5) {
-      const fatorClasse = c.tier === 'Base da Pirâmide' ? 0.4 : c.tier === 'Classe Trabalhadora' ? 0.8 : 1.0;
+      const fatorClasse = c.tier === 'Base da Pirâmide' ? R.banco.poupanca.fatorBase : c.tier === 'Classe Trabalhadora' ? R.banco.poupanca.fatorTrabalhadora : R.banco.poupanca.fatorDemais;
       const paciencia = 1 - impaciencia(c) / 100;
       const atratividade = limitar((jPoup + 0.004) / (rPessoal + 0.004), 0.15, 2.5);
-      const propensao = limitar(0.02 + 0.35 * paciencia * atratividade, 0.01, 0.85);
+      const propensao = limitar(R.banco.poupanca.propensaoBase + R.banco.poupanca.propensaoPaciencia * paciencia * atratividade, R.banco.poupanca.propensaoMin, R.banco.poupanca.propensaoMax);
       depositarPoupanca(estado, c, excesso * propensao * fatorClasse);
-    } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * 0.5) {
-      sacarPoupanca(estado, c, c.poupanca * 0.1);
+    } else if (c.poupanca > 0 && excesso < 0 && jPoup < rPessoal * R.banco.poupanca.sacaSeJuroAbaixoDe) {
+      sacarPoupanca(estado, c, c.poupanca * R.banco.poupanca.fracaoSaque);
     }
   }
   estado.depositosBanco = somarDepositos(estado, vivos);
@@ -2857,7 +2832,7 @@ function executarMercadoBancario(
   {
     const creditoAtual = (estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
     const patrimonio = estado.reservaBanco + creditoAtual - estado.depositosBanco;
-    const minimo = estado.depositosBanco * 0.06;
+    const minimo = estado.depositosBanco * R.banco.capitalMinimoDepositos;
     if (patrimonio < 0 && !estado.bancoInsolvente) estado.diaInsolvencia = estado.dia;
     estado.bancoInsolvente = patrimonio < 0;
     // Sem resgate: depois de 30 dias quebrado, o banco é liquidado e os depositantes absorvem o prejuízo
@@ -2866,9 +2841,9 @@ function executarMercadoBancario(
       !estado.resgateBancario &&
       estado.bancoInsolvente &&
       estado.depositosBanco > 200 &&
-      estado.dia - (estado.diaInsolvencia ?? estado.dia) >= 30
+      estado.dia - (estado.diaInsolvencia ?? estado.dia) >= R.banco.diasAteLiquidacao
     ) {
-      const perda = Math.min(estado.depositosBanco * 0.9, minimo - patrimonio);
+      const perda = Math.min(estado.depositosBanco * R.banco.perdaMaximaLiquidacao, minimo - patrimonio);
       const fator = 1 - perda / estado.depositosBanco;
       for (const c of vivos) {
         if (c.poupanca > 0) c.poupanca *= fator;
@@ -2888,9 +2863,9 @@ function executarMercadoBancario(
       estado.resgateBancario &&
       estado.depositosBanco > 200 &&
       patrimonio < minimo &&
-      estado.dia - (estado.ultimoDiaResgate ?? -999) >= 60
+      estado.dia - (estado.ultimoDiaResgate ?? -999) >= R.banco.diasEntreResgates
     ) {
-      const resgate = Math.round(estado.depositosBanco * 0.1 - patrimonio);
+      const resgate = Math.round(estado.depositosBanco * R.banco.capitalAposResgate - patrimonio);
       estado.reservaBanco += resgate;
       estado.totalResgatesBanco = (estado.totalResgatesBanco ?? 0) + resgate;
       estado.ultimoDiaResgate = estado.dia;
@@ -2920,25 +2895,25 @@ function executarMercadoBancario(
   // quase tudo o que pode. A inflação entra pela Selic: quem reage a ela é o Banco Central.
   // Juro livre: sem Banco Central fixando preço do dinheiro, a taxa básica segue o juro natural da poupança
   if (estado.modoCopom === 'livre' && estado.juroNaturalMes !== undefined) {
-    const alvoLivre = limitar(anualizarMes(Math.max(0.0003, estado.juroNaturalMes - 0.003)), R.banco.selicMinPct, R.banco.selicMaxPct);
+    const alvoLivre = limitar(anualizarMes(Math.max(0.0003, estado.juroNaturalMes - R.banco.spreadBaseMes)), R.banco.selicMinPct, R.banco.selicMaxPct);
     estado.selicAnualPct = Number((estado.selicAnualPct * 0.5 + alvoLivre * 0.5).toFixed(2));
   }
   const selicMes = selicMensal(estado.selicAnualPct);
-  const jurosAlvo = selicMes + 0.003 + 0.02 * utilizacao * utilizacao;
+  const jurosAlvo = selicMes + R.banco.spreadBaseMes + R.banco.spreadUtilizacaoMes * utilizacao * utilizacao;
   estado.jurosEmprestimoMes = Number(
     limitar(
       estado.jurosEmprestimoMes * (1 - ritmo.suavizacaoJuros) + jurosAlvo * ritmo.suavizacaoJuros,
       Math.max(0.001, selicMes),
       // Teto do juro do banco: 15% a.m. ou a Selic + 5 p.p. ao mês, o que for maior
-      Math.max(0.15, selicMes + 0.05)
+      Math.max(R.banco.tetoJuroMes, selicMes + R.banco.tetoJuroAcimaSelicMes)
     ).toFixed(4)
   );
   // Poupança: o banco repassa parte do juro que recebe; e nunca paga menos que 70% da Selic
   // (quem guarda dinheiro pode comprar título do Tesouro direto, então o banco precisa competir)
   const fracaoEmprestada = limitar(estado.creditoBancarioTotal / Math.max(1, estado.depositosBanco), 0.2, 1);
   const jurosPoupancaDesejado = Math.min(
-    estado.jurosEmprestimoMes * 0.9,
-    Math.max(estado.jurosEmprestimoMes * 0.6 * fracaoEmprestada, selicMes * 0.7)
+    estado.jurosEmprestimoMes * R.banco.poupanca.repasseMaximo,
+    Math.max(estado.jurosEmprestimoMes * R.banco.poupanca.repasseNormal * fracaoEmprestada, selicMes * R.banco.poupanca.pisoSobreSelic)
   );
   // O banco só paga de rendimento o que recebe: juro dos empréstimos às empresas e juro dos títulos do
   // Tesouro. Sem essa trava, uma Selic alta fazia a poupança render do nada, o saldo crescia sem lastro
@@ -2974,7 +2949,7 @@ export function nomeDaCasa(casa: Casa): string {
 
 /** Aluguel mensal de uma casa avulsa: ~8% do valor ao mês. */
 function aluguelDaCasa(casa: Casa): number {
-  return Math.max(1, Math.round(casa.valor * 0.08));
+  return Math.max(1, Math.round(casa.valor * R.moradia.aluguelSobreValorMes));
 }
 /** Na sobrevivência a tenda sai em poucos dias (cada um no seu ritmo); no mundo pronto, só no último caso. */
 function diasAteTenda(estado: EstadoSimulacao, c: Cidadao): number {
@@ -3220,7 +3195,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   const porId = new Map<number, Casa>(casas.map((h) => [h.id, h]));
   const vivos = estado.cidadaos.filter((c) => c.vivo);
   const vivosPorId = new Map<number, Cidadao>(vivos.map((c) => [c.id, c]));
-  const folga = avgPrice * 5;
+  const folga = avgPrice * R.moradia.diasComidaDeFolga;
   const escala = escalaPrecoMoradia(estado);
 
   // 1. Moradores mortos saem; casas cujo dono morreu vão para os herdeiros
@@ -3239,13 +3214,13 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         if (!casa.predio && sucessor.casaId == null && sucessor.idadeDias >= 16 * 365) mudarPara(sucessor, casa, porId);
         if (!casa.predio && casa.moradoresIds.length === 0) {
           casa.aVenda = true; // herdeiro já tem casa: coloca a herdada à venda
-          casa.preco = Math.round(casa.valor * 1.05);
+          casa.preco = Math.round(casa.valor * R.moradia.precoVendaSobreValor);
         }
       } else {
         casa.donoId = null;
         if (!casa.predio && casa.moradoresIds.length === 0) {
           casa.aVenda = true;
-          casa.preco = Math.round(casa.valor * 0.9);
+          casa.preco = Math.round(casa.valor * R.moradia.precoHerancaVacanteSobreValor);
         }
       }
     }
@@ -3263,16 +3238,16 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     casa.diasAVenda = (casa.diasAVenda ?? 0) + 1;
     if (casa.diasAVenda % 30 !== 0) continue;
     if (casa.aVenda) {
-      const piso = casa.valor * (casa.donoId === null ? 0.3 : 0.4);
-      casa.preco = Math.max(Math.round(piso), Math.round(casa.preco * 0.92));
+      const piso = casa.valor * (casa.donoId === null ? R.moradia.pisoPrecoSemDono : R.moradia.pisoPrecoComDono);
+      casa.preco = Math.max(Math.round(piso), Math.round(casa.preco * R.moradia.descontoMensalSemComprador));
     }
-    if (!casa.paraAlugar && casa.diasAVenda >= 60 && casa.nivel > 0) {
+    if (!casa.paraAlugar && casa.diasAVenda >= R.moradia.diasAVendaAteAlugar && casa.nivel > 0) {
       casa.paraAlugar = true;
       casa.aluguel = aluguelDaCasa(casa);
       const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
       if (dono) dono.ultimaAcao = `Sem comprador há ${casa.diasAVenda} dias: pôs ${nomeDaCasa(casa)} também para alugar ($${casa.aluguel}/mês)`;
-    } else if (casa.paraAlugar && casa.diasAVenda >= 90) {
-      casa.aluguel = Math.max(Math.round(aluguelDaCasa(casa) * 0.4), Math.round(casa.aluguel * 0.9));
+    } else if (casa.paraAlugar && casa.diasAVenda >= R.moradia.diasAteBaixarAluguel) {
+      casa.aluguel = Math.max(Math.round(aluguelDaCasa(casa) * R.moradia.pisoAluguelSobreNormal), Math.round(casa.aluguel * R.moradia.descontoMensalAluguelVago));
     }
   }
 
@@ -3350,7 +3325,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       c.nivelCasa = atual.nivel;
       if (atual.autoconstruida && atual.nivel === 0 && aleatorio() < 0.15) {
         const dispB = c.dinheiro + (c.poupanca || 0);
-        const orcB = dispB * 0.8 - folga;
+        const orcB = dispB * R.moradia.fracaoPatrimonioNaCompra - folga;
         const compra = aVenda()
           .filter((h) => h.donoId !== c.id && h.preco <= orcB)
           .sort((a, b) => b.preco - a.preco)[0];
@@ -3379,7 +3354,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     // Mora de favor (pais) / aluguel / sem teto: procura imóvel à venda
     const disp = c.dinheiro + (c.poupanca || 0);
     const deAluguel = !!atual && (atual.predio || !!atual.paraAlugar) && atual.donoId !== c.id;
-    const querMudar = !atual || (deAluguel ? disp > 5 * atual!.aluguel + 1.2 * R.moradia.valorBaseCasa[1] * escala : true);
+    const querMudar = !atual || (deAluguel ? disp > R.moradia.compraSeSobramAlugueis * atual!.aluguel + R.moradia.compraSeSobramCasas * R.moradia.valorBaseCasa[1] * escala : true);
     if (atual) {
       c.homeX = atual.x;
       c.homeY = atual.y;
@@ -3423,7 +3398,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       }
       continue;
     }
-    const orcamento = disp * 0.8 - folga;
+    const orcamento = disp * R.moradia.fracaoPatrimonioNaCompra - folga;
     const opcoes = aVenda().filter((h) => h.donoId !== c.id && h.preco <= orcamento);
     if (opcoes.length > 0) {
       const alvo = opcoes.sort((a, b) => b.preco - a.preco)[0];
@@ -3480,8 +3455,8 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   const casasAVenda = aVenda().length;
   const vagasPredio = casas.filter((h) => h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
   const querCasa = demandaRica.length > casasAVenda;
-  const querPredio = demandaPobre - vagasPredio >= 3;
-  if ((querCasa || querPredio) && aleatorio() < 0.3) {
+  const querPredio = demandaPobre - vagasPredio >= R.moradia.filaMinimaParaPredio;
+  if ((querCasa || querPredio) && aleatorio() < R.moradia.chanceObraPorDia) {
     const candidatos = vivos.filter(
       (c) => c.profissao === 'artesao' && c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.comida >= 1
     );
@@ -3500,7 +3475,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       const valor = (ehPredio ? R.moradia.valorBasePredio : R.moradia.valorBaseCasa[nivel]) * escala;
       const custo = Math.round(valor * R.moradia.custoObraSobreValor);
       const dispB = b.dinheiro + (b.poupanca || 0);
-      if (construiu < 2 && dispB >= custo + folga * 2) {
+      if (construiu < R.moradia.maxCasasAVendaPorConstrutor && dispB >= custo + folga * 2) {
         if (b.dinheiro < custo + folga) sacarPoupanca(estado, b, custo + folga - b.dinheiro);
         if (b.dinheiro >= custo) {
           b.dinheiro -= custo;
@@ -3599,9 +3574,9 @@ export function criarLazerInicial(estado: EstadoSimulacao): void {
       donoId: dono ? dono.id : null,
       x: pos.x,
       y: pos.y,
-      preco: Math.round(preco * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-      qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
-      caixa: preco * 8,
+      preco: Math.round(preco * R.lazer.precoRelativo[tipo] * 100) / 100,
+      qualidade: tipo === 'teatro' ? R.lazer.qualidadeTeatro : R.lazer.qualidadeTavernaMin + aleatorio() * R.lazer.qualidadeTavernaVariacao,
+      caixa: preco * R.lazer.caixaInicialIngressos,
       receitaMes: 0,
       custoMes: 0,
       visitasHoje: 0,
@@ -3627,13 +3602,13 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
   const locais = estado.lazerLocais!;
   const politica = estado.politicaLazer ?? 'livre';
   const impExtra = Math.max(0, estado.impostoLazerPct ?? 0) / 100;
-  const salBase = Math.max(avgPrice * 12, (estado.salarioMedioPrivado || 0) * 0.7);
+  const salBase = Math.max(avgPrice * R.lazer.salarioMinimoEmComida, (estado.salarioMedioPrivado || 0) * R.lazer.salarioSobreMedioPrivado);
 
   // Ânimo: cai um pouco por dia (crianças vivem brincando)
   for (const c of vivos) {
     if (c.lazer === undefined) c.lazer = 40 + Math.floor(aleatorio() * 40);
     c.lazerHojeId = null;
-    c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - 1.1);
+    c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - R.lazer.decaimentoAnimoDia);
   }
   for (const l of locais) l.visitasHoje = 0;
 
@@ -3661,7 +3636,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 
   const ativos = locais.filter((l) => l.ativa);
   const folga = avgPrice * 6;
-  const subsidioPct = politica === 'subsidiado' ? 0.4 : 0;
+  const subsidioPct = politica === 'subsidiado' ? R.lazer.subsidioIngresso : 0;
 
   // 1. Visitas do dia
   if (ativos.length > 0) {
@@ -3671,7 +3646,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const falta = (100 - (c.lazer ?? 100)) / 100;
       const impac = (c.preferenciaTemporal ?? 50) / 100;
       // quem é impaciente gasta mais com diversão
-      if (aleatorio() > falta * 0.45 * (0.55 + impac * 0.9)) continue;
+      if (aleatorio() > falta * R.lazer.vontadeSair * (0.55 + impac * 0.9)) continue;
       const disponiveis = ativos.filter((l) => l.visitasHoje < l.capacidadeDia);
       if (disponiveis.length === 0) break;
       let alvo: EstabelecimentoLazer | null = null;
@@ -3710,7 +3685,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       estado.visitasLazerAcum = (estado.visitasLazerAcum ?? 0) + 1;
       const atual = c.lazer ?? 0;
       // utilidade marginal decrescente: o 1º copo vale muito, o 5º quase nada
-      c.lazer = Math.min(100, atual + (8 + 55 * alvo.qualidade * (1 - atual / 100)));
+      c.lazer = Math.min(100, atual + (R.lazer.ganhoAnimoFixo + R.lazer.ganhoAnimoQualidade * alvo.qualidade * (1 - atual / 100)));
       c.lazerHojeId = alvo.id;
       c.ultimaAcao = `Foi ao ${alvo.nome} ($${pago.toFixed(1)})`;
     }
@@ -3735,7 +3710,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const equipeAlvo = Math.round(R.lazer.equipe[l.tipo] * (lotacaoMes > 0.5 ? 2 : lotacaoMes > 0.25 ? 1.5 : 1));
       const salLazer = Math.round(salBase);
       // Só fica com a equipe que o caixa consegue pagar inteira (antes a "folha" ia a qualquer um)
-      const manutPrev = l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6;
+      const manutPrev = avgPrice * R.lazer.manutencaoMes[l.tipo];
       const equipe = Math.min(equipeAlvo, Math.floor(Math.max(0, l.caixa - manutPrev) / Math.max(1, salLazer)));
       if (equipeAtual.length < equipe) {
         const candidatos = adultos
@@ -3768,7 +3743,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
         sai.ultimaAcao = `Dispensado por ${l.nome} (casa vazia)`;
       }
       l.funcionariosIds = equipeAtual.map((f) => f.id);
-      const custo = salLazer * equipeAtual.length + (l.tipo === 'teatro' ? avgPrice * 20 : avgPrice * 6); // folha + manutenção
+      const custo = salLazer * equipeAtual.length + avgPrice * R.lazer.manutencaoMes[l.tipo]; // folha + manutenção
       l.custoMes = custo;
       const pagaveis = Math.min(custo, Math.max(0, l.caixa));
       l.caixa -= pagaveis;
@@ -3791,15 +3766,15 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       // O dono saca o excedente (reserva de 2 meses de custo)
       const excedente = l.caixa - custo * 2;
       if (excedente > 0 && dono) {
-        dono.dinheiro += excedente * 0.6;
-        dono.totalGanho += excedente * 0.6;
-        l.caixa -= excedente * 0.6;
+        dono.dinheiro += excedente * R.lazer.retiradaDoDono;
+        dono.totalGanho += excedente * R.lazer.retiradaDoDono;
+        l.caixa -= excedente * R.lazer.retiradaDoDono;
       }
       // Preço acompanha a procura e a inflação
       const lotacao = l.visitasMes / (l.capacidadeDia * 30);
-      const alvoPreco = avgPrice * (l.tipo === 'teatro' ? 3.2 : 1.4);
-      let novo = l.preco * (lotacao > 0.35 ? 1.06 : lotacao < 0.08 ? 0.94 : 1);
-      novo = limitar(novo, alvoPreco * 0.5, alvoPreco * 2.5);
+      const alvoPreco = avgPrice * R.lazer.precoRelativo[l.tipo];
+      let novo = l.preco * (lotacao > R.lazer.lotacaoParaSubirPreco ? R.lazer.altaPrecoMes : lotacao < R.lazer.lotacaoParaBaixarPreco ? R.lazer.baixaPrecoMes : 1);
+      novo = limitar(novo, alvoPreco * R.lazer.precoMinSobreAlvo, alvoPreco * R.lazer.precoMaxSobreAlvo);
       l.preco = Math.round(novo * 100) / 100;
       l.receitaMes = 0;
       l.visitasMes = 0;
@@ -3829,12 +3804,12 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
     const lotados = ativos.filter((l) => l.visitasMes / Math.max(1, l.capacidadeDia * 15) > 0.3).length;
     const adultosComPosse = vivos.filter((c) => c.idadeDias >= 16 * 365 && c.comida >= 1.5 && c.dinheiro > folga * 2);
     const semAnimo = adultosComPosse.filter((c) => (c.lazer ?? 100) < 50).length;
-    const limite = Math.max(1, Math.ceil(vivos.length / 45));
+    const limite = Math.max(1, Math.ceil(vivos.length / R.lazer.habitantesPorCasaDeLazer));
     const pop = vivos.length;
     const querAbrir = semAnimo >= 4 && (ativos.length < limite || (lotados === ativos.length && ativos.length < limite * 2));
     if (querAbrir) {
       const tipo: TipoLazer =
-        pop >= 120 && ativos.filter((l) => l.tipo === 'taverna').length >= 2 && ativos.filter((l) => l.tipo === 'teatro').length < Math.ceil(pop / 150)
+        pop >= R.lazer.populacaoMinimaTeatro && ativos.filter((l) => l.tipo === 'taverna').length >= 2 && ativos.filter((l) => l.tipo === 'teatro').length < Math.ceil(pop / R.lazer.habitantesPorTeatro)
           ? 'teatro'
           : 'taverna';
       const custo = R.lazer.custoObra[tipo] * avgPrice;
@@ -3866,9 +3841,9 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
             donoId: dono.id,
             x: pos.x,
             y: pos.y,
-            preco: Math.round(avgPrice * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-            qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
-            caixa: avgPrice * 8,
+            preco: Math.round(avgPrice * R.lazer.precoRelativo[tipo] * 100) / 100,
+            qualidade: tipo === 'teatro' ? R.lazer.qualidadeTeatro : R.lazer.qualidadeTavernaMin + aleatorio() * R.lazer.qualidadeTavernaVariacao,
+            caixa: avgPrice * R.lazer.caixaInicialIngressos,
             receitaMes: 0,
             custoMes: 0,
             visitasHoje: 0,
@@ -4903,7 +4878,7 @@ export function fatorDeslocamento(
 export function multiplicadorCapital(emp: Empresa): number {
   const cap = emp.capital;
   if (!cap || cap.length === 0) return 1;
-  return Math.min(1.9, 1 + cap.reduce((s, b) => s + b.ganho, 0));
+  return Math.min(R.investimento.multiplicadorMaximo, 1 + cap.reduce((s, b) => s + b.ganho, 0));
 }
 
 function statsCapital(estado: EstadoSimulacao): EstatisticasCapital {
@@ -4958,7 +4933,7 @@ function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     }
   }
   // O banco cobra um spread normal por cima do que paga ao poupador: compara-se com o juro do empréstimo
-  const naturalEmprestimo = natural + 0.003;
+  const naturalEmprestimo = natural + R.banco.spreadBaseMes;
   estado.juroNaturalMes = Number(
     (estado.juroNaturalMes === undefined
       ? naturalEmprestimo
@@ -5022,7 +4997,7 @@ function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, v
   falta -= doCaixa;
   if (falta > 0.01) {
     estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + falta;
-    const obtido = emprestarParaEmpresa(estado, emp, falta * 3); // estouro de orçamento: pede um pouco a mais
+    const obtido = emprestarParaEmpresa(estado, emp, falta * R.investimento.creditoExtraEstouro); // estouro de orçamento: pede um pouco a mais
     obra.financiadoBanco += obtido;
     if (obtido < falta) {
       // não conseguiu: devolve o que veio e a obra para
@@ -5110,7 +5085,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   estado.precoMinerioMedio = Number(((estado.precoMinerioMedio ?? precoMin) * 0.9 + precoMin * 0.1).toFixed(2));
   const juroMercado = estado.jurosEmprestimoMes;
   const juroNatural = estado.juroNaturalMes ?? juroMercado;
-  const premioRisco = 0.004;
+  const premioRisco = R.investimento.premioRiscoMes;
   const mensal = estado.dia % 30 === 0;
   const empregaMinerio = garimpeiros.length > 0;
 
@@ -5149,7 +5124,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     const setorCap = setorCapital(emp);
     if (!setorCap) continue;
     // Capital substitui trabalho: a mesma produção com menos gente. O ganho esperado é a folha que deixa de pagar.
-    const folhaMensal = Math.max(90 * escala, emp.proLabore + emp.salarioBase * emp.funcionariosIds.length);
+    const folhaMensal = Math.max(R.investimento.folhaMinimaRef * escala, emp.proLabore + emp.salarioBase * emp.funcionariosIds.length);
     const receitaRef = folhaMensal;
     const ganhoMesDe = (info: InfoTipoCapital) => (info.ganho / (1 + info.ganho)) * folhaMensal;
 
@@ -5166,7 +5141,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         const custoBase = info.mesesDeFolha * folhaMensal;
         const minNec = empregaMinerio ? info.minerio : 0;
         const custoMin = minNec * precoMin;
-        const custoMO = custoBase * 0.75;
+        const custoMO = custoBase * R.investimento.maoDeObraSobreCusto;
         const custo = custoMO + custoMin;
         const vpl = vplObra(custo, ganhoMesDe(info), info.prazoDias / 30, info.vidaMeses, juroMercado + premioRisco);
         if (vpl > 0 && (!melhor || vpl / custo > melhor.vpl / melhor.custo)) {
@@ -5174,7 +5149,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         }
       }
       const dono = vivos.find((c) => c.id === emp.donoId);
-      const animo = dono ? 0.25 + dono.ambicao / 200 : 0.3;
+      const animo = dono ? R.investimento.vontadeBase + dono.ambicao / R.investimento.ambicaoPorPontoVontade : R.investimento.vontadeSemDono;
       if (melhor && aleatorio() < animo) {
         const reservaCaixa = emp.salarioBase * (emp.funcionariosIds.length + 1);
         const doBanco = Math.max(0, melhor.custo - Math.max(0, emp.caixa - reservaCaixa));
@@ -5183,7 +5158,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         let liberado = 0;
         if (doBanco > 0) {
           liberado = emprestarParaEmpresa(estado, emp, doBanco);
-          if (liberado < doBanco * 0.8) {
+          if (liberado < doBanco * R.investimento.financiamentoMinimo) {
             emp.caixa -= liberado;
             emp.dividaBanco -= liberado;
             estado.reservaBanco += liberado;
@@ -5251,7 +5226,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         );
         continue;
       }
-      if (emp.ciclosPrejuizo >= 3 && emp.dividaBanco > receitaRef * 2) {
+      if (emp.ciclosPrejuizo >= R.investimento.ciclosPrejuizoAbandono && emp.dividaBanco > receitaRef * R.investimento.dividaMesesFolhaAbandono) {
         abandonarObra(estado, emp, 'a empresa afundou em dívida');
         continue;
       }
@@ -5272,7 +5247,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
 
     if (parado) {
       obra.diasParada += 1;
-      if (obra.diasParada >= 30) {
+      if (obra.diasParada >= R.investimento.diasParadaAteAbandonar) {
         abandonarObra(
           estado,
           emp,
@@ -5313,7 +5288,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
         mesesRestantes: info.vidaMeses,
       });
       st.obrasConcluidas += 1;
-      emp.valorMercado += Math.round(obra.pago * 0.8);
+      emp.valorMercado += Math.round(obra.pago * R.investimento.valorDeMercadoSobreCusto);
       emp.caixa += obra.fundo ?? 0;
       adicionarLog(
         estado,

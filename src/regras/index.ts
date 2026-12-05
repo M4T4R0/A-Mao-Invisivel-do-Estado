@@ -13,6 +13,7 @@ import economia from './economia.json';
 import energia from './energia.json';
 import familias from './familias.json';
 import governo from './governo.json';
+import investimento from './investimento.json';
 import lazer from './lazer.json';
 import moradia from './moradia.json';
 import populacao from './populacao.json';
@@ -20,7 +21,7 @@ import setores from './setores.json';
 import transporte from './transporte.json';
 import { ESQUEMA, type AjustesRegras, type No, type Regras } from './esquema';
 
-export type { AjustesRegras, Regras } from './esquema';
+export type { AjustesRegras, ParametrosRitmo, Regras } from './esquema';
 export { ESQUEMA } from './esquema';
 
 /** Regras padrão, como estão nos arquivos. Não mexa neste objeto: use ativarRegras. */
@@ -29,6 +30,7 @@ export const REGRAS_PADRAO: Regras = Object.freeze({
   familias,
   setores,
   capital,
+  investimento,
   moradia,
   lazer,
   banco,

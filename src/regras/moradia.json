@@ -1,9 +1,31 @@
 {
-  "valorBaseCasa": { "0": 25, "1": 90, "2": 190, "3": 380 },
+  "valorBaseCasa": {
+    "0": 25,
+    "1": 90,
+    "2": 190,
+    "3": 380
+  },
   "valorBasePredio": 420,
   "capacidadePredio": 8,
   "aluguelBasePredio": 7,
   "margemConstrutor": 1.3,
   "custoObraSobreValor": 0.74,
-  "diasAteTenda": 25
+  "diasAteTenda": 25,
+  "aluguelSobreValorMes": 0.08,
+  "diasComidaDeFolga": 5,
+  "fracaoPatrimonioNaCompra": 0.8,
+  "precoVendaSobreValor": 1.05,
+  "precoHerancaVacanteSobreValor": 0.9,
+  "pisoPrecoComDono": 0.4,
+  "pisoPrecoSemDono": 0.3,
+  "descontoMensalSemComprador": 0.92,
+  "diasAVendaAteAlugar": 60,
+  "diasAteBaixarAluguel": 90,
+  "descontoMensalAluguelVago": 0.9,
+  "pisoAluguelSobreNormal": 0.4,
+  "compraSeSobramAlugueis": 5,
+  "compraSeSobramCasas": 1.2,
+  "filaMinimaParaPredio": 3,
+  "chanceObraPorDia": 0.3,
+  "maxCasasAVendaPorConstrutor": 2
 }
