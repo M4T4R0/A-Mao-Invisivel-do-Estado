@@ -83,6 +83,7 @@ import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from '
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
 import { EmpresasTabela } from './components/EmpresasTabela';
+import { MobsTabela } from './components/MobsTabela';
 import { moedaCurta, pctCurto } from './utils/formato';
 import { R } from './regras';
 
@@ -930,8 +931,21 @@ export default function App() {
             detalheSatisfacao={detalheSatisfacao}
             diaHoje={estado.dia}
           />
+            </Secao>
+            <Secao id="mobs">
+            <MobsTabela
+              cidadaos={estado.cidadaos}
+              empresas={estado.empresas}
+              dia={estado.dia}
+              onAbrirCidadao={(id) => {
+                const c = estado.cidadaos.find((x) => x.id === id);
+                setSelectedId(id);
+                if (c) setFocoMapa((f) => ({ x: c.x, y: c.y, n: (f?.n ?? 0) + 1 }));
+                document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
           </Secao>
-
+      
           <Secao id="empresas">
             <EmpresasTabela
               empresas={estado.empresas}
