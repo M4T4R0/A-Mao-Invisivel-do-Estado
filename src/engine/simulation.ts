@@ -17,7 +17,7 @@ import { atualizarDinamicaSocial, fatorTrabalhoSocial, HumorPopular, RespostaRev
 
 export type Profissao = 'fazendeiro' | 'artesao' | 'garimpeiro' | 'comerciante' | 'pescador';
 
-export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante' | 'transportadora' | 'usina';
+export type SetorEmpresa = 'fazenda_avancada' | 'padaria' | 'fabrica' | 'luxo' | 'mercado' | 'construtora' | 'servicos' | 'restaurante' | 'transportadora' | 'usina' | 'posto';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -182,6 +182,10 @@ export interface Empresa {
   filaOnibusHoje?: number;
   horasOnibusHoje?: number;
   mesesOnibusOcioso?: number;
+  /** Fábrica: unidades de bens já vendidas como carro, que saem da produção dos próximos dias. */
+  encomendaBens?: number;
+  /** Posto: clientes atendidos hoje. */
+  atendimentosHoje?: number;
   /** Mercadoria comprada que ainda está na estrada, por estoque de destino. */
   emTransito?: Partial<Record<CampoCarga, number>>;
   /** Frota própria: funcionários que dirigem os caminhões da empresa (não produzem). */
@@ -197,7 +201,7 @@ export interface Empresa {
 
 /** Estoque da empresa compradora onde a carga entra quando chega. */
 export type CampoCarga = 'estoqueInsumo' | 'estoqueProduto' | 'estoqueBens' | 'estoqueLojaComida' | 'estoqueLojaBens';
-export type BemCarga = 'graos' | 'peixe' | 'minerio' | 'comida' | 'bens';
+export type BemCarga = 'graos' | 'peixe' | 'minerio' | 'comida' | 'bens' | 'combustivel';
 
 /** Mercadoria comprada a caminho do comprador (frete físico). */
 export interface Carga {
@@ -246,6 +250,39 @@ export interface EstatEnergia {
   consumoEmpresasDia: number;
   consumoCasasDia: number;
   combustivelDia: number;
+}
+
+/** Carros das famílias e postos de combustível (etapa 4). */
+export interface EstatCarros {
+  frota: number;
+  compradosMes: number;
+  compradosUltimoMes: number;
+  importadosMes: number;
+  importadosUltimoMes: number;
+  financiados: number;
+  saldoFinanciado: number;
+  inadimplentes: number;
+  retomadosMes: number;
+  retomadosUltimoMes: number;
+  /** Viagens de ida e volta ao trabalho de carro. */
+  viagensMes: number;
+  viagensUltimoMes: number;
+  horasPeMes: number;
+  horasCarroMes: number;
+  horasPeUltimoMes: number;
+  horasCarroUltimoMes: number;
+  combustivelMes: number;
+  combustivelUltimoMes: number;
+  gastoCombustivelMes: number;
+  gastoCombustivelUltimoMes: number;
+  impostoMes: number;
+  impostoUltimoMes: number;
+  /** Combustível comprado direto no porto (sem posto), mais caro. */
+  semPostoMes: number;
+  semPostoUltimoMes: number;
+  precoCombustivel: number;
+  /** Viagens de hoje, para o desenho (dono do carro e trajeto). */
+  carrosHoje: number;
 }
 
 /** Linha de ônibus do dia: do bairro onde moram os passageiros até o local de trabalho. */
@@ -562,6 +599,12 @@ export interface Cidadao {
   emTransito?: Partial<Record<CampoCarga, number>>;
   /** Último dia em que foi trabalhar de ônibus (vale-transporte). */
   onibusDia?: number;
+  /** Carro próprio (valor pago e dia da compra). */
+  carro?: { valor: number; dia: number } | null;
+  /** Último dia em que foi trabalhar de carro. */
+  carroDia?: number;
+  /** Financiamento do carro no banco. */
+  financCarro?: { saldo: number; parcela: number; atraso: number } | null;
 }
 
 export interface EventoLog {
@@ -763,6 +806,9 @@ export interface EstadoSimulacao {
   comercio?: ComercioExterior;
   /** Rede elétrica: oferta e demanda do dia, racionamento e contas do mês. */
   energia?: EstatEnergia;
+  carros?: EstatCarros;
+  /** Imposto sobre combustível, em % do preço de importação (padrão 20). */
+  impostoCombustivelPct?: number;
   /** Teto do preço da energia (política): 0 = preço de mercado. */
   tetoEnergia?: number;
   /** Frete físico ligado (padrão): mercadoria viaja de caminhão ou a pé em vez de se teletransportar. */
@@ -940,6 +986,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   servicos: ['Serviços', 'Ofícios', 'Barbearia e Costura', 'Atende Bem', 'Prestadora'],
   transportadora: ['Transportes', 'Fretes', 'Rodoviária', 'Cargas', 'Expresso'],
   usina: ['Usina', 'Termelétrica', 'Força e Luz', 'Energia', 'Companhia Elétrica'],
+  posto: ['Posto', 'Auto Posto', 'Posto e Oficina', 'Combustíveis', 'Auto Center'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -1000,6 +1047,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   servicos: 'Prestadora de serviços pessoais (serviços)',
   transportadora: 'Transportadora · frete de caminhão (serviços)',
   usina: 'Usina termelétrica · energia (infraestrutura)',
+  posto: 'Posto de combustível e oficina · carros',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -1283,7 +1331,7 @@ function escalaMundo(estado: EstadoSimulacao): number {
 export function capacidadeEmprestimo(estado: EstadoSimulacao): number {
   const alav = Math.max(ALAVANCAGEM_BANCOS_MIN, estado.alavancagemBancos || ALAVANCAGEM_BANCOS_PADRAO);
   const reservaMinima = (estado.depositosBanco || 0) / alav;
-  const creditoAtual = estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0);
+  const creditoAtual = (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
   const patrimonioBanco = estado.reservaBanco + creditoAtual - (estado.depositosBanco || 0);
   // Limite de capital (Basileia simplificado): crédito total <= alavancagem x patrimônio do banco
   const limiteCapital = Math.max(0, patrimonioBanco) * alav - creditoAtual;
@@ -1717,7 +1765,7 @@ function criarEmpresaInicial(
           ? 200
           : setor === 'fabrica'
             ? 215
-            : setor === 'construtora' || setor === 'transportadora'
+            : setor === 'construtora' || setor === 'transportadora' || setor === 'posto'
               ? 205
               : setor === 'servicos' || setor === 'restaurante'
                 ? 195
@@ -1767,7 +1815,7 @@ function criarEmpresaInicial(
             ? 20
             : setor === 'fabrica'
               ? 10
-              : ehSetorServico(setor) || setor === 'transportadora' || setor === 'usina'
+              : ehSetorServico(setor) || setor === 'transportadora' || setor === 'usina' || setor === 'posto'
                 ? 0
                 : 6,
     custoUnitario:
@@ -2835,7 +2883,7 @@ function executarMercadoBancario(
   //      (a liquidação austríaca). Com resgate ligado, o Banco Central imprime e o recapitaliza: o crédito
   //      volta logo, mas a base monetária cresce e as empresas ruins continuam recebendo dinheiro.
   {
-    const creditoAtual = estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0);
+    const creditoAtual = (estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
     const patrimonio = estado.reservaBanco + creditoAtual - estado.depositosBanco;
     const minimo = estado.depositosBanco * 0.06;
     if (patrimonio < 0 && !estado.bancoInsolvente) estado.diaInsolvencia = estado.dia;
@@ -2888,7 +2936,7 @@ function executarMercadoBancario(
   //     cai quando sobra dinheiro parado no banco
   estado.creditoBancarioTotal = estado.empresas
     .filter((e) => e.ativa)
-    .reduce((acc, e) => acc + e.dividaBanco, 0);
+    .reduce((acc, e) => acc + e.dividaBanco, 0) + creditoCarros(estado);
   const livreParaEmprestar = capacidadeEmprestimo(estado);
   const utilizacao = estado.creditoBancarioTotal / Math.max(1, estado.creditoBancarioTotal + livreParaEmprestar);
   // Inflação do mês: preço médio deste mês contra o do mês anterior (registrado no IPCA logo abaixo)
@@ -4901,7 +4949,7 @@ function calcularJuroNatural(estado: EstadoSimulacao, vivos: Cidadao[]): void {
     .filter((c) => c.idadeDias >= 16 * 365 && (c.poupanca || 0) + (c.fundoPrevidencia || 0) > 1)
     .map((c) => ({ r: taxaDescontoMes(c), s: (c.poupanca || 0) + (c.fundoPrevidencia || 0) }));
   // O capital próprio do banco também é poupança de verdade (dos donos do banco), emprestada a juro baixo
-  const creditoBanco = estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0);
+  const creditoBanco = (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
   const capitalBanco = estado.reservaBanco + creditoBanco - (estado.depositosBanco || 0);
   if (capitalBanco > 0) poupadores.push({ r: 0.004, s: capitalBanco });
   poupadores.sort((a, b) => a.r - b.r);
@@ -6036,6 +6084,7 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
     const emp = empById.get(c.empresaId);
     if (!emp || !emp.ativa || emp.estatal) continue;
     if (emp.motoristasIds?.includes(c.id) || (emp.setor === 'transportadora')) continue;
+    if (c.carroDia === estado.dia) continue; // foi de carro
     const pe = fatorDeslocamento(estado, c.homeX, c.homeY, emp.x, emp.y, infraFator);
     if (pe.horas < 0.75) continue;
     const bus = fatorDeslocamentoOnibus(estado, c.homeX, c.homeY, emp.x, emp.y);
@@ -6182,6 +6231,7 @@ const CONSUMO_ENERGIA: Partial<Record<SetorEmpresa, number>> = {
   construtora: 0.4,
   transportadora: 0.2,
   fazenda_avancada: 0.2,
+  posto: 0.3,
 };
 /** Ganho de produtividade com energia plena. */
 export const GANHO_ENERGIA: Partial<Record<SetorEmpresa, number>> = {
@@ -6433,6 +6483,403 @@ export function alterarTetoEnergia(estadoAtual: EstadoSimulacao, teto: number): 
   return estado;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Carro próprio (etapa 4): quem mora longe e ganha bem compra carro (à vista ou financiado no
+// banco). A fábrica da ilha monta o carro com a própria produção; sem fábrica, vem importado.
+// O carro anda mais rápido que o ônibus e não espera no ponto, mas gasta combustível, que vem de
+// fora pelo porto e é vendido nos postos (que também fazem a manutenção). O Estado cobra imposto
+// sobre o combustível.
+// ---------------------------------------------------------------------------------------------
+
+export const CUSTO_CARRO_REF = 900;
+const VEL_CARRO_TRILHA = 110;
+const VEL_CARRO_ASFALTO = 200;
+/** Unidades de bens da fábrica que viram um carro. */
+const BENS_POR_CARRO = 70;
+/** Células rodadas com uma unidade (galão) de combustível. */
+const CELULAS_POR_GALAO = 50;
+/** Preço mundial do galão (moeda de fora). */
+const PRECO_MUNDIAL_COMBUSTIVEL = 0.07;
+export const IMPOSTO_COMBUSTIVEL_PADRAO = 20;
+const MARGEM_POSTO = 0.25;
+/** Sem posto, o dono do carro busca combustível no porto: paga mais e o dinheiro sai da ilha. */
+const AGIO_SEM_POSTO = 1.5;
+export const ATENDIMENTOS_FRENTISTA_DIA = 12;
+const MANUTENCAO_CARRO_MES = 0.004; // fração do valor do carro
+const VIDA_CARRO_DIAS = 15 * 365;
+const MESES_FINANCIAMENTO_CARRO = 36;
+
+export function statsCarros(estado: EstadoSimulacao): EstatCarros {
+  if (!estado.carros) {
+    estado.carros = {
+      frota: 0,
+      compradosMes: 0,
+      compradosUltimoMes: 0,
+      importadosMes: 0,
+      importadosUltimoMes: 0,
+      financiados: 0,
+      saldoFinanciado: 0,
+      inadimplentes: 0,
+      retomadosMes: 0,
+      retomadosUltimoMes: 0,
+      viagensMes: 0,
+      viagensUltimoMes: 0,
+      horasPeMes: 0,
+      horasCarroMes: 0,
+      horasPeUltimoMes: 0,
+      horasCarroUltimoMes: 0,
+      combustivelMes: 0,
+      combustivelUltimoMes: 0,
+      gastoCombustivelMes: 0,
+      gastoCombustivelUltimoMes: 0,
+      impostoMes: 0,
+      impostoUltimoMes: 0,
+      semPostoMes: 0,
+      semPostoUltimoMes: 0,
+      precoCombustivel: 0,
+      carrosHoje: 0,
+    };
+  }
+  return estado.carros;
+}
+
+/** Saldo devedor dos financiamentos de carro (crédito do banco às famílias). */
+export function creditoCarros(estado: EstadoSimulacao): number {
+  let t = 0;
+  for (const c of estado.cidadaos) if (c.vivo && c.financCarro) t += c.financCarro.saldo;
+  return t;
+}
+
+export function velocidadeCarro(estado: EstadoSimulacao): number {
+  return VEL_CARRO_TRILHA + (VEL_CARRO_ASFALTO - VEL_CARRO_TRILHA) * fracaoAsfalto(estado);
+}
+
+/** Ida e volta de carro: fração do expediente aproveitada. */
+export function fatorDeslocamentoCarro(estado: EstadoSimulacao, hx: number, hy: number, ex: number, ey: number): { fator: number; horas: number } {
+  const g = lerGrade(estado.mapa);
+  const horas = (2 * tempoDeCaminho(g, hx, hy, ex, ey)) / velocidadeCarro(estado);
+  return { fator: 1 - Math.min(0.6, horas / HORAS_EXPEDIENTE), horas };
+}
+
+export function precoCarro(indice: number): number {
+  return CUSTO_CARRO_REF * Math.max(0.85, indice);
+}
+
+/** Custo de importar um galão, já com o imposto sobre combustível. */
+export function custoGalaoImportado(estado: EstadoSimulacao): { custo: number; imposto: number } {
+  const c = comercioDe(estado);
+  const base = PRECO_MUNDIAL_COMBUSTIVEL * c.cambio * (1 + FRETE_EXTERIOR);
+  const imposto = base * Math.max(0, estado.impostoCombustivelPct ?? IMPOSTO_COMBUSTIVEL_PADRAO) / 100;
+  return { custo: base + imposto, imposto };
+}
+
+export function precoGalaoPosto(estado: EstadoSimulacao, p: Empresa): number {
+  return custoGalaoImportado(estado).custo * (1 + MARGEM_POSTO) * p.precoFator;
+}
+
+function importarCombustivel(estado: EstadoSimulacao, galoes: number): number {
+  const { custo, imposto } = custoGalaoImportado(estado);
+  const c = comercioDe(estado);
+  const impTotal = imposto * galoes;
+  estado.caixaGoverno += impTotal;
+  estado.arrecadacaoCiclo += impTotal;
+  statsCarros(estado).impostoMes += impTotal;
+  c.importMes += (custo - imposto) * galoes;
+  c.importAcumulado += (custo - imposto) * galoes;
+  return custo * galoes;
+}
+
+/** Renda mensal de referência de um adulto (salário, pró-labore ou ganho por conta própria). */
+function rendaMensalRef(c: Cidadao, emp: Empresa | undefined): number {
+  if (emp && emp.donoId === c.id) return Math.max(emp.proLabore, c.salarioMensal);
+  if (c.empresaId !== null) return Math.max(c.salarioMensal, emp?.salarioBase ?? 0);
+  return Math.max(c.salarioMensal, c.rendaAutonomaUltimoMes ?? 0);
+}
+
+/** Onde trabalha quem dirige: só quem tem local de trabalho fixo em uma empresa. */
+function trabalhoDe(c: Cidadao, empById: Map<number, Empresa>): Empresa | undefined {
+  if (c.empresaId === null) return undefined;
+  if (c.cargo === 'Político' || c.cargo === 'Servidor Público' || c.cargo === 'Autônomo' || c.cargo === 'Desempregado') return undefined;
+  const emp = empById.get(c.empresaId);
+  if (!emp || !emp.ativa) return undefined;
+  if (emp.motoristasIds?.includes(c.id) || emp.setor === 'transportadora') return undefined;
+  return emp;
+}
+
+/**
+ * Começo do dia: quem tem carro e trabalha longe vai de carro e abastece no posto mais barato
+ * (sem posto, busca no porto, mais caro). Sem dinheiro para o combustível, vai a pé.
+ */
+function usarCarros(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Map<number, Cidadao>, infraFator: number, indice: number): void {
+  const st = statsCarros(estado);
+  st.carrosHoje = 0;
+  const postos = estado.empresas
+    .filter((e) => e.ativa && e.setor === 'posto' && vivosById.has(e.donoId))
+    .sort((a, b) => a.precoFator - b.precoFator);
+  for (const p of postos) p.atendimentosHoje = 0;
+  const precoRef = postos[0] ? precoGalaoPosto(estado, postos[0]) : custoGalaoImportado(estado).custo * AGIO_SEM_POSTO;
+  st.precoCombustivel = precoRef;
+  if (estado.custoDeslocamento !== true) return;
+  const empById = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+  const porto = estado.empresas.find((e) => e.ativa && e.porto);
+  for (const c of vivos) {
+    if (!c.carro) continue;
+    const emp = trabalhoDe(c, empById);
+    if (!emp) continue;
+    const pe = fatorDeslocamento(estado, c.homeX, c.homeY, emp.x, emp.y, infraFator);
+    if (pe.horas < 0.3) continue; // perto: vai a pé
+    const car = fatorDeslocamentoCarro(estado, c.homeX, c.homeY, emp.x, emp.y);
+    const celulas = car.horas * velocidadeCarro(estado);
+    const galoes = celulas / CELULAS_POR_GALAO;
+    // posto com fila cheia: tenta o próximo; sem nenhum, compra no porto
+    const p = postos.find((pp) => (pp.atendimentosHoje ?? 0) < ATENDIMENTOS_FRENTISTA_DIA * (pp.funcionariosIds.length + 1) * 1.5 && pp.estoqueProduto >= galoes);
+    const preco = p ? precoGalaoPosto(estado, p) : custoGalaoImportado(estado).custo * AGIO_SEM_POSTO;
+    const conta = galoes * preco;
+    if (c.dinheiro < conta + 1) continue; // sem dinheiro: vai a pé hoje
+    c.dinheiro -= conta;
+    c.totalGasto += conta;
+    registrarGasto(estado, 'transporte', conta);
+    if (p) {
+      p.caixa += conta;
+      p.receitaCiclo += conta;
+      p.estoqueProduto -= galoes;
+      p.vendasDia += galoes;
+      p.atendimentosHoje = (p.atendimentosHoje ?? 0) + 1;
+    } else {
+      // sem posto: o porto vende o combustível que chega de fora (fica com a diferença)
+      const custoImp = importarCombustivel(estado, galoes);
+      if (porto) {
+        porto.caixa += conta - custoImp;
+        porto.receitaCiclo += conta - custoImp;
+      }
+      st.semPostoMes += 1;
+    }
+    c.carroDia = estado.dia;
+    st.carrosHoje += 1;
+    st.viagensMes += 1;
+    st.combustivelMes += galoes;
+    st.gastoCombustivelMes += conta;
+    st.horasPeMes += pe.horas;
+    st.horasCarroMes += car.horas;
+  }
+  // postos: agenda dos frentistas e reposição do tanque (o combustível vem do porto de caminhão)
+  for (const p of postos) {
+    const cap = ATENDIMENTOS_FRENTISTA_DIA * (p.funcionariosIds.length + 1);
+    const at = p.atendimentosHoje ?? 0;
+    const ocup = Math.min(1, at / cap);
+    p.ocupacaoServico = (p.ocupacaoServico ?? ocup) * 0.9 + ocup * 0.1;
+    p.demandaReprimidaServico = (p.demandaReprimidaServico ?? 0) * 0.9 + Math.max(0, at - cap) * 0.1;
+    const vendaMedia = Math.max(4, p.receitaUltimoCiclo > 0 ? st.combustivelUltimoMes / 30 / Math.max(1, postos.length) : 4);
+    const tanque = Math.round(vendaMedia * 6);
+    const emCaminho = emTransitoDe(p, 'estoqueProduto');
+    if (p.estoqueProduto + emCaminho < vendaMedia * 3) {
+      const qtd = Math.max(1, tanque - Math.floor(p.estoqueProduto + emCaminho));
+      const custo = custoGalaoImportado(estado).custo * qtd;
+      if (p.caixa < custo) continue;
+      p.caixa -= custo;
+      p.custoInsumoCiclo = (p.custoInsumoCiclo ?? 0) + custo;
+      importarCombustivel(estado, qtd);
+      p.custoUnitario = custoGalaoImportado(estado).custo;
+      enviarCarga(estado, 'combustivel', qtd, porto?.x ?? p.x, porto?.y ?? p.y, p, 'estoqueProduto', porto?.id);
+    }
+  }
+  void indice;
+}
+
+/** Paga o carro: a fábrica da ilha monta com a produção dela; sem fábrica, vem de fora. */
+function pagarCarro(estado: EstadoSimulacao, valor: number): boolean {
+  const fabricas = estado.empresas.filter((x) => x.ativa && x.setor === 'fabrica' && (x.encomendaBens ?? 0) < BENS_POR_CARRO * 3);
+  const st = statsCarros(estado);
+  if (fabricas.length > 0) {
+    const f = fabricas.sort((a, b) => (a.encomendaBens ?? 0) - (b.encomendaBens ?? 0))[0];
+    f.caixa += valor;
+    f.receitaCiclo += valor;
+    f.encomendaBens = (f.encomendaBens ?? 0) + BENS_POR_CARRO;
+    return true;
+  }
+  registrarImportacao(estado, 'bens', valor);
+  st.importadosMes += 1;
+  return false;
+}
+
+/** Virada do mês dos carros: parcelas, manutenção, carros velhos, compras novas e preço dos postos. */
+function atualizarCarrosMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice: number): void {
+  const st = statsCarros(estado);
+  st.compradosUltimoMes = st.compradosMes;
+  st.importadosUltimoMes = st.importadosMes;
+  st.retomadosUltimoMes = st.retomadosMes;
+  st.viagensUltimoMes = st.viagensMes;
+  st.horasPeUltimoMes = st.horasPeMes;
+  st.horasCarroUltimoMes = st.horasCarroMes;
+  st.combustivelUltimoMes = st.combustivelMes;
+  st.gastoCombustivelUltimoMes = st.gastoCombustivelMes;
+  st.impostoUltimoMes = st.impostoMes;
+  st.semPostoUltimoMes = st.semPostoMes;
+  st.compradosMes = 0;
+  st.importadosMes = 0;
+  st.retomadosMes = 0;
+  st.viagensMes = 0;
+  st.horasPeMes = 0;
+  st.horasCarroMes = 0;
+  st.combustivelMes = 0;
+  st.gastoCombustivelMes = 0;
+  st.impostoMes = 0;
+  st.semPostoMes = 0;
+
+  const postos = estado.empresas.filter((e) => e.ativa && e.setor === 'posto').sort((a, b) => a.precoFator - b.precoFator);
+  // preço do posto: fila cheia ou prejuízo sobe, ocioso e com lucro baixa
+  for (const p of postos) {
+    const ocup = p.ocupacaoServico ?? 0;
+    if (ocup > 0.85 || p.lucroUltimoCiclo < 0) p.precoFator = Math.min(2, p.precoFator * 1.04);
+    else if (ocup < 0.4 && p.lucroUltimoCiclo > p.salarioBase * 0.3) p.precoFator = Math.max(0.8, p.precoFator * 0.97);
+  }
+
+  const juros = estado.jurosEmprestimoMes;
+  let frota = 0;
+  let financiados = 0;
+  let saldo = 0;
+  let inad = 0;
+  for (const c of vivos) {
+    if (!c.carro) continue;
+    // parcela do financiamento (cópia: o estado anterior pode estar guardado no histórico)
+    const f = c.financCarro ? { ...c.financCarro } : null;
+    c.financCarro = f;
+    if (f) {
+      const jurosMes = f.saldo * juros;
+      const parcela = Math.min(f.parcela, f.saldo + jurosMes);
+      if (c.dinheiro < parcela && (c.poupanca || 0) > 0) sacarPoupanca(estado, c, parcela - c.dinheiro);
+      if (c.dinheiro >= parcela) {
+        c.dinheiro -= parcela;
+        c.totalGasto += parcela;
+        registrarGasto(estado, 'transporte', parcela);
+        estado.reservaBanco += parcela;
+        estado.jurosRecebidosBancoCiclo = (estado.jurosRecebidosBancoCiclo ?? 0) + Math.min(parcela, jurosMes);
+        f.saldo = Math.max(0, f.saldo + jurosMes - parcela);
+        f.atraso = 0;
+      } else {
+        f.saldo += jurosMes;
+        f.atraso += 1;
+      }
+      if (f.saldo < 0.5) c.financCarro = null;
+      else if (f.atraso >= 3) {
+        // o banco retoma o carro e vende para fora por metade do valor; o resto é perda do banco
+        const recuperado = Math.min(f.saldo, c.carro.valor * 0.5 * Math.max(0, 1 - (estado.dia - c.carro.dia) / VIDA_CARRO_DIAS));
+        estado.reservaBanco += recuperado;
+        c.financCarro = null;
+        c.carro = null;
+        st.retomadosMes += 1;
+        c.ultimaAcao = 'O banco tomou o carro: atrasou 3 parcelas';
+        continue;
+      }
+    }
+    // manutenção: vai para o posto/oficina (sem posto, um artesão conserta)
+    const manut = c.carro.valor * MANUTENCAO_CARRO_MES;
+    if (c.dinheiro >= manut) {
+      c.dinheiro -= manut;
+      c.totalGasto += manut;
+      registrarGasto(estado, 'transporte', manut);
+      const oficina = postos[0];
+      if (oficina) {
+        oficina.caixa += manut;
+        oficina.receitaCiclo += manut;
+      } else {
+        const art = vivos.find((a) => a.profissao === 'artesao' && a.cargo === 'Autônomo' && a.id !== c.id);
+        if (art) {
+          art.dinheiro += manut;
+          art.totalGanho += manut;
+          art.rendaAutonomaCiclo += manut;
+        }
+      }
+    }
+    // carro velho vai para o ferro-velho
+    if (estado.dia - c.carro.dia > VIDA_CARRO_DIAS && !c.financCarro) {
+      c.carro = null;
+      continue;
+    }
+    frota++;
+    if (c.financCarro) {
+      financiados++;
+      saldo += c.financCarro.saldo;
+      if (c.financCarro.atraso > 0) inad++;
+    }
+  }
+
+  // compras novas
+  const preco = precoCarro(indice);
+  const empById = new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa]));
+  const infraFator = 1 + 0.45 * (estado.investimentoInfraPct / 100);
+  const precoGalao = st.precoCombustivel > 0 ? st.precoCombustivel : custoGalaoImportado(estado).custo * AGIO_SEM_POSTO;
+  const deslocLigado = estado.custoDeslocamento === true;
+  for (const c of vivos) {
+    if (c.carro || c.idadeDias < 18 * 365 || c.idadeDias > 75 * 365) continue;
+    if ((c.presoAteDia ?? -1) > estado.dia) continue;
+    const emp = trabalhoDe(c, empById);
+    const renda = rendaMensalRef(c, emp);
+    if (renda <= 0) continue;
+    const riqueza = c.dinheiro + (c.poupanca || 0);
+    // quanto o carro custa por mês: depreciação + manutenção + combustível do trajeto
+    let ganhoMes = 0;
+    let combMes = 0;
+    if (emp && deslocLigado) {
+      const pe = fatorDeslocamento(estado, c.homeX, c.homeY, emp.x, emp.y, infraFator);
+      if (pe.horas >= 0.3) {
+        const car = fatorDeslocamentoCarro(estado, c.homeX, c.homeY, emp.x, emp.y);
+        const bus = c.onibusDia !== undefined && estado.dia - c.onibusDia < 30 ? fatorDeslocamentoOnibus(estado, c.homeX, c.homeY, emp.x, emp.y).horas : pe.horas;
+        const horasGanhas = Math.max(0, Math.min(pe.horas, bus) - car.horas);
+        // a hora vale o que a pessoa ganha por hora de trabalho
+        ganhoMes = horasGanhas * (renda / (22 * HORAS_EXPEDIENTE)) * 22;
+        combMes = ((car.horas * velocidadeCarro(estado)) / CELULAS_POR_GALAO) * precoGalao * 22;
+      }
+    }
+    const custoMes = preco / 60 + preco * MANUTENCAO_CARRO_MES + combMes;
+    // quem ganha tempo que vale mais que o custo compra; quem é muito rico compra pelo conforto
+    const compensa = ganhoMes > 0 && ganhoMes >= custoMes * 0.9;
+    const luxo = riqueza >= preco * 3.5 && renda >= preco * 0.15;
+    if (!compensa && !luxo) continue;
+    if (Math.random() > (compensa ? 0.25 : 0.08)) continue;
+    if (riqueza >= preco * 1.5) {
+      // à vista
+      if (c.dinheiro < preco) sacarPoupanca(estado, c, preco - c.dinheiro);
+      if (c.dinheiro < preco) continue;
+      c.dinheiro -= preco;
+    } else {
+      // financiado: 20% de entrada, parcela até 25% da renda
+      const entrada = preco * 0.2;
+      const credito = preco - entrada;
+      const j = Math.max(0.001, juros);
+      const parcela = (credito * j) / (1 - Math.pow(1 + j, -MESES_FINANCIAMENTO_CARRO));
+      if (riqueza < entrada + 20 || parcela > renda * 0.25) continue;
+      if (credito > capacidadeEmprestimo(estado)) continue;
+      if (c.dinheiro < entrada) sacarPoupanca(estado, c, entrada - c.dinheiro);
+      if (c.dinheiro < entrada) continue;
+      c.dinheiro -= entrada;
+      estado.reservaBanco -= credito;
+      c.financCarro = { saldo: credito, parcela, atraso: 0 };
+      financiados++;
+      saldo += credito;
+    }
+    c.totalGasto += preco;
+    registrarGasto(estado, 'transporte', preco);
+    pagarCarro(estado, preco);
+    c.carro = { valor: preco, dia: estado.dia };
+    c.ultimaAcao = c.financCarro ? `Comprou um carro financiado ($${preco.toFixed(0)}, parcela $${c.financCarro.parcela.toFixed(0)}/mês)` : `Comprou um carro à vista ($${preco.toFixed(0)})`;
+    st.compradosMes += 1;
+    frota++;
+    if (st.compradosMes <= 2) adicionarLog(estado, 'mercado', `Dia ${estado.dia}: ${c.nome} comprou um carro${c.financCarro ? ' financiado' : ''}.`);
+  }
+  st.frota = frota;
+  st.financiados = financiados;
+  st.saldoFinanciado = saldo;
+  st.inadimplentes = inad;
+}
+
+export function alterarImpostoCombustivel(estadoAtual: EstadoSimulacao, pct: number): EstadoSimulacao {
+  const estado = { ...estadoAtual, logs: [...estadoAtual.logs] };
+  estado.impostoCombustivelPct = Math.max(0, Math.min(200, pct));
+  adicionarLog(estado, 'politica', `Dia ${estado.dia}: imposto sobre combustível fixado em ${estado.impostoCombustivelPct.toFixed(0)}%.`);
+  return estado;
+}
+
 /** Virada do mês do frete: estatísticas, preço da transportadora pela fila e compra de caminhão. */
 function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
   const fr = statsFrete(estado);
@@ -6635,6 +7082,7 @@ function executarUmDiaMutavel(
     atualizarFreteMensal(estado, indiceMonetario);
     atualizarOnibusMensal(estado, indiceMonetario);
     atualizarEnergiaMensal(estado, vivos, indiceMonetario);
+    atualizarCarrosMensal(estado, vivos, indiceMonetario);
   }
   chegarCargasAPe(estado, new Map(estado.empresas.map((e) => [e.id, e] as [number, Empresa])));
 
@@ -6665,14 +7113,17 @@ function executarUmDiaMutavel(
     const social = fatorTrabalhoSocial(estado, m) * fatorTrabalhoCrime(estado, m) * fatorTrabalhoSaude(estado, m); // greve (0) ou protesto (0,7); 1 com a dinâmica social desligada
     if (!custoDesloc) return social;
     const r =
-      m.onibusDia === estado.dia
-        ? fatorDeslocamentoOnibus(estado, m.homeX, m.homeY, emp.x, emp.y)
-        : fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
+      m.carroDia === estado.dia
+        ? fatorDeslocamentoCarro(estado, m.homeX, m.homeY, emp.x, emp.y)
+        : m.onibusDia === estado.dia
+          ? fatorDeslocamentoOnibus(estado, m.homeX, m.homeY, emp.x, emp.y)
+          : fatorDeslocamento(estado, m.homeX, m.homeY, emp.x, emp.y, infraFator);
     deslocAcc.horas += r.horas;
     deslocAcc.perda += 1 - r.fator;
     deslocAcc.n++;
     return r.fator * social;
   };
+  usarCarros(estado, vivos, vivosById, infraFator, indiceMonetario);
   planejarOnibus(estado, vivos, vivosById, infraFator, indiceMonetario);
 
   // 0. State Institutions: Classe Política & Concurso Público
@@ -7522,6 +7973,12 @@ function executarUmDiaMutavel(
       );
       emp.estoqueProduto += qtdTransformar;
       emp.estoqueInsumo = Math.max(0, emp.estoqueInsumo - qtdTransformar);
+    }
+    // carros vendidos: a fábrica monta com o que produz (sai do estoque antes das lojas comprarem)
+    if ((emp.encomendaBens ?? 0) > 0 && emp.estoqueProduto >= 1) {
+      const q = Math.min(Math.floor(emp.estoqueProduto * 0.7), emp.encomendaBens ?? 0);
+      emp.estoqueProduto -= q;
+      emp.encomendaBens = Math.max(0, (emp.encomendaBens ?? 0) - q);
     }
   }
 
@@ -9221,8 +9678,9 @@ function executarUmDiaMutavel(
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
       // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
       // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
-      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora' || emp.setor === 'usina';
-      const porMembroAgenda = emp.setor === 'transportadora' || emp.setor === 'usina' ? 1 : ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] ?? 1;
+      const agenda = ehSetorServico(emp.setor) || emp.setor === 'transportadora' || emp.setor === 'usina' || emp.setor === 'posto';
+      const porMembroAgenda =
+        emp.setor === 'transportadora' || emp.setor === 'usina' ? 1 : emp.setor === 'posto' ? ATENDIMENTOS_FRENTISTA_DIA : ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] ?? 1;
       const filaServico =
         agenda &&
         (emp.ocupacaoServico ?? 0) >= 0.8 &&
@@ -9549,6 +10007,8 @@ function executarUmDiaMutavel(
               ? Math.max(1, Math.round(vivos.length / 50))
               : 0,
           usina: 0, // usina só abre pelo investimento próprio (executarInvestimentoUsina) ou pelo Estado
+          // posto abre quando a ilha tem carros que precisam de combustível
+          posto: (estado.carros?.frota ?? 0) >= 20 ? Math.max(1, Math.round((estado.carros?.frota ?? 0) / 40)) : 0,
         };
         const setorLivre = (st: SetorEmpresa) =>
           doSetor(st).length < maxPorSetor[st] && encalheMedio(st) < 8;
@@ -9562,10 +10022,10 @@ function executarUmDiaMutavel(
           dono.profissao === 'pescador'
             ? ['padaria']
             : dono.profissao === 'comerciante'
-            ? ['mercado', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
+            ? ['mercado', 'posto', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
             : dono.profissao === 'fazendeiro'
               ? ['fazenda_avancada', 'padaria', 'mercado']
-              : ['construtora', 'transportadora', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
+              : ['construtora', 'transportadora', 'posto', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         const abrirPorto = dono.profissao === 'pescador';
@@ -9574,7 +10034,7 @@ function executarUmDiaMutavel(
         // Usa a poupança para montar o negócio
         if (dono.poupanca > 0) sacarPoupanca(estado, dono, Math.min(dono.poupanca, 260));
         const setor = dono.dinheiro >= 150 ? pick(setores) : setores[0];
-        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : setor === 'restaurante' ? 130 : setor === 'transportadora' ? 260 : 200;
+        const custo = setor === 'fazenda_avancada' ? 120 : setor === 'mercado' ? 140 : setor === 'padaria' ? 145 : setor === 'fabrica' ? 160 : setor === 'construtora' ? 150 : setor === 'servicos' ? 110 : setor === 'restaurante' ? 130 : setor === 'transportadora' ? 260 : setor === 'posto' ? 180 : 200;
 
         let capProprio = 0;
         let emprestimo = 0;
@@ -10405,7 +10865,7 @@ function executarUmDiaMutavel(
 
   const dinheiroCirculacao = todosVivos.reduce((acc, c) => acc + c.dinheiro, 0);
   estado.creditoBancarioTotal = Number(
-    estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0).toFixed(2)
+    (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado)).toFixed(2)
   );
   estado.precoMedioComida = Number(avgPrice.toFixed(2));
   estado.volumeComidaNegociada = totalUnidadesNegociadas;
@@ -10446,7 +10906,7 @@ function executarUmDiaMutavel(
       taxaDesempregoPct: estado.taxaDesempregoPct,
       depositosBanco: Number(estado.depositosBanco.toFixed(2)),
       creditoBancario: Number(
-        estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0).toFixed(2)
+        (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado)).toFixed(2)
       ),
       jurosEmprestimoAnualPct: Number(((Math.pow(1 + estado.jurosEmprestimoMes, 12) - 1) * 100).toFixed(1)),
       precoMercadoNegro: estado.precoMercadoNegro,

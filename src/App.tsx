@@ -15,6 +15,7 @@ import {
   alterarTarifaImportacao,
   alterarFreteFisico,
   alterarTetoEnergia,
+  alterarImpostoCombustivel,
   construirUsinaPublica,
   alterarPoliticaFiscal,
   darCalote,
@@ -55,6 +56,7 @@ import { LazerPanel } from './components/LazerPanel';
 import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
 import { FretePanel } from './components/FretePanel';
 import { EnergiaPanel } from './components/EnergiaPanel';
+import { CarrosPanel } from './components/CarrosPanel';
 import { CasaisPanel } from './components/CasaisPanel';
 import { SaudePanel } from './components/SaudePanel';
 import { CrimePanel } from './components/CrimePanel';
@@ -369,6 +371,10 @@ export default function App() {
 
   const handleTetoEnergia = useCallback((teto: number) => {
     setEstado((prev) => alterarTetoEnergia(prev, teto));
+  }, []);
+
+  const handleImpostoCombustivel = useCallback((pct: number) => {
+    setEstado((prev) => alterarImpostoCombustivel(prev, pct));
   }, []);
 
   const handleToggleFrete = useCallback((ligado: boolean) => {
@@ -991,6 +997,7 @@ export default function App() {
                 <>
                   <FretePanel estado={estado} onToggle={handleToggleFrete} />
                   <EnergiaPanel estado={estado} onConstruirUsina={handleConstruirUsina} onChangeTeto={handleTetoEnergia} />
+                  <CarrosPanel estado={estado} onChangeImposto={handleImpostoCombustivel} />
                 </>
               ),
               sociedade: (

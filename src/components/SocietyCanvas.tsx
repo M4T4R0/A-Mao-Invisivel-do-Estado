@@ -598,7 +598,35 @@ const COR_CARGA: Record<string, string> = {
   minerio: '#78716C',
   comida: '#F97316',
   bens: '#A78BFA',
+  combustivel: '#1F2937',
 };
+
+/** Carro de passeio visto de lado, pintado com a cor da roupa do dono. */
+function drawPixelCarro(ctx: CanvasRenderingContext2D, cx: number, cy: number, direita: boolean, cor: string, destaque: boolean) {
+  const x = Math.floor(cx);
+  const y = Math.floor(cy);
+  ctx.fillStyle = 'rgba(15,23,42,0.35)';
+  ctx.fillRect(x - 7, y + 3, 14, 2);
+  ctx.fillStyle = cor;
+  ctx.fillRect(x - 7, y - 2, 14, 4);
+  ctx.fillRect(direita ? x - 4 : x - 3, y - 5, 7, 3);
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillRect(direita ? x + 1 : x - 3, y - 4, 2, 2);
+  ctx.fillRect(direita ? x - 3 : x + 1, y - 4, 2, 2);
+  ctx.fillStyle = '#FEF9C3';
+  ctx.fillRect(direita ? x + 6 : x - 7, y - 1, 1, 1);
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(x - 5, y + 2, 3, 2);
+  ctx.fillRect(x + 2, y + 2, 3, 2);
+  if (destaque) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125,211,252,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(x - 10, y - 9, 20, 15);
+    ctx.restore();
+  }
+}
 
 /** Lotação (van) vista de lado: carroceria amarela com janelas; cabeças nas janelas = passageiros. */
 function drawPixelVan(ctx: CanvasRenderingContext2D, cx: number, cy: number, direita: boolean, passageiros: number, destaque: boolean) {
@@ -869,6 +897,30 @@ function drawPixelCompany(
     ctx.fillStyle = 'rgba(226,232,240,0.5)';
     const fum = Math.floor((time / 400 + x) % 3);
     ctx.fillRect(x + 7, y - 17 - fum, 3, 3);
+  } else if (emp.setor === 'posto') {
+    // Posto: cobertura vermelha sobre duas bombas, lojinha atrás e placa de preço
+    ctx.fillStyle = '#E5E7EB';
+    ctx.fillRect(x - 13, y - 6, 12, 12);
+    ctx.fillStyle = '#93C5FD';
+    ctx.fillRect(x - 11, y - 3, 4, 3);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 6, y + 1, 2, 5);
+    ctx.fillStyle = '#B91C1C';
+    ctx.fillRect(x - 2, y - 14, 18, 3);
+    ctx.fillStyle = '#9CA3AF';
+    ctx.fillRect(x, y - 11, 1, 16);
+    ctx.fillRect(x + 13, y - 11, 1, 16);
+    ctx.fillStyle = '#16A34A';
+    ctx.fillRect(x + 3, y - 2, 3, 6);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 8, y - 2, 3, 6);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x + 3, y - 1, 3, 1);
+    ctx.fillRect(x + 8, y - 1, 3, 1);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 16, y - 10, 1, 14);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x + 14, y - 13, 6, 4);
   } else if (emp.setor === 'usina') {
     // Usina termelétrica: galpão de concreto, duas chaminés soltando fumaça e um poste com fios
     ctx.fillStyle = '#9CA3AF';
@@ -2223,6 +2275,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         phase: number;
         /** Pescador no mar: desenhado dentro de um barco (0 = no cais) */
         barco: boolean;
+        /** Indo ou voltando do trabalho de carro: desenha o carro no lugar da pessoa. */
+        carro?: boolean;
       }
       const renderList: RenderAgent[] = [];
 
@@ -2490,6 +2544,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           cadencia: p.cadencia,
           phase: p.phase,
           barco: noBarco,
+          carro: c.carroDia === diaRef.current && isMoving && !noBarco,
         });
       }
 
@@ -2594,6 +2649,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.restore();
         }
 
+        if (item.carro) {
+          drawPixelCarro(ctx, item.px, item.py, item.facingRight, item.c.aparencia.roupaCor, isHighlighted);
+          continue;
+        }
         if (item.barco) drawPixelBarco(ctx, item.px, item.py, time, item.facingRight, item.phase);
         const walkStep = Math.floor(time / item.cadencia + item.phase) % 2;
         if (item.barco) {

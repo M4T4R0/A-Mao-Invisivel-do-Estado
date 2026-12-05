@@ -99,7 +99,7 @@ export const SECOES: InfoSecao[] = [
   {
     id: 'infra',
     titulo: 'Infraestrutura e energia',
-    descricao: 'Frete, transportadoras, lotação e rede elétrica',
+    descricao: 'Frete, transportadoras, lotação, rede elétrica e carros',
     icone: Zap,
     cor: { faixa: 'border-l-yellow-400', texto: 'text-yellow-300', fundo: 'bg-yellow-500/10' },
     controle: true,
