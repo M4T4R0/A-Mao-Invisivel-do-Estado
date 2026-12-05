@@ -599,6 +599,8 @@ export interface EstadoSimulacao {
   deslocamentoStats?: { horasMedias: number; perdaMedia: number; trabalhadores: number };
   /** Tavernas e teatros (saves antigos não têm). */
   lazerLocais?: EstabelecimentoLazer[];
+  /** Crédito liberado no mês para empresas com fila de clientes (gatilho de demanda). */
+  creditoDemandaMes?: number;
   nextLazerId?: number;
   politicaLazer?: PoliticaLazer;
   /** Imposto extra sobre o lazer, em % do preço (imposto do pecado). */
@@ -7836,6 +7838,42 @@ function executarUmDiaMutavel(
         emp.ciclosPrejuizo < 1 &&
         emp.encalheDias < 3 &&
         emp.receitaUltimoCiclo >= emp.salarioBase * Math.max(0.75, emp.funcionariosIds.length * 0.72);
+      // Gatilho de demanda real: fila de clientes (serviço) ou estoque zerado vendendo (bens),
+      // com o juro em dia e dívida baixa. Empresa zumbi não pega crédito só para pagar salário.
+      const filaServico =
+        ehSetorServico(emp.setor) &&
+        (emp.ocupacaoServico ?? 0) >= 0.8 &&
+        (emp.demandaReprimidaServico ?? 0) >= 1;
+      const estoqueZerado =
+        !ehSetorServico(emp.setor) &&
+        emp.encalheDias === 0 &&
+        emp.receitaUltimoCiclo > 0 &&
+        emp.estoqueProduto <= (emp.funcionariosIds.length + 1) * 2;
+      const creditoEmDia =
+        (emp.mesesSemPagarJuros ?? 0) === 0 &&
+        emp.ciclosPrejuizo < 2 &&
+        emp.dividaBanco < Math.max(emp.salarioBase * 2, emp.receitaUltimoCiclo * 3);
+      const demandaReal = !emp.estatal && (filaServico || estoqueZerado) && creditoEmDia;
+      const vagasPorDemanda = !demandaReal
+        ? 0
+        : filaServico
+          ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (ATENDIMENTOS_POR_MEMBRO[emp.setor as SetorServico] * 1.3))))
+          : 1;
+      if (demandaReal && Math.random() < limitar(1.3 - estado.jurosEmprestimoMes * 20, 0.1, 0.95)) {
+        // pede o suficiente para pagar 3 meses das vagas novas, descontado o caixa que já sobra
+        const precisa = Math.round(emp.salarioBase * 1.35 * (emp.funcionariosIds.length + vagasPorDemanda) - emp.caixa + emp.salarioBase * vagasPorDemanda * 2);
+        if (precisa > 10) {
+          const tomado = emprestarParaEmpresa(estado, emp, precisa);
+          if (tomado > 0) {
+            estado.creditoDemandaMes = (estado.creditoDemandaMes ?? 0) + tomado;
+            adicionarLog(
+              estado,
+              'empresa',
+              `Dia ${estado.dia}: ${emp.nome} tem fila de clientes e tomou $${tomado.toFixed(0)} no banco a ${(estado.jurosEmprestimoMes * 100).toFixed(1)}% a.m. para contratar.`
+            );
+          }
+        }
+      }
       // Crédito para expansão: empresa saudável sem caixa para contratar pega empréstimo.
       // Juro baixo = muitas pegam; juro alto = quase nenhuma (canal clássico de crédito)
       if (
@@ -7853,7 +7891,7 @@ function executarUmDiaMutavel(
           );
         }
       }
-      if (empresaSaudavelParaCrescer && emp.caixa >= emp.salarioBase * 1.25) {
+      if ((empresaSaudavelParaCrescer || demandaReal) && emp.caixa >= emp.salarioBase * 1.25) {
         // A equipe cresce com o caixa e com a receita (o que o mercado compra), até 25 pessoas
         const alvoEquipe = Math.min(
           TETO_EQUIPE_EMPRESA,
@@ -7867,7 +7905,7 @@ function executarUmDiaMutavel(
                   : 0)
             : TETO_EQUIPE_EMPRESA
         );
-        emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length);
+        emp.vagasAbertas = Math.max(0, alvoEquipe - emp.funcionariosIds.length, estoqueZerado && demandaReal ? 1 : 0);
       } else {
         emp.vagasAbertas = 0;
         if (
