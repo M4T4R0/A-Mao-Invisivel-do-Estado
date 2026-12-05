@@ -12,8 +12,14 @@
     "padariaPorProdutividade": 6.8,
     "fabricaCapacidadeMinima": 3,
     "fabricaPorProdutividade": 2.8,
+    "marcenariaCapacidadeMinima": 3,
+    "marcenariaPorProdutividade": 2.6,
     "luxoCapacidadeMinima": 2,
     "luxoPorProdutividade": 2.0,
+    "minaCapacidadeMinima": 8,
+    "minaPorProdutividade": 3.8,
+    "madeireiraCapacidadeMinima": 10,
+    "madeireiraPorProdutividade": 4.5,
     "armazemMinimo": 28,
     "armazemPorMembro": 11,
     "maoDeObraMinima": 1.45,
@@ -42,7 +48,10 @@
   "materialObraRef": 0.5,
   "consumoEnergia": {
     "fabrica": 2,
+    "marcenaria": 1.1,
     "luxo": 1.5,
+    "mina": 0.9,
+    "madeireira": 0.6,
     "padaria": 0.6,
     "restaurante": 0.5,
     "mercado": 0.4,
@@ -50,15 +59,22 @@
     "construtora": 0.4,
     "transportadora": 0.2,
     "fazenda_avancada": 0.2,
-    "posto": 0.3
+    "posto": 0.3,
+    "jornal": 0.4,
+    "radio": 0.8
   },
   "ganhoEnergia": {
     "fabrica": 0.4,
+    "marcenaria": 0.3,
     "luxo": 0.3,
+    "mina": 0.25,
+    "madeireira": 0.2,
     "padaria": 0.15,
     "restaurante": 0.1,
     "servicos": 0.1,
     "construtora": 0.1,
-    "fazenda_avancada": 0.05
+    "fazenda_avancada": 0.05,
+    "jornal": 0.1,
+    "radio": 0.2
   }
 }

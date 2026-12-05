@@ -130,7 +130,9 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
     const adultosL = vivos.filter((c) => c.idadeDias >= 16 * 365);
     const animoMedio = adultosL.length > 0 ? adultosL.reduce((a, c) => a + (c.lazer ?? 0), 0) / adultosL.length : 0;
     const lazerAbertos = lazerAtivos(estado).length;
-    const gastoLazerMes = (estado.lazerLocais ?? []).reduce((a, l) => a + l.receitaMes, 0);
+    const gastoLazerMes = estado.empresas
+      .filter((e) => e.setor === 'bar' || e.setor === 'teatro' || e.setor === 'jornal' || e.setor === 'radio')
+      .reduce((a, l) => a + (l.receitaCiclo > 0 ? l.receitaCiclo : l.receitaUltimoCiclo), 0);
 
     // PIB pela ótica da renda do mês: salários + renda dos autônomos + lucro das empresas + folha do Estado
     const salariosPriv = vivos
@@ -373,7 +375,7 @@ export const IndicadoresAvancados: React.FC<{ estado: EstadoSimulacao }> = ({ es
           `${ind.lazerAbertos} casas · ${estado.visitasLazerMes ?? 0} visitas no mês`,
           `Gasto ${dinheiro(ind.gastoLazerMes)}/mês (${pct(ind.gastoLazerPct, 1)} da renda)`,
         ]}
-        ajuda="Ânimo médio dos adultos (0 a 100). Cai todo dia e só sobe com taverna e teatro, que dão cada vez menos ânimo a quem já está animado (utilidade marginal decrescente). O gasto mostra quanto do consumo vai para diversão."
+        ajuda="Ânimo médio dos adultos (0 a 100). Cai todo dia e só sobe com bar e teatro, que dão cada vez menos ânimo a quem já está animado (utilidade marginal decrescente). O gasto mostra quanto do consumo vai para diversão."
       />
       <Card
         titulo="PIB (renda do mês)"

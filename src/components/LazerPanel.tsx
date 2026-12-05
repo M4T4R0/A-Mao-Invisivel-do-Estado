@@ -14,7 +14,7 @@ const POLITICAS: { v: PoliticaLazer; l: string; c: string }[] = [
 ];
 
 const TEXTO: Record<PoliticaLazer, string> = {
-  livre: 'Empreendedores abrem tavernas e teatros quando há gente sem ânimo e com dinheiro sobrando. Quem não vende o bastante fecha.',
+  livre: 'Empreendedores abrem bares, teatros, jornais (venda ao público) e rádios (financiadas por anúncios das empresas). Quem não fecha a conta fecha as portas.',
   subsidiado: 'O Estado paga 40% do ingresso enquanto houver dinheiro no cofre; sem verba, o ingresso volta ao preço cheio. Mais gente se diverte, mas o gasto sai do Tesouro.',
   proibido: 'Tudo fecha. Ninguém recupera ânimo, e o povo fica cada vez mais sem graça.',
 };

@@ -111,7 +111,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
   const [versao, setVersao] = useState(0);
   const [pilhaDesfazer, setPilhaDesfazer] = useState<Entrada[]>([]);
   const [pilhaRefazer, setPilhaRefazer] = useState<Entrada[]>([]);
-  const [contagem, setContagem] = useState({ casas: 0, empresas: 0, lazer: 0 });
+  const [contagem, setContagem] = useState({ casas: 0, empresas: 0 });
   const [diag, setDiag] = useState({ grama: 0, regioes: 1, minTerra: 60 });
   const [tamCols, setTamCols] = useState(gradeRef.current.cols);
   const [tamRows, setTamRows] = useState(gradeRef.current.rows);
@@ -196,7 +196,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
     ctx.strokeStyle = 'rgba(148,163,184,0.7)';
     ctx.lineWidth = 2 / v.z;
     ctx.strokeRect(0, 0, g.cols, g.rows);
-    // casas, empresas e lazer: vermelho = será deslocado
+    // casas e empresas: vermelho = será deslocado
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const p of deslocadosRef.current) {
       const sx = p.x * g.cols * v.z + v.x;
@@ -266,7 +266,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
       // cópia rasa: o motor guarda cálculos por objeto de grade, e esta é editada no lugar
       const g = { ...gradeRef.current };
       const lista: { x: number; y: number; tipo: string; ruim: boolean }[] = [];
-      const c = { casas: 0, empresas: 0, lazer: 0 };
+      const c = { casas: 0, empresas: 0 };
       for (const h of estado.casas ?? []) {
         const ruim = !lugarValido(g, h.x, h.y, 'casa');
         if (ruim) c.casas++;
@@ -277,12 +277,6 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
         const ruim = !lugarValido(g, e.x, e.y, 'casa');
         if (ruim) c.empresas++;
         lista.push({ x: e.x, y: e.y, tipo: 'empresa', ruim });
-      }
-      for (const l of estado.lazerLocais ?? []) {
-        if (!l.ativa) continue;
-        const ruim = !lugarValido(g, l.x, l.y, 'casa');
-        if (ruim) c.lazer++;
-        lista.push({ x: l.x, y: l.y, tipo: 'lazer', ruim });
       }
       deslocadosRef.current = lista;
       setContagem(c);
@@ -574,11 +568,11 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
   };
 
   const confirmar = () => {
-    const total = contagem.casas + contagem.empresas + contagem.lazer;
+    const total = contagem.casas + contagem.empresas;
     const avisos: string[] = [];
     if (diag.grama < 300) avisos.push('Há muito pouca grama (onde se constrói e planta).');
     if (diag.regioes > 1) avisos.push(`O mapa tem ${diag.regioes} regiões separadas: quem está numa não consegue chegar à outra.`);
-    if (total > 0) avisos.push(`${contagem.casas} casas, ${contagem.empresas} empresas e ${contagem.lazer} casas de lazer serão deslocadas para a terra firme mais próxima.`);
+    if (total > 0) avisos.push(`${contagem.casas} casas e ${contagem.empresas} empresas serão deslocadas para a terra firme mais próxima.`);
     if (avisos.length && !window.confirm(`${avisos.join('\n')}\n\nAplicar o mapa mesmo assim?`)) return;
     onConfirmar(serializarGrade(gradeRef.current));
   };
@@ -588,7 +582,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
     onCancelar();
   };
 
-  const totalDeslocar = contagem.casas + contagem.empresas + contagem.lazer;
+  const totalDeslocar = contagem.casas + contagem.empresas;
   const ferramentas = useMemo(
     () =>
       [
@@ -733,7 +727,7 @@ export const EditorMapa: React.FC<EditorMapaProps> = ({ estado, onCancelar, onCo
           </div>
           <div className={totalDeslocar > 0 ? 'text-red-300' : 'text-slate-500'}>
             {totalDeslocar > 0
-              ? `Em vermelho: ${contagem.casas} casas, ${contagem.empresas} empresas e ${contagem.lazer} lazer serão deslocadas.`
+              ? `Em vermelho: ${contagem.casas} casas e ${contagem.empresas} empresas serão deslocadas.`
               : 'Nada precisa ser deslocado.'}
           </div>
           {mensagem && <div className="text-amber-300">{mensagem}</div>}

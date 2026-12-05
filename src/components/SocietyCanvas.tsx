@@ -11,7 +11,6 @@ import {
   nomeDaCasa,
   Cidadao,
   Empresa,
-  EstabelecimentoLazer,
   PeriodoDia,
   NivelCasa,
   NOMES_NIVEL_CASA,
@@ -81,16 +80,13 @@ interface SocietyCanvasProps {
   /** Pedido para levar a câmera a um ponto do mundo (0 a 1); `n` muda a cada pedido. */
   focoPedido?: { x: number; y: number; n: number } | null;
   onSelectEmpresa?: (id: number | null) => void;
-  /** Agência do banco no mapa: dinheiro no cofre, se quebrou e o clique que abre a ficha */
-  banco?: { cofre: number; insolvente: boolean; selecionado: boolean };
-  onSelectBanco?: () => void;
+  /** Cofre e insolvência do banco comercial para desenhar moedas e porta do cofre */
+  banco?: { cofre: number; insolvente: boolean };
   casas?: Casa[];
   selectedCasaId?: number | null;
   onSelectCasa?: (id: number | null) => void;
   /** Esqueletos de obras abandonadas (malinvestimento) */
   ruinas?: { x: number; y: number; dia: number; nome: string }[];
-  /** Tavernas e teatros */
-  lazerLocais?: EstabelecimentoLazer[];
   /** Dia da simulação: o relógio manhã/tarde/noite recomeça a cada dia novo */
   onFaseDia?: (fase: PeriodoDia) => void;
   /** Modo tempo real: o relógio (fração do dia, 0 = meia-noite) vem de fora e os mobs andam por horário */
@@ -591,6 +587,7 @@ const COR_CARGA: Record<string, string> = {
   graos: '#FACC15',
   peixe: '#38BDF8',
   minerio: '#78716C',
+  madeira: '#92400E',
   comida: '#F97316',
   bens: '#A78BFA',
   combustivel: '#1F2937',
@@ -869,6 +866,65 @@ function drawPixelCompany(
     ctx.fillRect(x - 11, y - 17, 22, 3);
     ctx.fillStyle = fillRatio > 0.65 ? '#F59E0B' : fillRatio > 0.15 ? '#10B981' : '#F43F5E';
     ctx.fillRect(x - 10, y - 16, Math.round(20 * fillRatio), 1);
+  } else if (emp.setor === 'mina') {
+    // Mina (Elo 1): encosta de pedra, túnel escorado, trilhos com vagoneta e monte de minério
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 14, y - 13, 28, 19);
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(x - 11, y - 16, 22, 6);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x - 6, y - 18, 12, 3);
+    // entrada do túnel escorada em madeira
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x - 7, y - 6, 12, 12);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 8, y - 8, 14, 2);
+    ctx.fillRect(x - 8, y - 6, 2, 12);
+    ctx.fillRect(x + 4, y - 6, 2, 12);
+    // trilhos e vagoneta animada
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x - 5, y + 6, 18, 1);
+    const shift = Math.floor((time / 500 + x) % 3);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x + 2 + shift, y + 1, 7, 5);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(x + 3 + shift, y, 5, 2);
+    // monte de minério à esquerda
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 17, y + 1, 7, 5);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(x - 15, y + 2, 2, 2);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 13, y + 3, 2, 1);
+  } else if (emp.setor === 'madeireira') {
+    // Madeireira (Elo 1): serraria aberta, toras empilhadas, serra girando e pinheiros
+    ctx.fillStyle = '#14532D';
+    ctx.fillRect(x - 17, y - 14, 5, 11);
+    ctx.fillRect(x + 12, y - 15, 5, 12);
+    ctx.fillStyle = '#166534';
+    ctx.fillRect(x - 16, y - 17, 3, 4);
+    ctx.fillRect(x + 13, y - 18, 3, 4);
+    // galpão de madeira
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x - 12, y - 7, 24, 14);
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 13, y - 11, 26, 4);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(x - 9, y - 2, 9, 9);
+    // disco de serra metálico piscando
+    ctx.fillStyle = Math.floor(time / 180) % 2 === 0 ? '#E2E8F0' : '#94A3B8';
+    ctx.fillRect(x - 6, y, 4, 4);
+    // pilha de toras com miolo claro
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 3 - row; col++) {
+        const tx = x + 3 + col * 4 + row * 2;
+        const ty = y + 3 - row * 4;
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(tx, ty, 3, 3);
+        ctx.fillStyle = '#FDE68A';
+        ctx.fillRect(tx + 1, ty + 1, 1, 1);
+      }
+    }
   } else if (emp.setor === 'fabrica') {
     // Brick Factory + Smokestacks (Elo 2)
     ctx.fillStyle = '#475569';
@@ -889,6 +945,27 @@ function drawPixelCompany(
     ctx.fillRect(x - 9, y - 3, 4, 4);
     ctx.fillRect(x - 2, y - 3, 4, 4);
     ctx.fillRect(x + 5, y - 3, 4, 4);
+  } else if (emp.setor === 'marcenaria') {
+    // Marcenaria (Elo 2): oficina de madeira com telhado verde-azulado, tábuas e móvel na vitrine
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(x - 13, y - 8, 26, 15);
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(x - 12, y - 7, 24, 12);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 14, y - 12, 28, 5);
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillRect(x - 9, y - 4, 6, 4);
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(x - 1, y, 5, 7);
+    // tábuas empilhadas e mesa de madeira pronta
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(x + 6, y - 2, 7, 2);
+    ctx.fillRect(x + 6, y + 1, 7, 2);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x + 7, y + 3, 1, 3);
+    ctx.fillRect(x + 11, y + 3, 1, 3);
+    ctx.fillStyle = '#FBBF24';
+    ctx.fillRect(x - 16, y, 3, 6);
   } else if (emp.setor === 'construtora') {
     // Canteiro de obras: galpão, andaime e guindaste
     ctx.fillStyle = '#A16207';
@@ -1270,14 +1347,14 @@ function drawRuina(ctx: CanvasRenderingContext2D, hx: number, hy: number) {
 }
 
 
-/** Taverna (barril, caneca, lanternas) ou teatro (fachada com cortina e frontão). Fechado fica apagado; com gente, toca música. */
-function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l: EstabelecimentoLazer, time: number) {
+/** Bar (barril, caneca, lanternas) ou teatro (fachada com cortina e frontão). Fechado fica apagado; com gente, toca música. */
+function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l: Empresa, time: number) {
   const x = Math.floor(hx);
   const y = Math.floor(hy);
   const vivo = l.ativa;
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.fillRect(x - 14, y + 6, 29, 4);
-  if (l.tipo === 'taverna') {
+  if (l.setor === 'bar') {
     ctx.fillStyle = vivo ? '#7C4A21' : '#57534E';
     ctx.fillRect(x - 12, y - 12, 24, 19);
     ctx.fillStyle = vivo ? '#9A5B2B' : '#78716C';
@@ -1300,6 +1377,63 @@ function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l
     ctx.fillStyle = '#78350F';
     ctx.fillRect(x - 19, y - 1, 5, 7);
     ctx.fillRect(x - 19, y + 1, 5, 1);
+  } else if (l.setor === 'jornal') {
+    // Jornal: redação e banca com placa de manchete, gráfica e pilhas de jornais
+    ctx.fillStyle = vivo ? '#CBD5E1' : '#64748B';
+    ctx.fillRect(x - 13, y - 12, 26, 19);
+    ctx.fillStyle = vivo ? '#1E3A8A' : '#475569';
+    ctx.fillRect(x - 14, y - 17, 28, 6);
+    // faixa branca de manchete
+    ctx.fillStyle = vivo ? '#F8FAFC' : '#94A3B8';
+    ctx.fillRect(x - 10, y - 15, 20, 2);
+    // vitrine da gráfica e porta
+    ctx.fillStyle = vivo ? '#FEF3C7' : '#334155';
+    ctx.fillRect(x - 10, y - 7, 10, 6);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x - 9 + (Math.floor(time / 300) % 2), y - 5, 8, 2);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x + 3, y - 4, 5, 11);
+    // pilhas de jornais na calçada
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x - 16, y + 1, 4, 5);
+    ctx.fillRect(x + 11, y + 1, 4, 5);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x - 16, y + 3, 4, 1);
+    ctx.fillRect(x + 11, y + 3, 4, 1);
+  } else if (l.setor === 'radio') {
+    // Estação de Rádio: estúdio, janela NO AR, torre alta de transmissão e ondas no ar
+    ctx.fillStyle = vivo ? '#1E293B' : '#475569';
+    ctx.fillRect(x - 13, y - 10, 26, 17);
+    ctx.fillStyle = vivo ? '#334155' : '#64748B';
+    ctx.fillRect(x - 14, y - 13, 28, 4);
+    // estúdio NO AR
+    ctx.fillStyle = vivo ? '#EF4444' : '#334155';
+    ctx.fillRect(x - 9, y - 6, 7, 4);
+    ctx.fillStyle = vivo ? '#38BDF8' : '#1E293B';
+    ctx.fillRect(x + 2, y - 6, 7, 5);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x - 2, y, 4, 7);
+    // torre metálica de transmissão
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(x - 1, y - 31, 2, 19);
+    ctx.fillRect(x - 4, y - 19, 8, 1);
+    ctx.fillRect(x - 3, y - 24, 6, 1);
+    ctx.fillRect(x - 2, y - 28, 4, 1);
+    if (vivo) {
+      const piscar = Math.floor(time / 350) % 2 === 0;
+      ctx.fillStyle = piscar ? '#F43F5E' : '#FCA5A5';
+      ctx.fillRect(x - 1, y - 33, 2, 2);
+      // ondas de rádio animadas irradiando da antena
+      const fase = Math.floor(time / 280) % 3;
+      ctx.fillStyle = '#38BDF8';
+      for (let k = 0; k < 3; k++) {
+        ctx.globalAlpha = k === fase ? 0.95 : 0.35;
+        const d = 4 + k * 4;
+        ctx.fillRect(x - d - 1, y - 31 - k, 1, 4 + k * 2);
+        ctx.fillRect(x + d + 1, y - 31 - k, 1, 4 + k * 2);
+      }
+      ctx.globalAlpha = 1;
+    }
   } else {
     ctx.fillStyle = vivo ? '#E7E5E4' : '#78716C';
     ctx.fillRect(x - 15, y - 14, 30, 21);
@@ -1316,14 +1450,14 @@ function drawPixelLazer(ctx: CanvasRenderingContext2D, hx: number, hy: number, l
     ctx.fillStyle = '#FDE047';
     ctx.fillRect(x - 2, y - 22, 5, 2);
   }
-  if (vivo) {
+  if (vivo && (l.setor === 'bar' || l.setor === 'teatro')) {
     // lanternas piscando
     const piscar = Math.floor(time / 400) % 2 === 0;
     ctx.fillStyle = piscar ? '#FEF08A' : '#FDE047';
     ctx.fillRect(x - 15, y - 9, 2, 2);
     ctx.fillRect(x + 14, y - 9, 2, 2);
     // música quando há público: notas subindo
-    if (l.visitasHoje > 0) {
+    if ((l.visitasHoje ?? 0) > 0) {
       ctx.fillStyle = '#F9A8D4';
       for (let k = 0; k < 3; k++) {
         const t = ((time / 900 + k / 3) % 1);
@@ -1837,10 +1971,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   focoPedido = null,
   onSelectEmpresa,
   banco,
-  onSelectBanco,
   casas,
   ruinas = [],
-  lazerLocais,
   onFaseDia,
   tempoReal,
   estradas,
@@ -1909,8 +2041,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   onFaseDiaRef.current = onFaseDia;
   const relogioRef = useRef({ dia: -1, t: 0, fase: 'tarde' as PeriodoDia });
   const escondidosRef = useRef(new Set<number>());
-  const lazerRef = useRef<EstabelecimentoLazer[] | undefined>(lazerLocais);
-  lazerRef.current = lazerLocais;
   const casasRef = useRef<Casa[] | undefined>(casas);
   casasRef.current = casas;
   const casaSelRef = useRef<number | null>(selectedCasaId);
@@ -2268,11 +2398,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         time,
         locaisCivicos(gradeRef.current)
       );
-      {
-        const lb = locaisCivicos(gradeRef.current).banco;
-        const bi = bancoRef.current;
-        drawPixelBanco(ctx, lb.x * width, lb.y * height, bi?.cofre ?? 0, !!bi?.insolvente, !!bi?.selecionado, time);
-      }
 
       // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
       const casasLista = casasRef.current;
@@ -2321,12 +2446,17 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         }
       }
 
-      const activeCompanies = empresasRef.current.filter((e) => e.ativa);
+      const activeCompanies = empresasRef.current.filter((e) => e.ativa).sort((a, b) => a.y - b.y);
       for (const emp of activeCompanies) {
         const sede = sedeEmpresa(cacheTerreno, emp);
         if (emp.porto) {
           const rumo = margemMaisProxima(cacheTerreno.grade, emp.x, emp.y);
           drawPixelPorto(ctx, sede.x * width, sede.y * height, rumo.dx, rumo.dy, time);
+        } else if (emp.setor === 'banco') {
+          const bi = bancoRef.current;
+          drawPixelBanco(ctx, sede.x * width, sede.y * height, bi?.cofre ?? emp.caixa, !!bi?.insolvente, false, time);
+        } else if (emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio') {
+          drawPixelLazer(ctx, sede.x * width, sede.y * height, emp, time);
         } else {
           drawPixelCompany(ctx, sede.x * width, sede.y * height, emp, time);
         }
@@ -2352,12 +2482,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           ctx.strokeRect(sede.x * width - 18, sede.y * height - 22, 36, 37);
           ctx.setLineDash([]);
         }
-      }
-
-      // Tavernas e teatros
-      for (const l of [...(lazerRef.current ?? [])].sort((a, b) => a.y - b.y)) {
-        const p = paraTerra(mapaTerra, l.x, l.y);
-        drawPixelLazer(ctx, p.x * width, p.y * height, l, time);
       }
 
       // Esqueletos de obras abandonadas: o malinvestimento fica visível no mapa por alguns meses
@@ -2742,7 +2866,7 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           }
         }
 
-        // Entrou no prédio (casa, empresa, taverna, escola, Palácio): some do mapa até sair
+        // Entrou no prédio (casa, empresa, bar, teatro, escola, Palácio): some do mapa até sair
         if (c.onibusDia === diaRef.current && isMoving && !noBarco) escondidos.add(c.id);
         if (pontoRota?.dentro && !noBarco && (rtChegou ?? (k >= 1 || Math.hypot(p.rx - p.dx, p.ry - p.dy) < 0.012))) escondidos.add(c.id);
 
@@ -3019,19 +3143,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   };
 
   /** Empresa cujo prédio está sob o ponto da tela (coordenadas do mundo = tela desfeita do zoom) */
-  /** Clique na agência do banco (perto do centro da ilha). */
-  const bancoEm = (clientX: number, clientY: number): boolean => {
-    const canvas = canvasRef.current;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-    const v = viewRef.current;
-    const wx = (clientX - rect.left - v.x) / v.z;
-    const wy = (clientY - rect.top - v.y) / v.z;
-    const lb = locaisCivicos(gradeRef.current).banco;
-    const dx = wx - lb.x * mundoRef.current.w;
-    const dy = wy - lb.y * mundoRef.current.h;
-    return dx >= -18 && dx <= 26 && dy >= -20 && dy <= 10;
-  };
   const findEmpresaAt = (clientX: number, clientY: number): number | null => {
     const canvas = canvasRef.current;
     const cacheT = terrainCacheRef.current;
@@ -3048,7 +3159,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const dx = wx - sede.x * mundoRef.current.w;
       const dy = wy - sede.y * mundoRef.current.h;
       const meia = emp.porto ? 26 : 18;
-      if (dx >= -meia && dx <= meia && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
+      const maxX = emp.setor === 'banco' ? 26 : meia;
+      if (dx >= -meia && dx <= maxX && dy >= (emp.porto ? -meia : -22) && dy <= (emp.porto ? meia : 15)) {
         const d = Math.hypot(dx, dy + 4);
         if (d < melhorD) {
           melhorD = d;
@@ -3185,10 +3297,6 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
     }
     // Sem cidadão no ponto: abre o prédio clicado; clicar no vazio não fecha nada (fecha-se no X da ficha)
     const emp = findEmpresaAt(e.clientX, e.clientY);
-    if (emp === null && onSelectBanco && bancoEm(e.clientX, e.clientY)) {
-      onSelectBanco();
-      return;
-    }
     const casaClicada = emp === null ? findCasaAt(e.clientX, e.clientY) : null;
     if (emp !== null) onSelectEmpresa?.(emp);
     else if (casaClicada !== null) onSelectCasa?.(casaClicada);
@@ -3411,11 +3519,18 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
       ).precoVenda;
       return {
         elo:
-          empresaDoSelecionado.setor === 'fazenda_avancada'
+          empresaDoSelecionado.setor === 'fazenda_avancada' ||
+          empresaDoSelecionado.setor === 'mina' ||
+          empresaDoSelecionado.setor === 'madeireira'
             ? 'Elo 1 · Produção Primária'
             : empresaDoSelecionado.setor === 'mercado'
               ? 'Elo 3 · Varejo'
-              : 'Elo 2 · Transformação',
+              : empresaDoSelecionado.setor === 'bar' ||
+                  empresaDoSelecionado.setor === 'teatro' ||
+                  empresaDoSelecionado.setor === 'jornal' ||
+                  empresaDoSelecionado.setor === 'radio'
+                ? 'Entretenimento'
+                : 'Elo 2 · Transformação',
         custo: empresaDoSelecionado.custoUnitario,
         margemPct: Math.round(empresaDoSelecionado.margemLucro * 100),
         preco,
@@ -3752,7 +3867,7 @@ export const CitizenPanel: React.FC<CitizenPanelProps> = ({
                   </div>
                   <div
                     className="flex items-center justify-between gap-2"
-                    title={`Ânimo ${Math.round(selectedAgent.lazer ?? 0)}/100. Cai todo dia; taverna e teatro devolvem ânimo, mas cada visita rende menos quanto mais animado. Gasto total com lazer: $${(selectedAgent.gastoLazerTotal ?? 0).toFixed(0)}.`}
+                    title={`Ânimo ${Math.round(selectedAgent.lazer ?? 0)}/100. Cai todo dia; bar e teatro devolvem ânimo, mas cada visita rende menos quanto mais animado. Gasto total com lazer: $${(selectedAgent.gastoLazerTotal ?? 0).toFixed(0)}.`}
                   >
                     <span className="text-slate-300">Ânimo (lazer)</span>
                     <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">

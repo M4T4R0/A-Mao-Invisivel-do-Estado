@@ -398,7 +398,7 @@ export function criarMapaTerraFirme(g: GradeMundo): MapaTerra {
 }
 
 /** Tipos de lugar onde o motor coloca coisas. */
-export type TipoLugar = 'casa' | 'costa';
+export type TipoLugar = 'casa' | 'costa' | 'montanha' | 'floresta';
 
 const cacheMapasLugar = new WeakMap<GradeMundo, Partial<Record<TipoLugar, MapaTerra>>>();
 
@@ -415,9 +415,30 @@ function aguaPerto(g: GradeMundo, tx: number, ty: number, raio: number): boolean
   return false;
 }
 
+/** Há alguma célula num raio que atenda ao predicado (terreno + decoração)? */
+function pertoDe(
+  g: GradeMundo,
+  tx: number,
+  ty: number,
+  raio: number,
+  pred: (t: number, d: number) => boolean
+): boolean {
+  for (let oy = -raio; oy <= raio; oy++) {
+    for (let ox = -raio; ox <= raio; ox++) {
+      const x = tx + ox;
+      const y = ty + oy;
+      if (x < 0 || y < 0 || x >= g.cols || y >= g.rows) continue;
+      const idx = y * g.cols + x;
+      if (pred(g.terreno[idx], g.deco[idx])) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Células onde dá para pôr uma casa, fazenda ou loja: grama. Se o mapa não tem grama, areia; se nem areia,
  * qualquer terra a pé. Para a costa (portos): essas mesmas células com água a até 4 células.
+ * Para montanha/floresta (minas/madeireiras): células construíveis perto de serra ou mata.
  */
 function celulasValidas(g: GradeMundo, tipo: TipoLugar): Uint8Array {
   const n = g.cols * g.rows;
@@ -437,6 +458,30 @@ function celulasValidas(g: GradeMundo, tipo: TipoLugar): Uint8Array {
       if (aguaPerto(g, i % g.cols, Math.floor(i / g.cols), 4)) costa[i] = 1;
     }
     if (algum(costa)) return costa;
+  } else if (tipo === 'montanha') {
+    const mont = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!base[i]) continue;
+      if (pertoDe(g, i % g.cols, Math.floor(i / g.cols), 4, (t) => t === T.MONTANHA || t === T.PICO)) mont[i] = 1;
+    }
+    if (algum(mont)) return mont;
+  } else if (tipo === 'floresta') {
+    const flor = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!base[i]) continue;
+      if (
+        pertoDe(
+          g,
+          i % g.cols,
+          Math.floor(i / g.cols),
+          3,
+          (t, d) => t === T.FLORESTA || d === DECO.ARVORE || d === DECO.PINHEIRO
+        )
+      ) {
+        flor[i] = 1;
+      }
+    }
+    if (algum(flor)) return flor;
   }
   return base;
 }

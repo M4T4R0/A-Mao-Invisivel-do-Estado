@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Landmark, MapPin, Search } from 'lucide-react';
-import { Cidadao, Empresa, NOMES_SETOR_EMPRESA } from '../engine/simulation';
+import { ArrowDown, ArrowUp, MapPin, Search } from 'lucide-react';
+import { Cidadao, ehSetorAgenda, Empresa, NOMES_SETOR_EMPRESA } from '../engine/simulation';
 
 /**
  * Seção "Empresas": todas as empresas do mapa numa tabela, uma linha por empresa.
@@ -26,9 +26,6 @@ interface Props {
   empresas: Empresa[];
   cidadaos: Cidadao[];
   onAbrirEmpresa: (id: number) => void;
-  /** O banco não é uma empresa como as outras (o dinheiro dele é o cofre da ilha), mas tem sede e aparece na lista */
-  banco?: { cofre: number; depositos: number; credito: number; insolvente: boolean };
-  onAbrirBanco?: () => void;
 }
 
 function setorCurto(e: Empresa): string {
@@ -47,7 +44,7 @@ function status(e: Empresa): { txt: string; cls: string } {
 
 const dinheiro = (v: number) => `${v < 0 ? '-' : ''}$${Math.abs(Math.round(v)).toLocaleString('pt-BR')}`;
 
-export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmpresa, banco, onAbrirBanco }) => {
+export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmpresa }) => {
   const [busca, setBusca] = useState('');
   const [soAtivas, setSoAtivas] = useState(true);
   const [ordem, setOrdem] = useState<{ col: Coluna; desc: boolean }>({ col: 'receita', desc: true });
@@ -182,40 +179,6 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
             </tr>
           </thead>
           <tbody>
-            {banco && (!busca.trim() || 'banco da ilha'.includes(busca.trim().toLowerCase())) && (
-              <tr className="border-t border-slate-800/80 bg-emerald-950/20 hover:bg-slate-800/40">
-                <td className="whitespace-nowrap px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={onAbrirBanco}
-                    title="Ver no mapa"
-                    className="inline-flex items-center gap-1 font-medium text-emerald-300 underline-offset-2 hover:text-emerald-200 hover:underline"
-                  >
-                    <Landmark className="h-3 w-3" />
-                    Banco da Ilha
-                  </button>
-                </td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-slate-300">Banco</td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-slate-300">Depositantes</td>
-                <td className="px-2 py-1.5 text-right text-slate-500">—</td>
-                <td className="px-2 py-1.5 text-right text-slate-500">—</td>
-                <td className="px-2 py-1.5 text-right text-slate-500">—</td>
-                <td className="px-2 py-1.5 text-right tabular-nums text-emerald-300" title="Dinheiro vivo no cofre">
-                  {dinheiro(banco.cofre)}
-                </td>
-                <td className="px-2 py-1.5 text-right text-slate-500" colSpan={2}>
-                  emprestado {dinheiro(banco.credito)}
-                </td>
-                <td className="px-2 py-1.5 text-right tabular-nums text-amber-300" title="Devido aos depositantes">
-                  {dinheiro(banco.depositos)}
-                </td>
-                <td className="px-2 py-1.5 text-right text-slate-500">—</td>
-                <td className="px-2 py-1.5 text-right text-slate-500">—</td>
-                <td className={`whitespace-nowrap px-2 py-1.5 ${banco.insolvente ? 'text-rose-300' : 'text-emerald-300'}`}>
-                  {banco.insolvente ? 'Quebrado' : 'Operando'}
-                </td>
-              </tr>
-            )}
             {linhas.map((e) => {
               const st = status(e);
               return (
@@ -248,7 +211,9 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
                     {dinheiro(e.lucroUltimoCiclo)}
                   </td>
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{e.dividaBanco > 0 ? dinheiro(e.dividaBanco) : '—'}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{Math.round(e.estoqueProduto)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">
+                    {ehSetorAgenda(e.setor) ? '—' : Math.round(e.estoqueProduto)}
+                  </td>
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{e.precoFator.toFixed(2)}×</td>
                   <td className={`whitespace-nowrap px-2 py-1.5 ${st.cls}`}>{st.txt}</td>
                 </tr>

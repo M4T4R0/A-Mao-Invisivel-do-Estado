@@ -1,27 +1,41 @@
 {
   "capacidade": {
-    "taverna": 14,
-    "teatro": 40
+    "bar": 14,
+    "teatro": 40,
+    "jornal": 45,
+    "radio": 65
   },
   "custoObra": {
-    "taverna": 45,
-    "teatro": 150
+    "bar": 45,
+    "teatro": 150,
+    "jornal": 65,
+    "radio": 95
   },
   "equipe": {
-    "taverna": 2,
-    "teatro": 5
+    "bar": 2,
+    "teatro": 5,
+    "jornal": 1,
+    "radio": 1
   },
   "precoRelativo": {
-    "taverna": 1.4,
-    "teatro": 3.2
+    "bar": 1.4,
+    "teatro": 3.2,
+    "jornal": 0.45,
+    "radio": 0
   },
   "manutencaoMes": {
-    "taverna": 6,
-    "teatro": 20
+    "bar": 6,
+    "teatro": 20,
+    "jornal": 6,
+    "radio": 8
   },
   "qualidadeTeatro": 0.95,
-  "qualidadeTavernaMin": 0.6,
-  "qualidadeTavernaVariacao": 0.2,
+  "qualidadeBarMin": 0.6,
+  "qualidadeBarVariacao": 0.2,
+  "qualidadeJornal": 0.42,
+  "qualidadeRadio": 0.34,
+  "precoAnuncioRadioRelativo": 0.48,
+  "maxAnunciosRadioDia": 14,
   "caixaInicialIngressos": 8,
   "salarioMinimoEmComida": 12,
   "salarioSobreMedioPrivado": 0.7,
@@ -39,5 +53,9 @@
   "precoMaxSobreAlvo": 2.5,
   "habitantesPorCasaDeLazer": 45,
   "populacaoMinimaTeatro": 120,
-  "habitantesPorTeatro": 150
+  "habitantesPorTeatro": 150,
+  "populacaoMinimaJornal": 50,
+  "habitantesPorJornal": 80,
+  "populacaoMinimaRadio": 50,
+  "habitantesPorRadio": 100
 }

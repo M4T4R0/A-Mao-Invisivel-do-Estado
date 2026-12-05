@@ -77,8 +77,6 @@ import { NovoMundoDialog } from './components/NovoMundoDialog';
 import { EditorMapa } from './components/EditorMapa';
 import { BibliotecaMapas } from './components/BibliotecaMapas';
 import type { MapaSerial } from './engine/terreno';
-import { lerGrade, locaisCivicos } from './engine/terreno';
-import { BancoPanel } from './components/BancoPanel';
 import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
@@ -117,7 +115,6 @@ export default function App() {
   const fracDiaRef = useRef(0.25);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
-  const [bancoAberto, setBancoAberto] = useState(false);
   const [focoMapa, setFocoMapa] = useState<{ x: number; y: number; n: number } | null>(null);
   const [casaSelId, setCasaSelId] = useState<number | null>(null);
   const [faseDia, setFaseDia] = useState<PeriodoDia>('tarde');
@@ -649,20 +646,13 @@ export default function App() {
           ocultarControles={soMapa}
           selectedEmpresaId={empresaSelId}
           focoPedido={focoMapa}
-          banco={{ cofre: estado.reservaBanco, insolvente: !!estado.bancoInsolvente, selecionado: bancoAberto }}
-          onSelectBanco={() => {
-            setBancoAberto(true);
-            setEmpresaSelId(null);
-            setCasaSelId(null);
-          }}
+          banco={{ cofre: estado.reservaBanco, insolvente: !!estado.bancoInsolvente }}
           onSelectEmpresa={(id) => {
             setEmpresaSelId(id);
-            if (id !== null) setBancoAberto(false);
             if (id !== null) setCasaSelId(null);
           }}
           casas={estado.casas}
           ruinas={estado.ruinas}
-          lazerLocais={estado.lazerLocais}
           onFaseDia={setFaseDia}
           tempoReal={{ ativo: modoTempo === 'real', fracRef: fracDiaRef }}
           estradas={estado.estradas}
@@ -708,19 +698,13 @@ export default function App() {
           </div>
         )}
 
-        {/* Ficha do banco (agência clicada no mapa ou na tabela de empresas) */}
-        {!preparando && !soMapa && bancoAberto && empresaSelId === null && casaSelId === null && (
-          <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
-            <BancoPanel estado={estado} onFechar={() => setBancoAberto(false)} />
-          </div>
-        )}
-
         {/* Ficha da empresa clicada no mapa */}
         {!preparando && !soMapa && empresaSelId !== null && (
           <div className="pointer-events-none absolute bottom-16 right-16 top-24 z-10 flex items-start justify-end">
             <EmpresaPanel
               empresa={estado.empresas.find((e) => e.id === empresaSelId) ?? null}
               cidadaos={estado.cidadaos}
+              estado={estado}
               onFechar={() => setEmpresaSelId(null)}
               onSelectCidadao={setSelectedId}
             />
@@ -951,20 +935,6 @@ export default function App() {
                 setEmpresaSelId(id);
                 const emp = estado.empresas.find((e) => e.id === id);
                 if (emp) setFocoMapa((f) => ({ x: emp.x, y: emp.y, n: (f?.n ?? 0) + 1 }));
-                document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
-              banco={{
-                cofre: estado.reservaBanco,
-                depositos: estado.depositosBanco || 0,
-                credito: estado.empresas.reduce((s2, e) => s2 + (e.ativa ? e.dividaBanco : 0), 0),
-                insolvente: !!estado.bancoInsolvente,
-              }}
-              onAbrirBanco={() => {
-                setCasaSelId(null);
-                setEmpresaSelId(null);
-                setBancoAberto(true);
-                const lb = locaisCivicos(lerGrade(estado.mapa)).banco;
-                setFocoMapa((f) => ({ x: lb.x, y: lb.y, n: (f?.n ?? 0) + 1 }));
                 document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
             />

@@ -67,8 +67,11 @@ const GRUPOS: { titulo: string; linhas: Linha[] }[] = [
 
 const SETORES: { v: SetorEmpresa; l: string }[] = [
   { v: 'fazenda_avancada', l: 'Fazendas' },
+  { v: 'mina', l: 'Minas' },
+  { v: 'madeireira', l: 'Madeireiras' },
   { v: 'padaria', l: 'Padarias' },
   { v: 'fabrica', l: 'Fábricas' },
+  { v: 'marcenaria', l: 'Marcenarias' },
   { v: 'luxo', l: 'Luxo' },
   { v: 'mercado', l: 'Mercados' },
   { v: 'construtora', l: 'Construtoras' },
@@ -77,6 +80,13 @@ const SETORES: { v: SetorEmpresa; l: string }[] = [
   { v: 'transportadora', l: 'Transportadoras' },
   { v: 'usina', l: 'Usinas' },
   { v: 'posto', l: 'Postos' },
+  { v: 'concessionaria', l: 'Concessionárias' },
+  { v: 'exportadora', l: 'Exportadoras' },
+  { v: 'banco', l: 'Bancos' },
+  { v: 'bar', l: 'Bares' },
+  { v: 'teatro', l: 'Teatros' },
+  { v: 'jornal', l: 'Jornais' },
+  { v: 'radio', l: 'Rádios' },
 ];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');

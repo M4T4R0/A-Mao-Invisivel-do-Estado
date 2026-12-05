@@ -99,8 +99,14 @@ export interface Regras {
       padariaPorProdutividade: number;
       fabricaCapacidadeMinima: number;
       fabricaPorProdutividade: number;
+      marcenariaCapacidadeMinima: number;
+      marcenariaPorProdutividade: number;
       luxoCapacidadeMinima: number;
       luxoPorProdutividade: number;
+      minaCapacidadeMinima: number;
+      minaPorProdutividade: number;
+      madeireiraCapacidadeMinima: number;
+      madeireiraPorProdutividade: number;
       armazemMinimo: number;
       armazemPorMembro: number;
       maoDeObraMinima: number;
@@ -177,8 +183,12 @@ export interface Regras {
     precoRelativo: Mapa<TipoLazer>;
     manutencaoMes: Mapa<TipoLazer>;
     qualidadeTeatro: number;
-    qualidadeTavernaMin: number;
-    qualidadeTavernaVariacao: number;
+    qualidadeBarMin: number;
+    qualidadeBarVariacao: number;
+    qualidadeJornal: number;
+    qualidadeRadio: number;
+    precoAnuncioRadioRelativo: number;
+    maxAnunciosRadioDia: number;
     caixaInicialIngressos: number;
     salarioMinimoEmComida: number;
     salarioSobreMedioPrivado: number;
@@ -197,6 +207,10 @@ export interface Regras {
     habitantesPorCasaDeLazer: number;
     populacaoMinimaTeatro: number;
     habitantesPorTeatro: number;
+    populacaoMinimaJornal: number;
+    habitantesPorJornal: number;
+    populacaoMinimaRadio: number;
+    habitantesPorRadio: number;
   };
   banco: {
     alavancagemPadrao: number;
@@ -525,8 +539,14 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       padariaPorProdutividade: n('Comida pronta por ponto de produtividade (antes do fator).', 0, 1000),
       fabricaCapacidadeMinima: n('Bens mínimos por dia de uma fábrica.', 0, 10000),
       fabricaPorProdutividade: n('Bens por dia por ponto de produtividade da fábrica.', 0, 1000),
+      marcenariaCapacidadeMinima: n('Móveis e bens mínimos por dia de uma marcenaria.', 0, 10000),
+      marcenariaPorProdutividade: n('Móveis e bens por dia por ponto de produtividade da marcenaria.', 0, 1000),
       luxoCapacidadeMinima: n('Itens de luxo mínimos por dia.', 0, 10000),
       luxoPorProdutividade: n('Itens de luxo por ponto de produtividade.', 0, 1000),
+      minaCapacidadeMinima: n('Minério mínimo extraído por dia por uma mina.', 0, 10000),
+      minaPorProdutividade: n('Minério por dia por ponto de produtividade da mina.', 0, 1000),
+      madeireiraCapacidadeMinima: n('Madeira mínima extraída por dia por uma madeireira.', 0, 10000),
+      madeireiraPorProdutividade: n('Madeira por dia por ponto de produtividade da madeireira.', 0, 1000),
       armazemMinimo: n('Produto pronto que o armazém guarda no mínimo.', 0, 100000),
       armazemPorMembro: n('Produto pronto guardado por membro.', 0, 10000),
       maoDeObraMinima: n('Custo mínimo de mão de obra por unidade (antes do fator e do índice).', 0, 100),
@@ -608,16 +628,20 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     chanceObraPorDia: fracao('Chance por dia de um construtor começar uma obra quando há procura.'),
     maxCasasAVendaPorConstrutor: int('Casas encalhadas que um construtor aceita ter antes de construir outra.', 1, 100),
   }),
-  lazer: g('Tavernas e teatros', {
-    capacidade: mapa('Pessoas atendidas por dia.', int('Pessoas', 1, 1000)),
+  lazer: g('Bares, teatros, jornais e rádios', {
+    capacidade: mapa('Pessoas atendidas ou alcançadas por dia.', int('Pessoas', 1, 1000)),
     custoObra: mapa('Custo da obra, em preços de comida.', n('Custo', 0, 100000)),
     equipe: mapa('Funcionários.', int('Pessoas', 0, 100)),
-    precoRelativo: mapa('Preço do ingresso em preços de comida.', n('Preço', 0, 1000)),
+    precoRelativo: mapa('Preço do ingresso/exemplar em preços de comida (0 = grátis).', n('Preço', 0, 1000)),
     manutencaoMes: mapa('Manutenção por mês em preços de comida.', n('Custo', 0, 100000)),
     qualidadeTeatro: fracao('Qualidade do teatro (quanto anima quem vai).'),
-    qualidadeTavernaMin: fracao('Qualidade mínima de uma taverna nova.'),
-    qualidadeTavernaVariacao: fracao('Variação sorteada da qualidade de uma taverna nova.'),
-    caixaInicialIngressos: n('Caixa inicial de uma casa de lazer, em ingressos.', 0, 10000),
+    qualidadeBarMin: fracao('Qualidade mínima de um bar novo.'),
+    qualidadeBarVariacao: fracao('Variação sorteada da qualidade de um bar novo.'),
+    qualidadeJornal: fracao('Qualidade do jornal (quanto anima quem lê).'),
+    qualidadeRadio: fracao('Qualidade do rádio (quanto anima quem ouve).'),
+    precoAnuncioRadioRelativo: n('Preço de um anúncio de empresa no rádio, em múltiplos da régua não-comida.', 0, 100),
+    maxAnunciosRadioDia: int('Máximo de anúncios por dia por estação de rádio.', 1, 500),
+    caixaInicialIngressos: n('Caixa inicial de uma casa de lazer ou mídia, em ingressos de referência.', 0, 10000),
     salarioMinimoEmComida: n('Salário mínimo de quem trabalha no lazer, em preços de comida por mês.', 0, 10000),
     salarioSobreMedioPrivado: n('Salário no lazer como fração do salário médio privado.', 0, 10),
     decaimentoAnimoDia: n('Quanto o ânimo (barra de lazer) cai por dia.', 0, 100),
@@ -632,9 +656,13 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     baixaPrecoMes: n('Fator de baixa do preço no mês (0,94 = −6%).', 0, 1),
     precoMinSobreAlvo: n('Menor preço como fração do preço de referência.', 0, 10),
     precoMaxSobreAlvo: n('Maior preço como fração do preço de referência.', 0, 100),
-    habitantesPorCasaDeLazer: n('Habitantes por casa de lazer antes de abrir outra.', 1, 10000),
+    habitantesPorCasaDeLazer: n('Habitantes por estabelecimento de lazer e mídia antes de abrir outro.', 1, 10000),
     populacaoMinimaTeatro: int('População mínima para abrir um teatro.', 1, 100000),
     habitantesPorTeatro: n('Habitantes por teatro.', 1, 100000),
+    populacaoMinimaJornal: int('População mínima para abrir um jornal.', 1, 100000),
+    habitantesPorJornal: n('Habitantes por jornal.', 1, 100000),
+    populacaoMinimaRadio: int('População mínima para abrir uma rádio.', 1, 100000),
+    habitantesPorRadio: n('Habitantes por rádio.', 1, 100000),
   }),
   banco: g('Banco Central e crédito', {
     alavancagemPadrao: n('Alavancagem inicial dos bancos (capital ou compulsório de ~10% dá ~10x).', 1, 100),

@@ -1,6 +1,6 @@
-import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, EstadoSimulacao } from '../engine/simulation';
-import { gerarMapa, mapaValido } from '../engine/terreno';
-import { ativarRegras } from '../regras';
+import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, Empresa, EstadoSimulacao, TipoLazer } from '../engine/simulation';
+import { gerarMapa, lerGrade, locaisCivicos, mapaValido } from '../engine/terreno';
+import { ativarRegras, R } from '../regras';
 
 const CHAVE = 'brasil-simulator:mundos:v1';
 export const MAX_MUNDOS_SALVOS = 8;
@@ -81,6 +81,144 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
   if (r.casamentos === undefined) estado.casamentos = true;
   // Os painéis leem as regras já com os ajustes deste mundo, antes mesmo do primeiro dia rodar
   ativarRegras(estado.regrasAjustes);
+
+  if (estado.comercio) {
+    const c = estado.comercio;
+    const defMad = R.comercioExterior.precoMundialInicial.madeira;
+    if (c.precoMundial && c.precoMundial.madeira === undefined) c.precoMundial.madeira = defMad;
+    if (c.exportUnMes && c.exportUnMes.madeira === undefined) c.exportUnMes.madeira = 0;
+    if (c.importUnMes && c.importUnMes.madeira === undefined) c.importUnMes.madeira = 0;
+    if (c.exportUnUltimoMes && c.exportUnUltimoMes.madeira === undefined) c.exportUnUltimoMes.madeira = 0;
+    if (c.importUnUltimoMes && c.importUnUltimoMes.madeira === undefined) c.importUnUltimoMes.madeira = 0;
+    if (c.usadoHoje && c.usadoHoje.madeira === undefined) c.usadoHoje.madeira = 0;
+  }
+
+  // Migração de saves antigos: casas de lazer (lazerLocais) viram empresas reais ('bar' / 'teatro')
+  if (Array.isArray(estado.lazerLocais) && estado.lazerLocais.length > 0) {
+    const porId = new Map(estado.cidadaos.map((c) => [c.id, c]));
+    const legadosPorId = new Map<number, number>();
+    const salBase = Math.max(185, Math.round(estado.salarioMedioPrivado || 195));
+    for (const l of estado.lazerLocais) {
+      const tipo: TipoLazer = l.tipo === 'teatro' ? 'teatro' : 'bar';
+      const donoCand = l.donoId != null ? porId.get(l.donoId) : undefined;
+      const dono =
+        donoCand && donoCand.vivo && donoCand.empresaId === null
+          ? donoCand
+          : estado.cidadaos.find((c) => c.vivo && c.empresaId === null && c.cargo !== 'Político' && c.cargo !== 'Servidor Público');
+      const novoId = estado.nextEmpresaId++;
+      const funcs: number[] = [];
+      for (const fid of l.funcionariosIds ?? []) {
+        const f = porId.get(fid);
+        if (f && f.vivo && f.empresaId === null) {
+          f.empresaId = novoId;
+          funcs.push(f.id);
+        }
+      }
+      if (dono) {
+        dono.empresaId = novoId;
+        dono.cargo = 'Dono / CEO';
+        dono.salarioMensal = Math.round(salBase * 1.5);
+      }
+      const empLazer: Empresa = {
+        id: novoId,
+        nome: l.nome.replace(/^Taverna\b/, 'Bar'),
+        setor: tipo,
+        donoId: dono ? dono.id : (l.donoId ?? 1),
+        caixa: Math.max(0, l.caixa ?? 50),
+        dividaBanco: 0,
+        salarioBase: salBase,
+        proLabore: Math.round(salBase * 1.5),
+        precoFator: 1.0,
+        custoAdminMensal: 0,
+        valorMercado: Math.max(120, (l.caixa ?? 50) * 1.5),
+        receitaCiclo: l.receitaMes ?? 0,
+        receitaUltimoCiclo: l.receitaMes ?? 0,
+        lucroUltimoCiclo: (l.receitaMes ?? 0) - (l.custoMes ?? 0),
+        ciclosPrejuizo: l.mesesNoVermelho ?? 0,
+        vagasAbertas: 0,
+        funcionariosIds: funcs,
+        x: l.x,
+        y: l.y,
+        ativa: !!l.ativa,
+        estoqueInsumo: 0,
+        custoInsumoMedio: 0,
+        estoqueProduto: 0,
+        custoUnitario: 3,
+        estoqueBens: 0,
+        custoUnitarioBens: 4.8,
+        margemLucro: 0.16,
+        vendasDia: l.visitasHoje ?? 0,
+        encalheDias: 0,
+        qualidadeLazer: l.qualidade,
+        capacidadeDia: l.capacidadeDia ?? R.lazer.capacidade[tipo],
+        visitasHoje: l.visitasHoje ?? 0,
+        visitasMes: l.visitasMes ?? 0,
+        visitasTotal: l.visitasTotal ?? 0,
+        precoIngresso: l.preco,
+      };
+      estado.empresas.push(empLazer);
+      legadosPorId.set(l.id, novoId);
+    }
+    for (const c of estado.cidadaos) {
+      if (c.lazerHojeId != null && legadosPorId.has(c.lazerHojeId)) {
+        c.lazerHojeId = legadosPorId.get(c.lazerHojeId)!;
+      }
+      if ('lazerTrabalhoId' in (c as unknown as Record<string, unknown>)) {
+        delete (c as unknown as Record<string, unknown>).lazerTrabalhoId;
+      }
+    }
+  }
+  delete estado.lazerLocais;
+
+  // Migração de saves antigos: garante empresa do banco comercial quando o sistema bancário está ativo
+  if (
+    !estado.empresas.some((e) => e.ativa && e.setor === 'banco') &&
+    (estado.modoJogo !== 'sobrevivencia' || (estado.depositosBanco || 0) > 0 || (estado.creditoBancarioTotal || 0) > 0)
+  ) {
+    const posBanco = locaisCivicos(lerGrade(estado.mapa)).banco;
+    const donoBanco =
+      estado.cidadaos.find((c) => c.vivo && c.empresaId === null && c.profissao === 'comerciante' && c.cargo !== 'Político' && c.cargo !== 'Servidor Público') ??
+      estado.cidadaos.find((c) => c.vivo && c.empresaId === null && c.cargo !== 'Político' && c.cargo !== 'Servidor Público');
+    if (donoBanco) {
+      const salB = Math.max(215, Math.round(estado.salarioMedioPrivado || 215));
+      const empBanco: Empresa = {
+        id: estado.nextEmpresaId++,
+        nome: 'Banco da Ilha',
+        setor: 'banco',
+        donoId: donoBanco.id,
+        caixa: Math.max(180, Math.round((estado.depositosBanco || 0) * Math.max(0.01, estado.jurosPoupancaMes || 0.01) * 1.5)),
+        dividaBanco: 0,
+        salarioBase: salB,
+        proLabore: Math.round(salB * 1.55),
+        precoFator: 1.0,
+        custoAdminMensal: 0,
+        valorMercado: Math.max(250, Math.round((estado.reservaBanco || 0) * 0.4)),
+        receitaCiclo: 0,
+        receitaUltimoCiclo: salB * 2.5,
+        lucroUltimoCiclo: 0,
+        ciclosPrejuizo: 0,
+        vagasAbertas: 0,
+        funcionariosIds: [],
+        x: posBanco.x,
+        y: posBanco.y,
+        ativa: true,
+        estoqueInsumo: 0,
+        custoInsumoMedio: 0,
+        estoqueProduto: 0,
+        custoUnitario: 0,
+        estoqueBens: 0,
+        custoUnitarioBens: 4.8,
+        margemLucro: 0.16,
+        vendasDia: 0,
+        encalheDias: 0,
+      };
+      donoBanco.empresaId = empBanco.id;
+      donoBanco.cargo = 'Dono / CEO';
+      donoBanco.salarioMensal = empBanco.proLabore;
+      estado.empresas.push(empBanco);
+    }
+  }
+
   // Saves de antes da rede de estradas: traça a rede ligando as empresas e os bairros que já existem
   if (!estado.estradas || !Array.isArray(estado.estradas.cel)) {
     estado.estradas = undefined;

@@ -8,7 +8,7 @@ interface ComercioExteriorPanelProps {
   onChangeTarifa: (pct: number) => void;
 }
 
-const NOMES: Record<BemComerciavel, string> = { graos: 'Grão', minerio: 'Minério', bens: 'Bens' };
+const NOMES: Record<BemComerciavel, string> = { graos: 'Grão', minerio: 'Minério', madeira: 'Madeira', bens: 'Bens' };
 
 export const ComercioExteriorPanel: React.FC<ComercioExteriorPanelProps> = ({ estado, onChangeTarifa }) => {
   // leitura sem alterar o estado: comercioDe cria o registro só se ainda não existir
@@ -53,7 +53,7 @@ export const ComercioExteriorPanel: React.FC<ComercioExteriorPanelProps> = ({ es
           </tr>
         </thead>
         <tbody>
-          {(['graos', 'minerio', 'bens'] as BemComerciavel[]).map((b) => (
+          {(['graos', 'minerio', 'madeira', 'bens'] as BemComerciavel[]).map((b) => (
             <tr key={b} className="text-slate-300">
               <td>{NOMES[b]}</td>
               <td className="text-right">${precoExportacao({ ...estado, comercio: c }, b).toFixed(2)}</td>

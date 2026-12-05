@@ -12,7 +12,7 @@ Os números da economia ficam nestes arquivos JSON. O motor lê tudo pelo objeto
 | capital.json | Tipos de máquina e investimento das empresas |
 | investimento.json | Como as empresas decidem, financiam e tocam essas obras |
 | moradia.json | Casas, prédios e construção |
-| lazer.json | Tavernas e teatros |
+| lazer.json | Bares, teatros, jornais e rádios |
 | banco.json | Banco Central, Selic e crédito |
 | governo.json | Impressão de moeda, programa social e limites da política fiscal |
 | populacao.json | Começo do mundo |
