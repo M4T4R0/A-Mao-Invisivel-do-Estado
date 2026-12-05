@@ -7,9 +7,9 @@
     "lazer": 2,
     "servicos": 1
   },
-  "decaimentoBensDia": 1.0,
+  "decaimentoBensDia": 2.5,
   "decaimentoMoradiaDia": 0.7,
-  "ganhoBem": 25,
+  "ganhoBem": 10,
   "ganhoServicoCasa": 15,
   "tetoMoradiaRenda": 0.3,
   "tetoSecundarioRenda": 0.35,
@@ -36,7 +36,7 @@
     "umDiaSemComer": 0.52,
     "doisDiasSemComer": 0.85
   },
-  "barraBensSemCompra": 85,
-  "vontadeComprarBens": 0.9,
+  "barraBensSemCompra": 95,
+  "vontadeComprarBens": 1,
   "estouroOrcamentoBens": 1.5
 }

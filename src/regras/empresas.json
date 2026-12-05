@@ -7,7 +7,7 @@
     "margem": 0.18,
     "vendasPorVendedorMes": 8,
     "custoAbertura": 240,
-    "frotaParaAbrir": 6,
+    "frotaParaAbrir": 14,
     "veiculosPorConcessionaria": 60
   },
   "exportadora": {

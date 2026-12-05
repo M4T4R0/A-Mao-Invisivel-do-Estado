@@ -7,7 +7,7 @@
   "ritmoEstoqueMedio": 0.85,
   "ritmoEstoqueBaixo": 1.15,
   "agricultor": {
-    "custoBase": 1.05,
+    "custoBase": 1.22,
     "colheitaMinima": 4,
     "colheitaBase": 4.5,
     "colheitaEsforco": 2.5,

@@ -2,7 +2,7 @@
   "capacidade": {
     "bar": 14,
     "teatro": 40,
-    "jornal": 45,
+    "jornal": 24,
     "radio": 65
   },
   "custoObra": {
@@ -18,9 +18,9 @@
     "radio": 1
   },
   "precoRelativo": {
-    "bar": 1.4,
+    "bar": 1.35,
     "teatro": 3.2,
-    "jornal": 0.45,
+    "jornal": 1.12,
     "radio": 0
   },
   "manutencaoMes": {
@@ -30,19 +30,19 @@
     "radio": 8
   },
   "qualidadeTeatro": 0.95,
-  "qualidadeBarMin": 0.6,
-  "qualidadeBarVariacao": 0.2,
-  "qualidadeJornal": 0.42,
-  "qualidadeRadio": 0.34,
-  "precoAnuncioRadioRelativo": 0.48,
+  "qualidadeBarMin": 0.63,
+  "qualidadeBarVariacao": 0.12,
+  "qualidadeJornal": 0.56,
+  "qualidadeRadio": 0.24,
+  "precoAnuncioRadioRelativo": 0.56,
   "maxAnunciosRadioDia": 14,
   "caixaInicialIngressos": 8,
   "salarioMinimoEmComida": 12,
   "salarioSobreMedioPrivado": 0.7,
-  "decaimentoAnimoDia": 1.1,
-  "vontadeSair": 0.45,
+  "decaimentoAnimoDia": 2.8,
+  "vontadeSair": 0.85,
   "ganhoAnimoFixo": 8,
-  "ganhoAnimoQualidade": 55,
+  "ganhoAnimoQualidade": 45,
   "subsidioIngresso": 0.4,
   "retiradaDoDono": 0.6,
   "lotacaoParaSubirPreco": 0.35,
