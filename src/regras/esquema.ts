@@ -313,6 +313,8 @@ export interface Regras {
   };
   transporte: {
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
+    pe: { celulasPorHora: number; pertoCelulas: number };
+    estradas: { quadraBairroCelulas: number; casasPorBairro: number; velForaDaEstrada: number };
     horasMotoristaDia: number;
     horasCargaDescarga: number;
     horasAPeDia: number;
@@ -362,6 +364,12 @@ export interface Regras {
     asfalto: { infraInicioPct: number; infraParaTudoPct: number };
     unidadesPorViagemAPe: number;
     frotaPropria: { mesesAmortizacao: number; usoMinimo: number };
+  };
+  empresas: {
+    dono: { produtividadeSozinho: number; caixaMinimoParaVaga: number };
+    concessionaria: { margem: number; vendasPorVendedorMes: number; custoAbertura: number; frotaParaAbrir: number; veiculosPorConcessionaria: number };
+    exportadora: { comissao: number; unidadesPorFuncionarioDia: number; fracaoCaisSemExportadora: number; salariosParaAbrir: number; custoAbertura: number; habitantesPorExportadora: number };
+    porto: { barcoCustoRef: number; pescaSemBarco: number };
   };
   energia: {
     porGerador: number;
@@ -766,6 +774,15 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     }),
   }),
   transporte: g('Frete, ônibus e carros', {
+    pe: g('A pé', {
+      celulasPorHora: n('Velocidade de quem vai a pé (carro e ônibus são bem mais rápidos).', 1, 10000, { unidade: 'células/hora' }),
+      pertoCelulas: n('Até essa distância em linha reta o destino é "perto": vai a pé sem perder expediente. Além disso é viagem longa.', 0, 1000, { unidade: 'células' }),
+    }),
+    estradas: g('Estradas', {
+      quadraBairroCelulas: n('Tamanho da quadra que agrupa casas num bairro (cada bairro recebe uma ligação de estrada).', 2, 1000, { unidade: 'células' }),
+      casasPorBairro: int('Casas mínimas para um bairro puxar estrada própria.', 1, 1000),
+      velForaDaEstrada: fracao('Velocidade do veículo fora da estrada (na trilha), como fração da velocidade na estrada.'),
+    }),
     caminhao: g('Caminhão', {
       capacidade: n('Carga por viagem.', 1, 10000, { unidade: 'unidades' }),
       velTrilha: n('Velocidade em trilha.', 1, 10000, { unidade: 'células/hora' }),
@@ -831,6 +848,31 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     frotaPropria: g('Empresa com caminhão próprio', {
       mesesAmortizacao: n('Meses para pagar o caminhão, na conta de quem decide comprar.', 1, 1200, { unidade: 'meses' }),
       usoMinimo: fracao('Frete do mês, como fração do custo, abaixo do qual o caminhão conta como ocioso.'),
+    }),
+  }),
+  empresas: g('Empresas: dono, concessionária, exportadora e porto', {
+    dono: g('Dono da empresa', {
+      produtividadeSozinho: fracao('Quanto o dono rende na produção quando não tem nenhum empregado (faz duas funções). Com equipe ele só administra.'),
+      caixaMinimoParaVaga: n('Caixa mínimo, em salários, para a empresa sem empregado abrir a primeira vaga.', 0, 100),
+    }),
+    concessionaria: g('Concessionária (carros, caminhões e vans)', {
+      margem: n('Margem da concessionária sobre o preço que paga à fábrica ou ao importador.', 0, 5),
+      vendasPorVendedorMes: n('Veículos que cada vendedor consegue vender por mês.', 0.1, 1000),
+      custoAbertura: n('Capital para abrir uma concessionária.', 0, 1000000),
+      frotaParaAbrir: int('Carros, caminhões e vans na ilha a partir dos quais alguém abre uma concessionária.', 0, 100000),
+      veiculosPorConcessionaria: n('Veículos na ilha por concessionária (limite de concessionárias).', 1, 100000),
+    }),
+    exportadora: g('Exportadora (comércio exterior)', {
+      comissao: fracao('Comissão da exportadora sobre o valor exportado e importado (0,08 = 8%).'),
+      unidadesPorFuncionarioDia: n('Unidades que cada funcionário embarca por dia.', 0.1, 10000),
+      fracaoCaisSemExportadora: fracao('Havendo exportadora, parte do cais que o produtor ainda usa por conta própria quando ela está lotada.'),
+      salariosParaAbrir: n('Só abre exportadora quando a comissão sobre exportações + importações do mês paga esse número de salários médios.', 0, 100),
+      custoAbertura: n('Capital para abrir uma exportadora.', 0, 1000000),
+      habitantesPorExportadora: n('Habitantes por exportadora (limite de exportadoras).', 1, 100000),
+    }),
+    porto: g('Porto e pescadores', {
+      barcoCustoRef: n('Preço de referência de um barco de pesca próprio.', 0, 1000000),
+      pescaSemBarco: fracao('Quanto pesca quem não tem barco nem emprego no porto (canoa, beira da praia).'),
     }),
   }),
   energia: g('Energia elétrica', {

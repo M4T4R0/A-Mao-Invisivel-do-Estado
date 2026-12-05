@@ -117,7 +117,7 @@ export const FretePanel: React.FC<FretePanelProps> = ({ estado, onToggle, onCria
         </div>
         {!desloc ? (
           <p className="font-sans text-slate-500">
-            Com o Deslocamento desligado, andar não custa nada e ninguém paga passagem. Ligue no botão Deslocamento, no alto do mapa.
+            Sem custo de deslocamento neste mundo: ninguém paga passagem.
           </p>
         ) : (
           <div className="flex flex-col gap-1">

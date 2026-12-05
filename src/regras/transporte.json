@@ -64,5 +64,14 @@
   "frotaPropria": {
     "mesesAmortizacao": 36,
     "usoMinimo": 0.35
+  },
+  "pe": {
+    "celulasPorHora": 35,
+    "pertoCelulas": 10
+  },
+  "estradas": {
+    "quadraBairroCelulas": 14,
+    "casasPorBairro": 2,
+    "velForaDaEstrada": 0.35
   }
 }

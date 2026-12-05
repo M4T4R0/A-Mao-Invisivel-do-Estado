@@ -11,6 +11,7 @@ import capital from './capital.json';
 import comercioExterior from './comercio-exterior.json';
 import economia from './economia.json';
 import energia from './energia.json';
+import empresas from './empresas.json';
 import familias from './familias.json';
 import autonomos from './autonomos.json';
 import governo from './governo.json';
@@ -40,6 +41,7 @@ export const REGRAS_PADRAO: Regras = Object.freeze({
   populacao,
   comercioExterior,
   transporte,
+  empresas,
   energia,
 }) as unknown as Regras;
 

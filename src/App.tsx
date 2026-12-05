@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, Route, UserPlus, X } from 'lucide-react';
+import { BarChart3, ChevronDown, Eye, EyeOff, FolderOpen, Globe2, Maximize, Minimize, Mountain, UserPlus, X } from 'lucide-react';
 import {
   adicionarCidadao,
   alternarCongelamento,
@@ -80,6 +80,7 @@ import type { MapaSerial } from './engine/terreno';
 import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from './engine/geradorMapa';
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
+import { EmpresasTabela } from './components/EmpresasTabela';
 import { moedaCurta, pctCurto } from './utils/formato';
 import { R } from './regras';
 
@@ -114,19 +115,16 @@ export default function App() {
   const fracDiaRef = useRef(0.25);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [empresaSelId, setEmpresaSelId] = useState<number | null>(null);
+  const [focoMapa, setFocoMapa] = useState<{ x: number; y: number; n: number } | null>(null);
   const [casaSelId, setCasaSelId] = useState<number | null>(null);
   const [faseDia, setFaseDia] = useState<PeriodoDia>('tarde');
   const [modoAdicionar, setModoAdicionar] = useState<Profissao | null>(null);
   const [mundosAberto, setMundosAberto] = useState(false);
   const [editandoMapa, setEditandoMapa] = useState(false);
   const [bibliotecaAberta, setBibliotecaAberta] = useState(false);
-  // Custo de deslocamento: a distância casa-trabalho tira horas do expediente (desligado = economia como sempre foi)
-  // Ligado por padrão desde os ônibus: a distância casa-trabalho custa horas (desligue no botão Deslocamento)
-  const [custoDesloc, setCustoDesloc] = useState(true);
-  const custoDeslocRef = useRef(true);
-  custoDeslocRef.current = custoDesloc;
+  // O deslocamento sempre conta (não há mais botão para desligar): todo dia avança com ele ligado
   const comFlag = (e: EstadoSimulacao): EstadoSimulacao =>
-    e.custoDeslocamento === custoDeslocRef.current ? e : { ...e, custoDeslocamento: custoDeslocRef.current };
+    e.custoDeslocamento === true ? e : { ...e, custoDeslocamento: true };
 
   const pulsoMs = periodo === 0 ? 1000 : Math.round(INTERVALO_PULSO_MS[periodo] / velocidade);
 
@@ -263,7 +261,6 @@ export default function App() {
 
   const handleCarregarMundo = useCallback((carregado: EstadoSimulacao) => {
     setEstado(carregado);
-    setCustoDesloc(carregado.custoDeslocamento === true);
     setModoJogo(carregado.modoJogo ?? 'estabelecido');
     setFase('rodando');
     setPeriodo(0);
@@ -648,6 +645,7 @@ export default function App() {
           velocidade={velocidade}
           ocultarControles={soMapa}
           selectedEmpresaId={empresaSelId}
+          focoPedido={focoMapa}
           onSelectEmpresa={(id) => {
             setEmpresaSelId(id);
             if (id !== null) setCasaSelId(null);
@@ -657,7 +655,7 @@ export default function App() {
           lazerLocais={estado.lazerLocais}
           onFaseDia={setFaseDia}
           tempoReal={{ ativo: modoTempo === 'real', fracRef: fracDiaRef }}
-          trafego={estado.trafego}
+          estradas={estado.estradas}
           selectedCasaId={casaSelId}
           onSelectCasa={(id) => {
             setCasaSelId(id);
@@ -767,23 +765,6 @@ export default function App() {
               >
                 <FolderOpen className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Salvar / Abrir</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCustoDesloc((v) => !v)}
-                title={
-                  custoDesloc
-                    ? `Custo de deslocamento LIGADO: quem mora longe do trabalho perde horas do expediente${
-                        estado.deslocamentoStats
-                          ? ` (hoje: ${estado.deslocamentoStats.horasMedias.toFixed(1)} h de ida e volta, ${(estado.deslocamentoStats.perdaMedia * 100).toFixed(0)}% de produtividade perdida em média). Infraestrutura encurta o trajeto.`
-                          : '.'
-                      } Clique para desligar.`
-                    : 'Custo de deslocamento desligado. Ligue para a distância casa-trabalho reduzir a produtividade.'
-                }
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-slate-800/80 ${custoDesloc ? 'bg-amber-500/15 text-amber-300' : 'text-slate-200'}`}
-              >
-                <Route className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Deslocamento{custoDesloc ? ': on' : ''}</span>
               </button>
               <button
                 type="button"
@@ -942,6 +923,21 @@ export default function App() {
           />
           </Secao>
 
+          <Secao id="empresas">
+            <EmpresasTabela
+              empresas={estado.empresas}
+              cidadaos={estado.cidadaos}
+              onAbrirEmpresa={(id) => {
+                // leva ao mapa e abre a ficha da empresa
+                setCasaSelId(null);
+                setEmpresaSelId(id);
+                const emp = estado.empresas.find((e) => e.id === id);
+                if (emp) setFocoMapa((f) => ({ x: emp.x, y: emp.y, n: (f?.n ?? 0) + 1 }));
+                document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
+          </Secao>
+
           <GovernmentPanel
             precoMedioComida={estado.precoMedioComida}
             aliquotaImposto={estado.aliquotaImposto}
@@ -1005,7 +1001,7 @@ export default function App() {
               ),
               infra: (
                 <>
-                  <FretePanel estado={estado} onToggle={handleToggleFrete} onCriarLinhaPublica={handleCriarLinhaPublica} onTarifaPublica={handleTarifaPublica} deslocLigado={custoDesloc} />
+                  <FretePanel estado={estado} onToggle={handleToggleFrete} onCriarLinhaPublica={handleCriarLinhaPublica} onTarifaPublica={handleTarifaPublica} deslocLigado />
                   <EnergiaPanel estado={estado} onConstruirUsina={handleConstruirUsina} onChangeTeto={handleTetoEnergia} />
                   <CarrosPanel estado={estado} onChangeImposto={handleImpostoCombustivel} />
                 </>
