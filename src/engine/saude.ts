@@ -5,6 +5,7 @@
  * O Estado atende de graça conforme o investimento em saúde; quem fica sem vaga paga o tratamento do próprio bolso
  * (o dinheiro vai para os servidores, que fazem o papel de médicos). Quem não consegue pagar fica sem tratamento.
  */
+import { aleatorio } from './aleatorio';
 import type { Cidadao, EstadoSimulacao, LogTipo } from './simulation';
 
 export interface Doenca {
@@ -71,7 +72,7 @@ function cobertura(estado: EstadoSimulacao): number {
 function tratar(estado: EstadoSimulacao, c: Cidadao, vivos: Cidadao[], stats: { publico: number; privado: number }): void {
   const d = c.doenca;
   if (!d || d.tratado) return;
-  if (Math.random() < cobertura(estado)) {
+  if (aleatorio() < cobertura(estado)) {
     d.tratado = true;
     stats.publico++;
     c.ultimaAcao = `Tratado no posto de saúde (${d.nome})`;
@@ -101,11 +102,11 @@ function tratar(estado: EstadoSimulacao, c: Cidadao, vivos: Cidadao[], stats: { 
 
 function adoecer(c: Cidadao, estado: EstadoSimulacao, nome: string, surto: boolean): void {
   const frac = c.saude ?? 100;
-  const r = Math.random();
+  const r = aleatorio();
   const grave = frac < 50 ? 0.35 : 0.08;
   const moderada = frac < 50 ? 0.45 : 0.3;
   const gravidade: 1 | 2 | 3 = r < grave ? 3 : r < grave + moderada ? 2 : 1;
-  const dias = gravidade === 1 ? 4 + Math.floor(Math.random() * 4) : gravidade === 2 ? 8 + Math.floor(Math.random() * 7) : 12 + Math.floor(Math.random() * 10);
+  const dias = gravidade === 1 ? 4 + Math.floor(aleatorio() * 4) : gravidade === 2 ? 8 + Math.floor(aleatorio() * 7) : 12 + Math.floor(aleatorio() * 10);
   c.doenca = { nome, gravidade, ate: estado.dia + dias, tratado: false, surto };
   estado.totalCasosDoenca = (estado.totalCasosDoenca ?? 0) + 1;
   c.ultimaAcao = `Adoeceu (${nome})`;
@@ -133,11 +134,11 @@ export function atualizarSaude(estado: EstadoSimulacao, vivos: Cidadao[], log: L
     const d = c.doenca!;
     if (!d.tratado) tratar(estado, c, vivos, stats);
     // sem tratamento, o quadro moderado pode piorar
-    if (!d.tratado && d.gravidade === 2 && Math.random() < 0.06) d.gravidade = 3;
+    if (!d.tratado && d.gravidade === 2 && aleatorio() < 0.06) d.gravidade = 3;
     const idoso = c.idadeDias / 365 > 65 ? 2 : 1;
     const frag = 0.5 + (1 - (c.saude ?? 100) / 100) * 1.5;
     const chance = MORTALIDADE[d.gravidade] * frag * idoso * (d.tratado ? 0.25 : 1);
-    if (Math.random() < chance) c.morteDoencaPendente = true;
+    if (aleatorio() < chance) c.morteDoencaPendente = true;
   }
   for (const c of vivos) {
     if (c.doenca && c.doenca.ate < estado.dia && !c.morteDoencaPendente) {
@@ -156,19 +157,19 @@ export function atualizarSaude(estado: EstadoSimulacao, vivos: Cidadao[], log: L
   for (const c of vivos) {
     if (c.doenca) continue;
     if ((c.imuneAteDia ?? 0) > estado.dia) continue;
-    if (nomeSurto && Math.random() < pInfecta * (1.4 - (c.saude ?? 100) / 100 * 0.8)) {
+    if (nomeSurto && aleatorio() < pInfecta * (1.4 - (c.saude ?? 100) / 100 * 0.8)) {
       adoecer(c, estado, nomeSurto, true);
-    } else if (Math.random() < risco(c)) {
-      adoecer(c, estado, NOMES_COMUM[Math.floor(Math.random() * NOMES_COMUM.length)], false);
+    } else if (aleatorio() < risco(c)) {
+      adoecer(c, estado, NOMES_COMUM[Math.floor(aleatorio() * NOMES_COMUM.length)], false);
     }
   }
 
   // 4. Novo surto (só se não há um ativo)
-  if (!nomeSurto && vivos.length >= 20 && Math.random() < 0.0015 * (1 - 0.6 * pub)) {
-    const nome = NOMES_SURTO[Math.floor(Math.random() * NOMES_SURTO.length)];
-    const sementes = 1 + Math.floor(Math.random() * 3);
+  if (!nomeSurto && vivos.length >= 20 && aleatorio() < 0.0015 * (1 - 0.6 * pub)) {
+    const nome = NOMES_SURTO[Math.floor(aleatorio() * NOMES_SURTO.length)];
+    const sementes = 1 + Math.floor(aleatorio() * 3);
     for (let i = 0; i < sementes; i++) {
-      const c = vivos[Math.floor(Math.random() * vivos.length)];
+      const c = vivos[Math.floor(aleatorio() * vivos.length)];
       if (!c.doenca && (c.imuneAteDia ?? 0) <= estado.dia) adoecer(c, estado, nome, true);
     }
     log(estado, 'social', `Dia ${estado.dia}: surto de ${nome} começou a se espalhar.`);

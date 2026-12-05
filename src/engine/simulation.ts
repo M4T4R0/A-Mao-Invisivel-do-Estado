@@ -9,6 +9,7 @@ import {
   MapaSerial,
   TipoLugar,
 } from './terreno';
+import { aleatorio, estadoAleatorio, semearAleatorio, sortearSemente } from './aleatorio';
 import { acharCaminho, medirCaminho } from './caminhos';
 import { atualizarCasais, CasaisStats } from './casais';
 import { atualizarSaude, Doenca, fatorTrabalhoSaude, SaudeStats } from './saude';
@@ -709,6 +710,8 @@ export interface PontoHistorico {
 
 export interface EstadoSimulacao {
   mapaSeed: number;
+  /** Estado do sorteio com semente (ver aleatorio.ts): o mesmo valor aqui dá sempre os mesmos dias seguintes. */
+  sementeSorteio?: number;
   /** Terreno do mundo (grade de células) e o tamanho dele. Saves antigos ganham um gerado pela semente. */
   mapa: MapaSerial;
   dia: number;
@@ -1323,7 +1326,7 @@ export function selicMensal(selicAnualPct: number): number {
 }
 
 function pick<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+  return arr[Math.floor(aleatorio() * arr.length)];
 }
 
 function limitar(x: number, min: number, max: number): number {
@@ -1479,7 +1482,7 @@ export function gerarNomeAleatorio(nomesUsados?: Set<string>): string {
     const p1 = pick(PRIMEIROS_NOMES);
     const s1 = pick(SOBRENOMES);
     const nome =
-      Math.random() < 0.16 ? `${p1} ${s1} ${pick(APELIDOS_OPCIONAIS)}` : `${p1} ${s1}`;
+      aleatorio() < 0.16 ? `${p1} ${s1} ${pick(APELIDOS_OPCIONAIS)}` : `${p1} ${s1}`;
     if (!nomesUsados || !nomesUsados.has(nome)) {
       nomesUsados?.add(nome);
       return nome;
@@ -1503,7 +1506,7 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
             : pick(ROUPAS_ARTESAO);
 
   let acessorio: Acessorio = 'nenhum';
-  const r = Math.random();
+  const r = aleatorio();
   if (profissao === 'fazendeiro') {
     if (r < 0.60) acessorio = 'chapeu_palha';
     else if (r < 0.80) acessorio = 'bandana';
@@ -1533,7 +1536,7 @@ function gerarAparenciaUnica(profissao: Profissao): AparenciaCidadao {
     roupaCor: paleta[0],
     roupaSecundaria: paleta[1],
     acessorio,
-    alturaOffset: Math.random() < 0.45 ? 1 : 0,
+    alturaOffset: aleatorio() < 0.45 ? 1 : 0,
   };
 }
 
@@ -1550,8 +1553,8 @@ function noTerreno(mundo: MundoRef, p: { x: number; y: number }, tipo: TipoLugar
 
 function posFazenda(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
   const offset = (mundo.mapaSeed % 100) * 0.0628;
-  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.24;
-  const radius = 0.34 + Math.random() * 0.10;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (aleatorio() - 0.5) * 0.24;
+  const radius = 0.34 + aleatorio() * 0.10;
   return noTerreno(mundo, {
     x: Math.max(0.08, Math.min(0.92, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.10, Math.min(0.90, 0.5 + Math.sin(angle) * radius * 0.90)),
@@ -1561,8 +1564,8 @@ function posFazenda(idx: number, total: number, mundo: MundoRef): { x: number; y
 /** Pescadores moram na borda da ilha, perto da água (o mapa puxa a casa para a costa). */
 function posPescador(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
   const offset = (mundo.mapaSeed % 91) * 0.069;
-  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-  const radius = 0.40 + Math.random() * 0.07;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (aleatorio() - 0.5) * 0.5;
+  const radius = 0.40 + aleatorio() * 0.07;
   return noTerreno(mundo, {
     x: Math.max(0.06, Math.min(0.94, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.08, Math.min(0.92, 0.5 + Math.sin(angle) * radius * 0.92)),
@@ -1571,8 +1574,8 @@ function posPescador(idx: number, total: number, mundo: MundoRef): { x: number; 
 
 function posOficina(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
   const offset = (mundo.mapaSeed % 77) * 0.081;
-  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (Math.random() - 0.5) * 0.26;
-  const radius = 0.21 + Math.random() * 0.08;
+  const angle = offset + (idx / Math.max(1, total)) * Math.PI * 2 + (aleatorio() - 0.5) * 0.26;
+  const radius = 0.21 + aleatorio() * 0.08;
   return noTerreno(mundo, {
     x: Math.max(0.13, Math.min(0.87, 0.5 + Math.cos(angle) * radius * 1.08)),
     y: Math.max(0.13, Math.min(0.87, 0.5 + Math.sin(angle) * radius * 0.90)),
@@ -1581,8 +1584,8 @@ function posOficina(idx: number, total: number, mundo: MundoRef): { x: number; y
 
 /** Comércio espalhado pelo mapa (ângulo dourado + raio sorteado): cada loja nasce num lugar diferente. */
 function posComercio(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
-  const angle = (mundo.mapaSeed % 61) * 0.37 + idx * 2.399963 + (Math.random() - 0.5) * 0.6;
-  const radius = 0.13 + Math.random() * 0.2;
+  const angle = (mundo.mapaSeed % 61) * 0.37 + idx * 2.399963 + (aleatorio() - 0.5) * 0.6;
+  const radius = 0.13 + aleatorio() * 0.2;
   return noTerreno(mundo, {
     x: Math.max(0.16, Math.min(0.84, 0.5 + Math.cos(angle) * radius * 1.12)),
     y: Math.max(0.18, Math.min(0.82, 0.5 + Math.sin(angle) * radius * 0.92)),
@@ -1596,7 +1599,7 @@ function posLojaPraca(idx: number, total: number, mundo: MundoRef): { x: number;
 function posGarimpo(idx: number, total: number, mundo: MundoRef): { x: number; y: number } {
   const offset = (mundo.mapaSeed % 53) * 0.11;
   const angle = offset + (idx / Math.max(1, total)) * 1.6 - 0.8;
-  const radius = 0.37 + Math.random() * 0.07;
+  const radius = 0.37 + aleatorio() * 0.07;
   return noTerreno(mundo, {
     x: Math.max(0.10, Math.min(0.90, 0.5 + Math.cos(angle) * radius * 1.10)),
     y: Math.max(0.11, Math.min(0.89, 0.5 + Math.sin(angle) * radius * 0.88)),
@@ -1617,7 +1620,7 @@ function posHomePorProfissao(
 }
 
 function gerarExpectativaIndividual(): { anos: number; desvioPct: number } {
-  const u = (Math.random() + Math.random()) / 2;
+  const u = (aleatorio() + aleatorio()) / 2;
   const desvioPct = Math.round(-18 + u * 40);
   const anos = Number((EXPECTATIVA_MEDIA_VIDA * (1 + desvioPct / 100)).toFixed(1));
   return { anos, desvioPct };
@@ -1627,13 +1630,13 @@ function herdarAtributo(a: number, b: number, origemBase = false): number {
   const media = (a + b) / 2;
   if (origemBase) {
     // Broad genetic variance in Base families + 18% "self-made" high-potential spark
-    if (Math.random() < 0.18) {
-      return 78 + Math.floor(Math.random() * 22);
+    if (aleatorio() < 0.18) {
+      return 78 + Math.floor(aleatorio() * 22);
     }
-    const variacaoAmpla = (Math.random() - 0.5) * 66;
+    const variacaoAmpla = (aleatorio() - 0.5) * 66;
     return Math.max(5, Math.min(100, Math.round(media + variacaoAmpla)));
   }
-  const variacao = (Math.random() - 0.5) * 34;
+  const variacao = (aleatorio() - 0.5) * 34;
   return Math.max(5, Math.min(100, Math.round(media + variacao)));
 }
 
@@ -1663,13 +1666,13 @@ function criarCidadao(
 ): Cidadao {
   const home = posHomePorProfissao(profissao, idxInGroup, totalInGroup, mundo);
   const precoInicial =
-    precoBase ?? (profissao === 'fazendeiro' ? 4.2 + Math.random() * 1.3 : 4.5 + Math.random() * 1.5);
+    precoBase ?? (profissao === 'fazendeiro' ? 4.2 + aleatorio() * 1.3 : 4.5 + aleatorio() * 1.5);
 
   const exp = gerarExpectativaIndividual();
-  const anos = idadeInicialAnos ?? 18 + Math.floor(Math.random() * 19);
+  const anos = idadeInicialAnos ?? 18 + Math.floor(aleatorio() * 19);
   const dinheiro =
     dinheiroInicial ??
-    (profissao === 'comerciante' ? 120 + Math.random() * 50 : 85 + Math.random() * 50);
+    (profissao === 'comerciante' ? 120 + aleatorio() * 50 : 85 + aleatorio() * 50);
   const sexo: 'F' | 'M' = genetica?.sexo ?? (id % 2 === 0 ? 'F' : 'M');
 
   return {
@@ -1695,19 +1698,19 @@ function criarCidadao(
       profissao === 'fazendeiro' ? 1.35 : profissao === 'pescador' ? 1.45 : profissao === 'garimpeiro' ? 1.8 : 3.2,
     margemLucro: 0.16,
     preco_aceitavel: Number(precoInicial.toFixed(2)),
-    preco_servico: Number((6.0 + Math.random() * 3.0).toFixed(2)),
+    preco_servico: Number((6.0 + aleatorio() * 3.0).toFixed(2)),
     diasSemComer: 0,
-    idadeDias: anos * 365 + (idadeInicialAnos === 0 ? 0 : Math.floor(Math.random() * 365)),
+    idadeDias: anos * 365 + (idadeInicialAnos === 0 ? 0 : Math.floor(aleatorio() * 365)),
     expectativaBaseAnos: exp.anos,
     expectativaVidaAnos: exp.anos,
     desvioExpectativaPct: exp.desvioPct,
-    esforco: genetica ? genetica.esforco : 15 + Math.floor(Math.random() * 85),
-    habilidade: genetica ? genetica.habilidade : 15 + Math.floor(Math.random() * 85),
-    sorte: Math.floor(Math.random() * 101),
-    ambicao: genetica ? genetica.ambicao : Math.floor(Math.random() * 101),
-    altruismo: genetica ? genetica.altruismo : Math.floor(Math.random() * 101),
-    perfilFamiliar: Math.random() < 0.5 ? 'Dinastia' : 'Focado',
-    preferenciaTemporal: 12 + Math.floor(Math.random() * 76),
+    esforco: genetica ? genetica.esforco : 15 + Math.floor(aleatorio() * 85),
+    habilidade: genetica ? genetica.habilidade : 15 + Math.floor(aleatorio() * 85),
+    sorte: Math.floor(aleatorio() * 101),
+    ambicao: genetica ? genetica.ambicao : Math.floor(aleatorio() * 101),
+    altruismo: genetica ? genetica.altruismo : Math.floor(aleatorio() * 101),
+    perfilFamiliar: aleatorio() < 0.5 ? 'Dinastia' : 'Focado',
+    preferenciaTemporal: 12 + Math.floor(aleatorio() * 76),
     paiId: genetica ? genetica.paiId : null,
     maeId: genetica ? genetica.maeId : null,
     filhosIds: [],
@@ -1785,8 +1788,8 @@ function criarEmpresaInicial(
     setor === 'mercado'
       ? posLojaPraca(idxLoja, Math.max(3, idxLoja + 1), mundo)
       : noTerreno(mundo, {
-          x: Math.max(0.14, Math.min(0.86, dono.homeX + (Math.random() - 0.5) * 0.05)),
-          y: Math.max(0.14, Math.min(0.86, dono.homeY + (Math.random() - 0.5) * 0.05)),
+          x: Math.max(0.14, Math.min(0.86, dono.homeX + (aleatorio() - 0.5) * 0.05)),
+          y: Math.max(0.14, Math.min(0.86, dono.homeY + (aleatorio() - 0.5) * 0.05)),
         });
 
   const emp: Empresa = {
@@ -2009,6 +2012,8 @@ export interface OpcoesMundoInicial {
   /** Tamanho do mundo em células, quando o mapa é gerado (padrão 150 x 100). */
   mundoCols?: number;
   mundoRows?: number;
+  /** Semente do sorteio da simulação. Sem ela, sorteia uma nova (cada mundo é diferente). */
+  semente?: number;
 }
 
 /** Sobrevivência: todos desembarcam com a mesma quantia (e mais nada). */
@@ -2020,6 +2025,7 @@ export function sortearMapaSeed(): number {
 
 export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimulacao {
   const mapaSeed = opcoes.mapaSeed ?? sortearMapaSeed();
+  semearAleatorio(opcoes.semente ?? sortearSemente());
   const mapa = opcoes.mapa ?? gerarMapa(mapaSeed, opcoes.mundoCols, opcoes.mundoRows);
   const mundo: MundoRef = { mapaSeed, mapa };
   const populacao = Math.max(
@@ -2138,7 +2144,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
           : 'artesao';
     const candidatosSetor = cidadaos
       .filter((c) => c.empresaId === null && c.profissao === setorProf)
-      .sort((a, b) => b.sorte + Math.random() * 35 - (a.sorte + Math.random() * 35));
+      .sort((a, b) => b.sorte + aleatorio() * 35 - (a.sorte + aleatorio() * 35));
     for (let v = 0; v < vagas && candidatosSetor.length > 0; v++) {
       const worker = candidatosSetor.shift()!;
       worker.empresaId = emp.id;
@@ -2347,7 +2353,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     }
     if (c.cargo !== 'Dono / CEO' && jovensInitCount < 6 && c.id % 9 === 0) {
       // Inclui jovens de 16-17 anos na força ativa para transição demográfica visível via Educação (<18a)
-      c.idadeDias = (16 + (jovensInitCount % 2)) * 365 + Math.floor(Math.random() * 180);
+      c.idadeDias = (16 + (jovensInitCount % 2)) * 365 + Math.floor(aleatorio() * 180);
       jovensInitCount += 1;
     }
   }
@@ -2392,6 +2398,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     criarMoradiaInicial(estado);
   }
   criarLazerInicial(estado);
+  estado.sementeSorteio = estadoAleatorio();
   return estado;
 }
 
@@ -2463,7 +2470,7 @@ function calcularTaxaFecundidadeTotal(
 
 // Arredondamento probabilístico: 2,4 vira 2 (60%) ou 3 (40%), evitando que produções pequenas travem em 0
 function sorteioProducao(x: number): number {
-  return Math.max(0, Math.floor(x + Math.random()));
+  return Math.max(0, Math.floor(x + aleatorio()));
 }
 
 /**
@@ -3059,8 +3066,8 @@ function posicaoNovaCasa(estado: EstadoSimulacao, ref?: { x: number; y: number }
   let melhorD = -1;
   const f = denso ? 0.3 : 1; // favela: barracos colados uns nos outros
   for (let t = 0; t < 10; t++) {
-    const x = limitar(base.x + (Math.random() - 0.5) * 0.12 * f, 0.1, 0.9);
-    const y = limitar(base.y + (Math.random() - 0.5) * 0.1 * f, 0.1, 0.9);
+    const x = limitar(base.x + (aleatorio() - 0.5) * 0.12 * f, 0.1, 0.9);
+    const y = limitar(base.y + (aleatorio() - 0.5) * 0.1 * f, 0.1, 0.9);
     let d = Math.hypot(x - 0.5, (y - 0.5) * 1.2) < 0.08 ? 0 : 1; // praça central livre
     for (const o of casas) d = Math.min(d, Math.hypot(x - o.x, y - o.y));
     for (const e of estado.empresas) if (e.ativa) d = Math.min(d, Math.hypot(x - e.x, y - e.y) * 0.8);
@@ -3208,7 +3215,7 @@ export function criarMoradiaInicial(estado: EstadoSimulacao): void {
   for (const c of adultos) {
     const ordem = ORDEM_TIERS[c.tier];
     const nivel: NivelCasa =
-      ordem <= 0 ? (Math.random() < 0.4 ? 0 : 1) : ordem === 1 ? 1 : ordem === 2 ? 2 : 3;
+      ordem <= 0 ? (aleatorio() < 0.4 ? 0 : 1) : ordem === 1 ? 1 : ordem === 2 ? 2 : 3;
     const casa = novaCasa(estado, { nivel, predio: false, x: c.homeX, y: c.homeY, donoId: c.id, diaConstrucao: -3650 });
     porId.set(casa.id, casa);
     mudarPara(c, casa, porId);
@@ -3391,7 +3398,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       c.homeX = atual.x;
       c.homeY = atual.y;
       c.nivelCasa = atual.nivel;
-      if (atual.autoconstruida && atual.nivel === 0 && Math.random() < 0.15) {
+      if (atual.autoconstruida && atual.nivel === 0 && aleatorio() < 0.15) {
         const dispB = c.dinheiro + (c.poupanca || 0);
         const orcB = dispB * 0.8 - folga;
         const compra = aVenda()
@@ -3435,13 +3442,13 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       const espera = lotada ? 20 : c.idadeDias >= 24 * 365 ? 90 : 100000;
       const apto2 = acharAluguel(c, disp);
-      if (c.diasSemCasa >= espera && apto2 && Math.random() < 0.5) {
+      if (c.diasSemCasa >= espera && apto2 && aleatorio() < 0.5) {
         alugar(c, apto2, 'Saiu da casa dos pais e alugou');
         continue;
       }
       if (c.diasSemCasa >= espera) {
         const barracos = casas.filter((h) => !h.predio && h.nivel === 0 && h.autoconstruida);
-        const ref = barracos.length >= 3 && Math.random() < 0.7 ? pick(barracos) : { x: atual!.x, y: atual!.y };
+        const ref = barracos.length >= 3 && aleatorio() < 0.7 ? pick(barracos) : { x: atual!.x, y: atual!.y };
         const pos = posicaoNovaCasa(estado, ref, true);
         const barraco = novaCasa(estado, { nivel: 0, predio: false, x: pos.x, y: pos.y, donoId: c.id, autoconstruida: true });
         porId.set(barraco.id, barraco);
@@ -3450,7 +3457,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         continue;
       }
     }
-    if (!querMudar || Math.random() > 0.35) {
+    if (!querMudar || aleatorio() > 0.35) {
       if (!atual) c.diasSemCasa = (c.diasSemCasa ?? 0) + 1;
       if (!atual && (c.diasSemCasa ?? 0) >= diasAteTenda(estado, c)) {
         const aluguelAntes = acharAluguel(c, disp);
@@ -3524,14 +3531,14 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   const vagasPredio = casas.filter((h) => h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
   const querCasa = demandaRica.length > casasAVenda;
   const querPredio = demandaPobre - vagasPredio >= 3;
-  if ((querCasa || querPredio) && Math.random() < 0.3) {
+  if ((querCasa || querPredio) && aleatorio() < 0.3) {
     const candidatos = vivos.filter(
       (c) => c.profissao === 'artesao' && c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.comida >= 1
     );
     if (candidatos.length > 0) {
       const b = pick(candidatos);
       const construiu = casas.filter((h) => h.construtorId === b.id && h.aVenda).length;
-      const ehPredio = querPredio && (!querCasa || Math.random() < 0.5);
+      const ehPredio = querPredio && (!querCasa || aleatorio() < 0.5);
       let nivel: NivelCasa = 1;
       if (!ehPredio) {
         const medio = demandaRica[Math.floor(demandaRica.length / 2)] ?? 0;
@@ -3608,8 +3615,8 @@ function posicaoLivreAleatoria(estado: EstadoSimulacao): { x: number; y: number 
   let melhor = { x: 0.3, y: 0.5 };
   let melhorD = -1;
   for (let t = 0; t < 14; t++) {
-    const ang = Math.random() * Math.PI * 2;
-    const raio = 0.1 + Math.random() * 0.24;
+    const ang = aleatorio() * Math.PI * 2;
+    const raio = 0.1 + aleatorio() * 0.24;
     const x = limitar(0.5 + Math.cos(ang) * raio * 1.12, 0.14, 0.86);
     const y = limitar(0.5 + Math.sin(ang) * raio * 0.92, 0.16, 0.84);
     let d = Math.hypot(x - 0.5, y - 0.5) < 0.09 ? 0 : 1;
@@ -3646,7 +3653,7 @@ export function criarLazerInicial(estado: EstadoSimulacao): void {
       x: pos.x,
       y: pos.y,
       preco: Math.round(preco * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-      qualidade: tipo === 'teatro' ? 0.95 : 0.6 + Math.random() * 0.2,
+      qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
       caixa: preco * 8,
       receitaMes: 0,
       custoMes: 0,
@@ -3677,7 +3684,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 
   // Ânimo: cai um pouco por dia (crianças vivem brincando)
   for (const c of vivos) {
-    if (c.lazer === undefined) c.lazer = 40 + Math.floor(Math.random() * 40);
+    if (c.lazer === undefined) c.lazer = 40 + Math.floor(aleatorio() * 40);
     c.lazerHojeId = null;
     c.lazer = c.idadeDias < 14 * 365 ? Math.max(c.lazer, 70) : Math.max(0, c.lazer - 1.1);
   }
@@ -3711,13 +3718,13 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
 
   // 1. Visitas do dia
   if (ativos.length > 0) {
-    const ordem = vivos.filter((c) => c.idadeDias >= 16 * 365 && (c.lazer ?? 100) < 70).sort(() => Math.random() - 0.5);
+    const ordem = vivos.filter((c) => c.idadeDias >= 16 * 365 && (c.lazer ?? 100) < 70).sort(() => aleatorio() - 0.5);
     for (const c of ordem) {
       if (c.comida < 1.5 || c.diasSemComer > 0) continue;
       const falta = (100 - (c.lazer ?? 100)) / 100;
       const impac = (c.preferenciaTemporal ?? 50) / 100;
       // quem é impaciente gasta mais com diversão
-      if (Math.random() > falta * 0.45 * (0.55 + impac * 0.9)) continue;
+      if (aleatorio() > falta * 0.45 * (0.55 + impac * 0.9)) continue;
       const disponiveis = ativos.filter((l) => l.visitasHoje < l.capacidadeDia);
       if (disponiveis.length === 0) break;
       let alvo: EstabelecimentoLazer | null = null;
@@ -3726,7 +3733,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
         const custoCidadao = l.preco * (1 + impExtra) - (estado.caixaGoverno >= l.preco * subsidioPct * 5 ? l.preco * subsidioPct : 0);
         if (c.dinheiro < custoCidadao + folga) continue;
         const dist = Math.hypot(c.homeX - l.x, c.homeY - l.y);
-        const v = (l.qualidade * 60) / Math.max(0.5, custoCidadao / Math.max(0.5, avgPrice)) - dist * 20 + Math.random() * 6;
+        const v = (l.qualidade * 60) / Math.max(0.5, custoCidadao / Math.max(0.5, avgPrice)) - dist * 20 + aleatorio() * 6;
         if (v > melhor) {
           melhor = v;
           alvo = l;
@@ -3794,7 +3801,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
               ((c.cargo === 'Desempregado') ||
                 (c.cargo === 'Autônomo' && salLazer >= Math.max(1, c.rendaAutonomaUltimoMes) * 1.1))
           )
-          .sort((a, b) => (b.cargo === 'Desempregado' ? 1 : 0) - (a.cargo === 'Desempregado' ? 1 : 0) || Math.random() - 0.5);
+          .sort((a, b) => (b.cargo === 'Desempregado' ? 1 : 0) - (a.cargo === 'Desempregado' ? 1 : 0) || aleatorio() - 0.5);
         while (equipeAtual.length < equipe && candidatos.length > 0) {
           const w = candidatos.shift()!;
           w.cargo = w.habilidade >= 70 ? 'Operário' : 'Aprendiz';
@@ -3887,7 +3894,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       const candidatos = vivos
         .filter((c) => c.idadeDias >= 20 * 365 && c.idadeDias < 70 * 365 && c.cargo !== 'Político' && c.cargo !== 'Servidor Público' && c.comida >= 1.5)
         .filter((c) => c.dinheiro + (c.poupanca || 0) >= custo + folga * 2)
-        .sort((a, b) => (b.profissao === 'comerciante' ? 1 : 0) - (a.profissao === 'comerciante' ? 1 : 0) || Math.random() - 0.5);
+        .sort((a, b) => (b.profissao === 'comerciante' ? 1 : 0) - (a.profissao === 'comerciante' ? 1 : 0) || aleatorio() - 0.5);
       const dono = candidatos[0];
       if (dono) {
         if (dono.dinheiro < custo + folga) sacarPoupanca(estado, dono, custo + folga - dono.dinheiro);
@@ -3913,7 +3920,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
             x: pos.x,
             y: pos.y,
             preco: Math.round(avgPrice * (tipo === 'teatro' ? 3.2 : 1.4) * 100) / 100,
-            qualidade: tipo === 'teatro' ? 0.95 : 0.6 + Math.random() * 0.2,
+            qualidade: tipo === 'teatro' ? 0.95 : 0.6 + aleatorio() * 0.2,
             caixa: avgPrice * 8,
             receitaMes: 0,
             custoMes: 0,
@@ -4112,7 +4119,7 @@ function montarRotinaBase(
   empresasById: Map<number, Empresa>,
   lazerPorId: Map<number, EstabelecimentoLazer>
 ): Record<PeriodoDia, PontoRota> {
-  const jit = () => (Math.random() - 0.5) * 0.008;
+  const jit = () => (aleatorio() - 0.5) * 0.008;
   const ponto = (x: number, y: number, dentro: boolean, txt: string): PontoRota => ({ x: x + jit(), y: y + jit(), dentro, txt });
   const casa = { x: c.homeX, y: c.homeY };
   // Prédios públicos: ficam em terra válida perto do centro do mundo
@@ -4596,7 +4603,7 @@ function executarFugaECarga(estado: EstadoSimulacao, sobreviventes: Cidadao[], p
       if (c.idadeDias < 18 * 365 || c.cargo === 'Político' || c.cargo === 'Servidor Público') continue;
       const emp = c.cargo === 'Dono / CEO' && c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
       const patr = c.dinheiro + (c.poupanca || 0) + (emp && !emp.estatal ? emp.valorMercado : 0);
-      if (patr <= teto || Math.random() >= pFuga) continue;
+      if (patr <= teto || aleatorio() >= pFuga) continue;
 
       // Família que vai junto: filhos menores ou da mesma casa, mais o outro genitor
       const familia = new Map<number, Cidadao>();
@@ -4653,7 +4660,7 @@ function executarFugaECarga(estado: EstadoSimulacao, sobreviventes: Cidadao[], p
   const carga = cargaSobreLucro(estado);
   if (carga >= 0.8) {
     for (const emp of estado.empresas) {
-      if (!emp.ativa || emp.estatal || Math.random() >= 0.06) continue;
+      if (!emp.ativa || emp.estatal || aleatorio() >= 0.06) continue;
       const dono = porId.get(emp.donoId);
       if (!dono || !dono.vivo) continue;
       encerrarEmpresaFiscal(estado, emp, porId, true);
@@ -4816,7 +4823,7 @@ function executarSubsistencia(estado: EstadoSimulacao, vivos: Cidadao[]): void {
   );
   const compradores = vivos
     .filter((c) => c.idadeDias >= 14 * 365 && c.comida < 1.5 && c.dinheiro >= 1)
-    .sort(() => Math.random() - 0.5);
+    .sort(() => aleatorio() - 0.5);
   for (const v of vendedores) {
     const ehFazendeiro = v.profissao === 'fazendeiro';
     const preco = calcularPrecoComImposto(v.custoUnitario, v.margemLucro, estado.aliquotaImposto).precoVenda;
@@ -5247,7 +5254,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
       }
       const dono = vivos.find((c) => c.id === emp.donoId);
       const animo = dono ? 0.25 + dono.ambicao / 200 : 0.3;
-      if (melhor && Math.random() < animo) {
+      if (melhor && aleatorio() < animo) {
         const reservaCaixa = emp.salarioBase * (emp.funcionariosIds.length + 1);
         const doBanco = Math.max(0, melhor.custo - Math.max(0, emp.caixa - reservaCaixa));
         estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + doBanco;
@@ -5362,7 +5369,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
       const imp = parcelaMO - parcelaMO / (1 + taxa);
       const porOp = (parcelaMO - imp) / n;
       for (let k = 0; k < n; k++) {
-        const o = operarios[Math.floor(Math.random() * operarios.length)];
+        const o = operarios[Math.floor(aleatorio() * operarios.length)];
         o.dinheiro += porOp;
         o.totalGanho += porOp;
         if (o.empresaId === null) o.rendaAutonomaCiclo += porOp;
@@ -5446,11 +5453,11 @@ function executarServicosEmpresas(
   // ordem sorteada todo dia: nenhuma empresa de serviço fica sempre com o orçamento dos clientes primeiro
   const firmas = empresasAtivas
     .filter((e) => e.ativa && ehSetorServico(e.setor) && vivosById.has(e.donoId))
-    .sort(() => Math.random() - 0.5);
+    .sort(() => aleatorio() - 0.5);
   if (firmas.length === 0) return;
   const ref = precoRefNaoComida(avgPriceTemp);
   const precoArt = artesaos.length > 0 ? artesaos.reduce((a, c) => a + c.preco_servico, 0) / artesaos.length : Infinity;
-  const fila = [...clientes].sort(() => Math.random() - 0.5);
+  const fila = [...clientes].sort(() => aleatorio() - 0.5);
   for (const emp of firmas) {
     const membros = [
       vivosById.get(emp.donoId),
@@ -5462,7 +5469,7 @@ function executarServicosEmpresas(
     const tipo = emp.setor as SetorServico;
     const capF = prod * ATENDIMENTOS_POR_MEMBRO[tipo];
     // parte fracionária vira chance de um atendimento a mais
-    const capacidade = Math.floor(capF) + (Math.random() < capF - Math.floor(capF) ? 1 : 0);
+    const capacidade = Math.floor(capF) + (aleatorio() < capF - Math.floor(capF) ? 1 : 0);
     const folhaDia =
       (emp.proLabore + emp.funcionariosIds.reduce((a, id) => a + (vivosById.get(id)?.salarioMensal ?? 0), 0)) / 30;
     // custo de um atendimento com a casa a 70% de ocupação
@@ -5884,7 +5891,7 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
     if (livre < Math.min(horas, HORAS_MOTORISTA_DIA)) return null;
     frotaLivre.set(e.id, livre - horas);
     const mots = frotaMot.get(e.id)!;
-    return mots[Math.floor(Math.random() * mots.length)];
+    return mots[Math.floor(aleatorio() * mots.length)];
   };
   const vel = velocidadeCaminhao(estado);
   const ficam: Carga[] = [];
@@ -6036,7 +6043,7 @@ function atualizarFrotasProprias(estado: EstadoSimulacao, indice: number, tarifa
 function pagarCaminhao(estado: EstadoSimulacao, valor: number): void {
   const fabricas = estado.empresas.filter((x) => x.ativa && x.setor === 'fabrica');
   if (fabricas.length > 0) {
-    const f = fabricas[Math.floor(Math.random() * fabricas.length)];
+    const f = fabricas[Math.floor(aleatorio() * fabricas.length)];
     f.caixa += valor;
     f.receitaCiclo += valor;
   } else {
@@ -6478,7 +6485,7 @@ function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indic
     .sort((a, b) => b.dinheiro + (b.poupanca || 0) - (a.dinheiro + (a.poupanca || 0)))[0];
   if (!investidor) return;
   const riqueza = investidor.dinheiro + (investidor.poupanca || 0);
-  if (riqueza < custo * 0.35 || Math.random() > 0.35) return;
+  if (riqueza < custo * 0.35 || aleatorio() > 0.35) return;
   const aporte = Math.min(riqueza * 0.8, custo);
   const credito = Math.max(0, custo - aporte);
   if (credito > capacidadeEmprestimo(estado)) return;
@@ -6512,8 +6519,8 @@ function abrirUsina(estado: EstadoSimulacao, dono: Cidadao, capital: number, cre
   // uma usina não fica no meio da vila: vai para a beira, perto do porto se houver
   const porto = estado.empresas.find((e) => e.ativa && e.porto);
   if (porto) {
-    u.x = Math.max(0.12, Math.min(0.88, porto.x + (Math.random() - 0.5) * 0.08));
-    u.y = Math.max(0.12, Math.min(0.88, porto.y + (Math.random() - 0.5) * 0.08));
+    u.x = Math.max(0.12, Math.min(0.88, porto.x + (aleatorio() - 0.5) * 0.08));
+    u.y = Math.max(0.12, Math.min(0.88, porto.y + (aleatorio() - 0.5) * 0.08));
   }
   estado.empresas.push(u);
   dono.ultimaAcao = estatal ? `Nomeado gestor da usina pública ${u.nome}` : `Montou a usina ${u.nome}: a ilha passa a ter luz`;
@@ -6971,7 +6978,7 @@ function atualizarCarrosMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice
     const compensa = ganhoMes > 0 && ganhoMes >= custoMes * 0.9;
     const luxo = riqueza >= preco * 3.5 && renda >= preco * 0.15;
     if (!compensa && !luxo) continue;
-    if (Math.random() > (compensa ? 0.25 : 0.08)) continue;
+    if (aleatorio() > (compensa ? 0.25 : 0.08)) continue;
     if (riqueza >= preco * 1.5) {
       // à vista
       if (c.dinheiro < preco) sacarPoupanca(estado, c, preco - c.dinheiro);
@@ -7072,7 +7079,7 @@ function atualizarComercioMensal(estado: EstadoSimulacao): void {
   c.cambio = Number(Math.max(0.05, c.cambio * fator).toFixed(4));
   for (const b of ['graos', 'minerio', 'bens'] as BemComerciavel[]) {
     const ref = PRECO_MUNDIAL_INICIAL[b] * c.indiceMundial;
-    c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (Math.random() - 0.5) * 0.05), ref * 0.7, ref * 1.4).toFixed(3));
+    c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (aleatorio() - 0.5) * 0.05), ref * 0.7, ref * 1.4).toFixed(3));
   }
   c.exportUltimoMes = c.exportMes;
   c.importUltimoMes = c.importMes;
@@ -7290,7 +7297,7 @@ function executarUmDiaMutavel(
       .sort((a, b) => a.ambicao + a.sorte - (b.ambicao + b.sorte))
       .slice(0, Math.max(1, Math.floor(politicosAtuais.length / 2)));
     for (const r of renovaveis) {
-      if (Math.random() < 0.55) {
+      if (aleatorio() < 0.55) {
         r.cargo = 'Autônomo';
         r.salarioMensal = 0;
         r.ultimaAcao = 'Deixou mandato político após eleição';
@@ -7716,7 +7723,7 @@ function executarUmDiaMutavel(
     }
 
     if (c.idadeDias === 16 * 365) {
-      const buscaVaga = Math.random() < 0.70;
+      const buscaVaga = aleatorio() < 0.70;
       c.cargo = buscaVaga ? 'Desempregado' : 'Autônomo';
       c.diasDesempregado = 0;
       c.ultimaAcao = buscaVaga
@@ -7775,7 +7782,7 @@ function executarUmDiaMutavel(
       c.idadeDias >= 16 * 365
     ) {
       c.custoUnitario = Number((custoTrabalhoElo1 * 1.25).toFixed(2));
-      const minProd = Math.random() < 0.65 + (c.esforco / 100) * 0.35 ? 2 : 1;
+      const minProd = aleatorio() < 0.65 + (c.esforco / 100) * 0.35 ? 2 : 1;
       c.minerio = Math.min(12, c.minerio + minProd);
       const ouro = Number(((0.10 + (c.esforco / 100) * 0.14) * fatorLiquidezOuro).toFixed(2));
       if (ouro > 0) {
@@ -7911,9 +7918,9 @@ function executarUmDiaMutavel(
     }
   }
 
-  ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (Math.random() - 0.5) * 0.22);
+  ofertasGraos.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * 0.22);
   ofertasMinerio.sort((a, b) => a.precoVenda - b.precoVenda);
-  ofertasPeixe.sort((a, b) => a.precoVenda - b.precoVenda + (Math.random() - 0.5) * 0.22);
+  ofertasPeixe.sort((a, b) => a.precoVenda - b.precoVenda + (aleatorio() - 0.5) * 0.22);
 
   let somaGraosValor = 0;
   let somaGraosUn = 0;
@@ -8167,7 +8174,7 @@ function executarUmDiaMutavel(
     const alvoPrateleira = Math.max(10, Math.round(demandaPorLojaDia * 1.25 * infraFator));
     const precisaComida = Math.max(0, Math.floor(alvoPrateleira - loja.estoqueProduto - emTransitoDe(loja, 'estoqueProduto') * 0.5));
     // Sob congelamento, repor no prejuízo é uma decisão do dono: aceita hoje com chance = viabilidade
-    const lojaAceitaPrejuizo = Math.random() < viabilidadeCongelamento;
+    const lojaAceitaPrejuizo = aleatorio() < viabilidadeCongelamento;
     // If shelves are already backed up, merchant stops ordering from factories/bakeries!
     if (precisaComida > 0) {
       let comprouAtacado = 0;
@@ -8288,7 +8295,7 @@ function executarUmDiaMutavel(
     const alvoComida = Math.max(6, Math.round(demandaPorLojaDia * 1.05));
     const precisa = Math.max(0, Math.floor(alvoComida - com.estoqueLojaComida - emTransitoDe(com, 'estoqueLojaComida') * 0.5));
     let comprouLoja = 0;
-    const bancaAceitaPrejuizo = Math.random() < viabilidadeCongelamento;
+    const bancaAceitaPrejuizo = aleatorio() < viabilidadeCongelamento;
     for (let k = 0; k < precisa; k++) {
       const of = ofertasPadarias.find((o) => {
         if (o.estoqueRestante < 1 || com.dinheiro < o.precoVenda + estado.precoMedioComida) return false;
@@ -8508,7 +8515,7 @@ function executarUmDiaMutavel(
   }
 
   for (let i = compradores.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(aleatorio() * (i + 1));
     [compradores[i], compradores[j]] = [compradores[j], compradores[i]];
   }
 
@@ -8585,7 +8592,7 @@ function executarUmDiaMutavel(
         comp.lojaY = vend.y;
         comp.lojaNome = vend.empresa ? vend.empresa.nome : `banca de ${vend.agente.nome.split(' ')[0]}`;
 
-        if (estado.rotasComerciais.filter((r) => r.tipo === 'b2c_varejo').length < 8 && Math.random() < 0.35) {
+        if (estado.rotasComerciais.filter((r) => r.tipo === 'b2c_varejo').length < 8 && aleatorio() < 0.35) {
           estado.rotasComerciais.push({
             fromX: vend.x,
             fromY: vend.y,
@@ -8633,7 +8640,7 @@ function executarUmDiaMutavel(
     }
     for (const [id, valor] of vendidoPorPadaria) {
       const pad = empresasById.get(id);
-      if (!pad || Math.random() >= 0.08) continue;
+      if (!pad || aleatorio() >= 0.08) continue;
       const multa = Math.min(Math.max(0, pad.caixa), valor * 3);
       pad.caixa -= multa;
       receberImposto(estado, 'multas', multa);
@@ -8811,7 +8818,7 @@ function executarUmDiaMutavel(
     const necB = c.necBens ?? 60;
     const orcRest = (c.orcBensMes ?? 0) - (c.gastoBensMes ?? 0);
     if (necB >= 85 || orcRest <= 0) continue;
-    if (Math.random() > ((100 - necB) / 100) * 0.9) continue;
+    if (aleatorio() > ((100 - necB) / 100) * 0.9) continue;
 
     const vb = vendedoresBens.find(
       (v) =>
@@ -8871,7 +8878,7 @@ function executarUmDiaMutavel(
     let contratadoHoje = false;
 
     for (let tent = 0; tent < 4; tent++) {
-      const cli = potenciaisClientes[Math.floor(Math.random() * topSlice)];
+      const cli = potenciaisClientes[Math.floor(aleatorio() * topSlice)];
       if (!cli || cli.id === art.id) continue;
       const dResCli = (cli.empresaId !== null || cli.lazerTrabalhoId != null) ? Math.min(24, diasAtePagamento + 2) : 2.8;
       const reservaCli = avgPriceTemp * dResCli;
@@ -9236,7 +9243,7 @@ function executarUmDiaMutavel(
       for (const j of jovens) {
         const baseGanho = j.tier === 'Base da Pirâmide' ? 2.4 : 1.1;
         const inc = baseGanho * (estado.investimentoEducacaoPct / 100);
-        const ganhoInt = Math.floor(inc) + (Math.random() < inc % 1 ? 1 : 0);
+        const ganhoInt = Math.floor(inc) + (aleatorio() < inc % 1 ? 1 : 0);
         if (ganhoInt > 0 && j.habilidade < 98) {
           j.habilidade = Math.min(98, j.habilidade + ganhoInt);
         }
@@ -9478,8 +9485,8 @@ function executarUmDiaMutavel(
         funcsAtivos.length > 0 &&
         !emp.estatal &&
         ((emp.encalheDias >= 3 &&
-          (emp.receitaUltimoCiclo < somaSalarios * 1.65 || Math.random() < pressaoFiscal)) ||
-          (Math.random() < pressaoFiscal * pressaoFiscal &&
+          (emp.receitaUltimoCiclo < somaSalarios * 1.65 || aleatorio() < pressaoFiscal)) ||
+          (aleatorio() < pressaoFiscal * pressaoFiscal &&
             emp.estoqueProduto >= (funcsAtivos.length + 1) * 5))
       ) {
         const cortados = Math.max(1, Math.ceil(funcsAtivos.length * 0.50));
@@ -9744,7 +9751,7 @@ function executarUmDiaMutavel(
           const amostra = Math.min(6, prestadores.length);
           const cotaAdm = pagoAdmin / amostra;
           for (let a = 0; a < amostra; a++) {
-            const rec = prestadores[Math.floor(Math.random() * prestadores.length)];
+            const rec = prestadores[Math.floor(aleatorio() * prestadores.length)];
             rec.dinheiro += cotaAdm;
             rec.totalGanho += cotaAdm;
           }
@@ -9779,7 +9786,7 @@ function executarUmDiaMutavel(
         c.empresaId !== null &&
         beneficioReserva > 0 &&
         beneficioReserva >= c.salarioMensal * 1.02 &&
-        Math.random() < 0.65
+        aleatorio() < 0.65
       ) {
         const empAnt = empresasById.get(c.empresaId);
         if (empAnt) empAnt.funcionariosIds = empAnt.funcionariosIds.filter((id) => id !== c.id);
@@ -9799,7 +9806,7 @@ function executarUmDiaMutavel(
         c.idadeDias >= 16 * 365 &&
         c.beneficioSocialMes + c.beneficioPrevidenciaMes < pisoSobrevivencia * 0.7 &&
         c.rendaAutonomaUltimoMes < pisoSobrevivencia * 0.55 &&
-        Math.random() < 0.22
+        aleatorio() < 0.22
       ) {
         c.cargo = 'Desempregado';
         c.diasDesempregado = 0;
@@ -9831,7 +9838,7 @@ function executarUmDiaMutavel(
       }
 
       const empresaSaudavelParaCrescer =
-        Math.random() >= pressaoFiscal &&
+        aleatorio() >= pressaoFiscal &&
         cargaLucro < 0.6 &&
         emp.ciclosPrejuizo < 1 &&
         emp.encalheDias < 3 &&
@@ -9860,7 +9867,7 @@ function executarUmDiaMutavel(
         : filaServico
           ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
           : 1;
-      if (demandaReal && Math.random() < limitar(1.3 - estado.jurosEmprestimoMes * 20, 0.1, 0.95)) {
+      if (demandaReal && aleatorio() < limitar(1.3 - estado.jurosEmprestimoMes * 20, 0.1, 0.95)) {
         // pede o suficiente para pagar 3 meses das vagas novas, descontado o caixa que já sobra
         const precisa = Math.round(
           emp.salarioBase * 1.35 * (emp.funcionariosIds.length + vagasPorDemanda) -
@@ -9887,7 +9894,7 @@ function executarUmDiaMutavel(
         !emp.estatal &&
         emp.caixa < emp.salarioBase * 2.6 &&
         emp.dividaBanco < emp.valorMercado * 0.6 &&
-        Math.random() < limitar(1.2 - estado.jurosEmprestimoMes * 20, 0, 0.8)
+        aleatorio() < limitar(1.2 - estado.jurosEmprestimoMes * 20, 0, 0.8)
       ) {
         const tomado = emprestarParaEmpresa(estado, emp, Math.round(emp.salarioBase * 2));
         if (tomado > 0) {
@@ -9947,7 +9954,7 @@ function executarUmDiaMutavel(
     const desempregadosAptos = new Set<number>();
     for (const d of desempregadosMercado) {
       const chanceMatch = 0.45 + (d.sorte / 100) * 0.35;
-      if (Math.random() < chanceMatch) {
+      if (aleatorio() < chanceMatch) {
         desempregadosAptos.add(d.id);
       }
     }
@@ -10003,8 +10010,8 @@ function executarUmDiaMutavel(
             bDes +
             b.sorte * 0.65 +
             b.habilidade * 0.35 +
-            Math.random() * 20 -
-            (aDes + a.sorte * 0.65 + a.habilidade * 0.35 + Math.random() * 20)
+            aleatorio() * 20 -
+            (aDes + a.sorte * 0.65 + a.habilidade * 0.35 + aleatorio() * 20)
           );
         });
 
@@ -10043,7 +10050,7 @@ function executarUmDiaMutavel(
         emp.caixa >= emp.salarioBase * 1.45 &&
         tetoSustentavel > emp.salarioBase + 8
       ) {
-        const fatorAumento = 1.10 + Math.random() * 0.05;
+        const fatorAumento = 1.10 + aleatorio() * 0.05;
         const novoSalario = Math.min(
           tetoSustentavel,
           Math.max(emp.salarioBase + 8, Math.round(emp.salarioBase * fatorAumento))
@@ -10124,7 +10131,7 @@ function executarUmDiaMutavel(
     for (let tentativa = 0; tentativa < tentativasAbertura; tentativa++) {
     if (
       estado.empresas.filter((e) => e.ativa).length < maxEmpresas &&
-      Math.random() >= pressaoFiscal &&
+      aleatorio() >= pressaoFiscal &&
       !(estado.modoJogo === 'sobrevivencia' && estado.dia < 90)
     ) {
       const empreendedores = vivos
@@ -10141,7 +10148,7 @@ function executarUmDiaMutavel(
         )
         .sort((a, b) => b.ambicao + b.dinheiro * 0.2 - (a.ambicao + a.dinheiro * 0.2));
 
-      if (empreendedores.length > 0 && Math.random() < (haGiganteCaro ? 0.72 : 0.48)) {
+      if (empreendedores.length > 0 && aleatorio() < (haGiganteCaro ? 0.72 : 0.48)) {
         const dono = empreendedores[0];
         // O empreendedor olha o mercado antes de abrir: não entra em setor saturado
         // (estoque encalhado ou empresas demais para a população). Antes quase todo mundo abria padaria.
@@ -10206,7 +10213,7 @@ function executarUmDiaMutavel(
           const necessario = Math.round(custo - Math.max(30, dono.dinheiro * 0.55));
           estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + necessario;
           // Com juro alto o empreendedor desiste de abrir negócio financiado
-          const topaJuros = Math.random() < limitar(1.4 - estado.jurosEmprestimoMes * 20, 0.15, 1);
+          const topaJuros = aleatorio() < limitar(1.4 - estado.jurosEmprestimoMes * 20, 0.15, 1);
           if (topaJuros && capacidadeEmprestimo(estado) >= necessario) {
             capProprio = Math.max(30, dono.dinheiro * 0.55);
             dono.dinheiro -= capProprio;
@@ -10288,7 +10295,7 @@ function executarUmDiaMutavel(
         registrarGasto(estado, 'servicos', pago * parteServico);
         registrarGasto(estado, 'bens', pago * (1 - parteServico));
         if (parteServico > 0 && firmasServico.length > 0) {
-          const fs = firmasServico[Math.floor(Math.random() * firmasServico.length)];
+          const fs = firmasServico[Math.floor(aleatorio() * firmasServico.length)];
           const valor = base * parteServico;
           fs.caixa += valor;
           fs.receitaCiclo += valor;
@@ -10296,7 +10303,7 @@ function executarUmDiaMutavel(
           const precoAtend = Math.max(1, fs.custoUnitario * (1 + fs.margemLucro));
           fs.demandaReprimidaServico = (fs.demandaReprimidaServico ?? 0) + valor / precoAtend / 30;
         } else if (parteServico > 0) {
-          const art = artesaosServico[Math.floor(Math.random() * artesaosServico.length)];
+          const art = artesaosServico[Math.floor(aleatorio() * artesaosServico.length)];
           art.dinheiro += base * parteServico;
           art.totalGanho += base * parteServico;
           art.rendaAutonomaCiclo += base * parteServico;
@@ -10304,11 +10311,11 @@ function executarUmDiaMutavel(
         const restante = base * (1 - parteServico);
         if (restante > 0) {
           if (fabricasEluxo.length > 0) {
-            const fab = fabricasEluxo[Math.floor(Math.random() * fabricasEluxo.length)];
+            const fab = fabricasEluxo[Math.floor(aleatorio() * fabricasEluxo.length)];
             fab.caixa += restante;
             fab.receitaCiclo += restante;
           } else {
-            const recebedor = vivos[Math.floor(Math.random() * vivos.length)];
+            const recebedor = vivos[Math.floor(aleatorio() * vivos.length)];
             recebedor.dinheiro += restante;
             recebedor.totalGanho += restante;
           }
@@ -10345,13 +10352,13 @@ function executarUmDiaMutavel(
     const disp = c.dinheiro + (c.poupanca || 0);
     let custo = 0;
     let prox: NivelCasa | null = null;
-    if (c.nivelCasa === 0 && (disp >= 150 || ordTier >= 2) && disp >= 55 + folgaComida && Math.random() < 0.25) {
+    if (c.nivelCasa === 0 && (disp >= 150 || ordTier >= 2) && disp >= 55 + folgaComida && aleatorio() < 0.25) {
       custo = 55;
       prox = 1;
-    } else if (c.nivelCasa === 1 && (disp >= 250 || ordTier >= 3) && disp >= 105 + folgaComida && Math.random() < 0.20) {
+    } else if (c.nivelCasa === 1 && (disp >= 250 || ordTier >= 3) && disp >= 105 + folgaComida && aleatorio() < 0.20) {
       custo = 105;
       prox = 2;
-    } else if (c.nivelCasa === 2 && (disp >= 420 || ordTier >= 4) && disp >= 190 + folgaComida && Math.random() < 0.16) {
+    } else if (c.nivelCasa === 2 && (disp >= 420 || ordTier >= 4) && disp >= 190 + folgaComida && aleatorio() < 0.16) {
       custo = 190;
       prox = 3;
     }
@@ -10487,7 +10494,7 @@ function executarUmDiaMutavel(
         registrarVendaVarejo(lojaComEstoque);
         c.comida += 1 - consumo; // a criança come meia porção e guarda o resto
         c.diasSemComer = 0;
-      } else if (Math.random() < chanceMerenda) {
+      } else if (aleatorio() < chanceMerenda) {
         // Public school/clinic child nutrition safety net
         c.diasSemComer = 0;
       } else {
@@ -10509,7 +10516,7 @@ function executarUmDiaMutavel(
       }
     } else if (
       c.diasSemComer >= 2 &&
-      Math.random() < 0.35 * limitar((estado.investimentoSaudePct - 40) / 40, 0, 1)
+      aleatorio() < 0.35 * limitar((estado.investimentoSaudePct - 40) / 40, 0, 1)
     ) {
       // Public clinic nutrition emergency intervention reduces preventable deaths (cresce aos poucos com o investimento)
       c.ultimaAcao = 'Atendido pelo posto de saúde pública';
@@ -10520,7 +10527,7 @@ function executarUmDiaMutavel(
     const idadeAnos = c.idadeDias / 365;
     // Saúde pública dá chance crescente de aguentar 1 dia a mais sem comer (antes: degrau em 50%)
     const chanceDiaExtra = limitar((estado.investimentoSaudePct - 20) / 40, 0, 1);
-    const limiteInanicao = Math.random() < chanceDiaExtra ? 4 : 3;
+    const limiteInanicao = aleatorio() < chanceDiaExtra ? 4 : 3;
     if (c.diasSemComer >= limiteInanicao) {
       c.vivo = false;
       c.causaMorte = 'fome';
@@ -10768,11 +10775,11 @@ function executarUmDiaMutavel(
           estado.dia - c.ultimoDiaFilho >= 330
         );
       })
-      .sort(() => Math.random() - 0.5);
+      .sort(() => aleatorio() - 0.5);
 
     const paisDisponiveis = sobreviventesPosMorte
       .filter((c) => c.sexo === 'M' && c.idadeDias >= 18 * 365 && c.diasSemComer < 2)
-      .sort(() => Math.random() - 0.5);
+      .sort(() => aleatorio() - 0.5);
 
     for (let i = 0; i < mulheresFerteis.length && vivosCount < tetoPopulacao; i++) {
       const mae = mulheresFerteis[i];
@@ -10804,7 +10811,7 @@ function executarUmDiaMutavel(
         chanceMensal = Math.max(chanceMensal, 0.10);
       }
 
-      if (Math.random() < chanceMensal) {
+      if (aleatorio() < chanceMensal) {
         const doteMae = Math.min(mae.dinheiro * 0.08, 18);
         const dotePai = pai.id !== mae.id ? Math.min(pai.dinheiro * 0.08, 18) : 0;
         const dote = doteMae + dotePai;
@@ -10836,7 +10843,7 @@ function executarUmDiaMutavel(
             ? 'fazendeiro'
             : propCom < 0.18
               ? 'comerciante'
-              : Math.random() < 0.38
+              : aleatorio() < 0.38
                 ? 'fazendeiro'
                 : 'artesao';
 
@@ -10848,14 +10855,14 @@ function executarUmDiaMutavel(
           altruismo: herdarAtributo(mae.altruismo, pai.altruismo, origemBase),
           paiId: pai.id !== mae.id ? pai.id : null,
           maeId: mae.id,
-          sexo: Math.random() < 0.5 ? 'F' : 'M',
+          sexo: aleatorio() < 0.5 ? 'F' : 'M',
           tierNascimento: mae.tier,
         };
 
         const novo = criarCidadao(
           estado.nextId++,
           novaProfissao,
-          Math.floor(Math.random() * 30),
+          Math.floor(aleatorio() * 30),
           30,
           estado,
           nomesUsados,
@@ -10868,7 +10875,7 @@ function executarUmDiaMutavel(
         aplicarAjusteExpectativaSaude(estado, novo);
         // Preferência temporal: puxa a média dos pais (hábito de poupar passa em casa), com variação própria
         novo.preferenciaTemporal = Math.round(
-          limitar((impaciencia(mae) + impaciencia(pai)) / 2 + (Math.random() - 0.5) * 36, 5, 95)
+          limitar((impaciencia(mae) + impaciencia(pai)) / 2 + (aleatorio() - 0.5) * 36, 5, 95)
         );
         novo.ultimaAcao =
           pai.id !== mae.id
@@ -10905,10 +10912,10 @@ function executarUmDiaMutavel(
         2.5,
         avgPrice,
         {
-          esforco: 45 + Math.floor(Math.random() * 45),
-          habilidade: 40 + Math.floor(Math.random() * 45),
-          ambicao: 40 + Math.floor(Math.random() * 50),
-          altruismo: 30 + Math.floor(Math.random() * 55),
+          esforco: 45 + Math.floor(aleatorio() * 45),
+          habilidade: 40 + Math.floor(aleatorio() * 45),
+          ambicao: 40 + Math.floor(aleatorio() * 50),
+          altruismo: 30 + Math.floor(aleatorio() * 55),
           paiId: null,
           maeId: null,
           sexo: k % 2 === 0 ? 'F' : 'M',
@@ -11198,6 +11205,8 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     logs: [...estadoAtual.logs],
   };
 
+  // Retoma o sorteio de onde este mundo parou (save antigo sem semente ganha uma nova)
+  semearAleatorio(estado.sementeSorteio ?? sortearSemente());
   const nomesUsados = new Set(estado.cidadaos.map((x) => x.nome));
   const stepSample = dias <= 7 ? 1 : dias <= 30 ? 5 : 30;
 
@@ -11206,6 +11215,7 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     executarUmDiaMutavel(estado, registrar, nomesUsados);
     if (estado.cidadaos.every((c) => !c.vivo)) break;
   }
+  estado.sementeSorteio = estadoAleatorio();
 
   return estado;
 }
@@ -11349,18 +11359,18 @@ export function adicionarCidadao(
     1,
     estado,
     nomesUsados,
-    18 + Math.floor(Math.random() * 12),
+    18 + Math.floor(aleatorio() * 12),
     Math.max(120, Math.round(estado.dinheiroPerCapitaBase * 1.1)),
     2.5,
     estado.precoMedioComida,
     {
-      esforco: 35 + Math.floor(Math.random() * 55),
-      habilidade: 30 + Math.floor(Math.random() * 55),
-      ambicao: Math.floor(Math.random() * 101),
-      altruismo: Math.floor(Math.random() * 101),
+      esforco: 35 + Math.floor(aleatorio() * 55),
+      habilidade: 30 + Math.floor(aleatorio() * 55),
+      ambicao: Math.floor(aleatorio() * 101),
+      altruismo: Math.floor(aleatorio() * 101),
       paiId: null,
       maeId: null,
-      sexo: Math.random() < 0.5 ? 'F' : 'M',
+      sexo: aleatorio() < 0.5 ? 'F' : 'M',
       tierNascimento: 'Classe Trabalhadora',
     }
   );

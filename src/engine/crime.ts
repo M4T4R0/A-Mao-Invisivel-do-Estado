@@ -4,6 +4,7 @@
  * Tesouro, pago aos servidores) aumenta a chance de pegar o ladrão; preso, ele não trabalha e custa ao Estado.
  * O dinheiro roubado só muda de mão (devolvido à vítima se o ladrão é pego e ainda o tem).
  */
+import { aleatorio } from './aleatorio';
 import type { Cidadao, EstadoSimulacao, LogTipo } from './simulation';
 
 export type RigorPenal = 'branda' | 'media' | 'dura';
@@ -99,15 +100,15 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
   let pegos = 0;
   for (const ladrao of adultos) {
     if ((ladrao.presoAteDia ?? 0) > estado.dia) continue;
-    if (Math.random() > propensao(estado, ladrao, ef, rigor.dissuasao)) continue;
+    if (aleatorio() > propensao(estado, ladrao, ef, rigor.dissuasao)) continue;
     let alvo: Cidadao | null = null;
     for (let i = 0; i < 6; i++) {
-      const v = adultos[Math.floor(Math.random() * adultos.length)];
+      const v = adultos[Math.floor(aleatorio() * adultos.length)];
       if (v.id === ladrao.id || (v.presoAteDia ?? 0) > estado.dia) continue;
       if (!alvo || v.dinheiro > alvo.dinheiro) alvo = v;
     }
     if (!alvo || alvo.dinheiro < 1) continue;
-    const loot = alvo.dinheiro * (0.1 + Math.random() * 0.25);
+    const loot = alvo.dinheiro * (0.1 + aleatorio() * 0.25);
     alvo.dinheiro -= loot;
     ladrao.dinheiro += loot;
     alvo.vitimaDia = estado.dia;
@@ -115,7 +116,7 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     crimes++;
     roubado += loot;
     ladrao.ultimaAcao = 'Roubou alguém';
-    if (Math.random() < pegar) {
+    if (aleatorio() < pegar) {
       const devolve = Math.min(loot, Math.max(0, ladrao.dinheiro));
       ladrao.dinheiro -= devolve;
       alvo.dinheiro += devolve;
