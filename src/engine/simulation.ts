@@ -9897,7 +9897,37 @@ function executarUmDiaMutavel(
             ? ofertasMinerio
             : ofertasGraos;
 
+    // Importação automática: se câmbio < 0.98 (moeda forte), Elo 2 importa insumo do exterior
+    const importacaoAuto = R.comercioExterior.importacaoAutomatica;
+    const codigoBem = importacaoAuto?.bensPorSetor?.[emp.setor];
+    const BEM_CODIGO: Record<number, BemComerciavel> = { 0: 'graos', 1: 'minerio', 2: 'madeira', 3: 'bens' };
+    const bemImportacao = (importacaoAuto?.priorizarImportacao && codigoBem !== undefined)
+      ? BEM_CODIGO[codigoBem]
+      : null;
+
+    const deveImportarAuto =
+      importacaoAuto?.priorizarImportacao === 1 &&
+      (importacaoAuto?.setoresElo2 ?? 0) >= 1 &&
+      bemImportacao &&
+      (estado.comercio?.cambio ?? 1) < (importacaoAuto.cambioLimite ?? 0.98);
+
+    const podeImportarBem = bemImportacao && podeImportar(estado, bemImportacao);
+
     for (let k = 0; k < precisaComprar; k++) {
+      // Prioriza importação automática se câmbio favorável
+      if (deveImportarAuto && podeImportarBem) {
+        const pImp = precoImportacao(estado, bemImportacao);
+        if (emp.caixa >= pImp) {
+          emp.caixa -= pImp;
+          emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
+          emp.custoInsumoMedio = atualizarCustoMedio(emp.estoqueInsumo, emp.custoInsumoMedio, 1, pImp);
+          const portoImp = origemImportacao(estado, emp);
+          enviarCarga(estado, bemImportacao, 1, portoImp.x, portoImp.y, emp, 'estoqueInsumo');
+          registrarImportacao(estado, bemImportacao, pImp);
+          continue;
+        }
+      }
+
       const of = listaOfertas.find((o) => o.estoqueRestante >= 1 && emp.caixa >= o.precoVenda);
       if (emp.setor === 'padaria' && !emp.porto && podeImportar(estado, 'graos')) {
         const pImp = precoImportacao(estado, 'graos');

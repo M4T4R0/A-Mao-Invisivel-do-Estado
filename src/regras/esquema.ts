@@ -334,6 +334,12 @@ export interface Regras {
       minimo: number;
     };
     reservaExportacao: { empresa: number; graosProdutor: number; outrosProdutor: number };
+    importacaoAutomatica: {
+      cambioLimite: number;
+      setoresElo2: number;
+      bensPorSetor: Mapa<number>;
+      priorizarImportacao: number;
+    };
   };
   transporte: {
     caminhao: { capacidade: number; velTrilha: number; velAsfalto: number; custoRef: number; diasEspera: number };
@@ -819,6 +825,12 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       empresa: fracao('Fração do estoque que a empresa guarda para o mercado local.'),
       graosProdutor: n('Grãos que o produtor guarda para comer.', 0, 1000),
       outrosProdutor: n('Unidades de minério ou peixe que o produtor guarda.', 0, 1000),
+    }),
+    importacaoAutomatica: g('Importação automática por Elo 2', {
+      cambioLimite: n('Câmbio abaixo do qual a moeda local está forte e vale importar (0,98 = 2% abaixo do PPP).', 0.01, 2),
+      setoresElo2: n('Número de setores Elo 2 que podem importar automaticamente.', 0, 100),
+      bensPorSetor: mapa('Qual bem cada setor importa (0=graos, 1=minerio, 2=madeira, 3=bens).', n('Código do bem', 0, 3)),
+      priorizarImportacao: n('Se 1, importa antes de comprar no mercado local quando câmbio favorável.', 0, 1),
     }),
   }),
   transporte: g('Frete, ônibus e carros', {

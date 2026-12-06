@@ -35,5 +35,18 @@
     "empresa": 0.25,
     "graosProdutor": 6,
     "outrosProdutor": 1
+  },
+  "importacaoAutomatica": {
+    "cambioLimite": 0.98,
+    "setoresElo2": 6,
+    "bensPorSetor": {
+      "padaria": 0,
+      "marcenaria": 2,
+      "fabrica": 1,
+      "luxo": 1,
+      "mercado": 3,
+      "usina": 1
+    },
+    "priorizarImportacao": 1
   }
 }
