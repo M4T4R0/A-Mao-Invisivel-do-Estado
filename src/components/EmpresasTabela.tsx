@@ -37,7 +37,7 @@ function setorCurto(e: Empresa): string {
 function status(e: Empresa): { txt: string; cls: string } {
   if (!e.ativa) return { txt: 'Fechada', cls: 'text-slate-500' };
   if (e.estatal) return { txt: 'Estatal', cls: 'text-sky-300' };
-  if (e.lucroUltimoCiclo < 0 && e.caixa < e.salarioBase) return { txt: 'Em risco', cls: 'text-rose-300' };
+  if (e.lucroUltimoCiclo < 0 && e.caixa + (e.saldoBanco ?? 0) < e.salarioBase) return { txt: 'Em risco', cls: 'text-rose-300' };
   if (e.lucroUltimoCiclo < 0) return { txt: 'Prejuízo', cls: 'text-amber-300' };
   return { txt: 'Lucrando', cls: 'text-emerald-300' };
 }
@@ -68,7 +68,7 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
         case 'salario':
           return e.salarioBase;
         case 'caixa':
-          return e.caixa;
+          return e.caixa + (e.saldoBanco ?? 0);
         case 'receita':
           return e.receitaUltimoCiclo;
         case 'lucro':
@@ -209,7 +209,7 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
                   </td>
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{e.vagasAbertas || '—'}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{dinheiro(e.salarioBase)}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums text-slate-200">{dinheiro(e.caixa)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums text-slate-200">{dinheiro(e.caixa + (e.saldoBanco ?? 0))}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-200">{dinheiro(e.receitaUltimoCiclo)}</td>
                   <td className={`px-2 py-1.5 text-right tabular-nums ${e.lucroUltimoCiclo < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
                     {dinheiro(e.lucroUltimoCiclo)}

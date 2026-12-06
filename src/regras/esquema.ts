@@ -240,6 +240,8 @@ export interface Regras {
     fracaoAberturaCofreLocal: number;
     reservaAlvoDepositos: number;
     reservaAlvoCredito: number;
+    reservaObrigatoriaEmpresasPct: number;
+    fracaoJurosSaldoEmpresas: number;
     taxaReservaExternaMes: number;
     diasAteLiquidacao: number;
     perdaMaximaLiquidacao: number;
@@ -713,6 +715,8 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     fracaoAberturaCofreLocal: fracao('Fração do capital do fundador destinada ao cofre local ao abrir o banco no modo sobrevivência (o restante vira caixa operacional).'),
     reservaAlvoDepositos: fracao('Patrimônio-alvo do banco como fração dos depósitos antes de distribuir dividendos ao dono.'),
     reservaAlvoCredito: fracao('Patrimônio-alvo do banco como fração do crédito emprestado antes de distribuir dividendos ao dono.'),
+    reservaObrigatoriaEmpresasPct: fracao('Fração dos saldos das empresas que fica em dinheiro no cofre (saques do dia 30).'),
+    fracaoJurosSaldoEmpresas: fracao('Fração do juro da poupança paga sobre o saldo médio das empresas.'),
     taxaReservaExternaMes: n('Taxa mensal paga pelo banco externo (fora do jogo) sobre o fundo de reserva aplicado.', 0, 0.2, { unidade: 'fração ao mês' }),
     diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
     perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),

@@ -147,6 +147,11 @@ export interface Empresa {
   setor: SetorEmpresa;
   donoId: number;
   caixa: number;
+  saldoBanco: number;
+  ultimoDepositoDia?: number;
+  ultimoSaqueDia?: number;
+  somaSaldoCiclo?: number;   // soma dos saldos de fim de dia no mês (base do rendimento)
+  folhaAtrasada?: number;
   dividaBanco: number;
   /** Meses seguidos em que a empresa não conseguiu pagar o juro do banco (o juro foi somado à dívida). */
   mesesSemPagarJuros?: number;
@@ -997,6 +1002,8 @@ export interface EstadoSimulacao {
   reservaBanco: number;
   /** Fundo de reserva do banco aplicado em banco externo (fora do jogo): protege a solvência e rende sem inflacionar o crédito local. */
   reservaExternaBanco?: number;
+  depositosEmpresas: number;
+  iliquidezDia?: number; iliquidezQtd?: number; iliquidezFalta?: number;
   /** Soma das poupanças dos cidadãos (o que o banco deve aos depositantes). */
   depositosBanco: number;
   /** Alavancagem máxima: o banco precisa manter em caixa 1/alavancagem dos depósitos. */
@@ -1487,13 +1494,22 @@ export function patrimonioBancoDe(estado: EstadoSimulacao): number {
   return estado.reservaBanco + reservaExterna + caixaBanco + creditoAtual - (estado.depositosBanco || 0);
 }
 
+export function baseCaptacaoBanco(estado: EstadoSimulacao): number {
+  return Math.max(0, estado.depositosBanco || 0); // poupança + previdência + Tesouro + saldos das empresas
+}
+export function reservaMinimaBanco(estado: EstadoSimulacao): number {
+  const alav = Math.max(R.banco.alavancagemMin, estado.alavancagemBancos || R.banco.alavancagemPadrao);
+  const saldoEmp = Math.min(baseCaptacaoBanco(estado), Math.max(0, estado.depositosEmpresas || 0));
+  const outros = Math.max(0, baseCaptacaoBanco(estado) - saldoEmp);
+  return outros / alav + saldoEmp * Math.max(R.banco.reservaObrigatoriaEmpresasPct, 1 / alav);
+}
+
 /** Transfere para o caixa operacional do banco apenas capital próprio excedente do cofre, sem tocar em depósitos nem furar a reserva mínima. */
 function sacarCapitalProprioBanco(estado: EstadoSimulacao, banco: Empresa, necessario: number): number {
   if (necessario <= 0 || banco.setor !== 'banco') return 0;
   const creditoAtual =
     estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado);
-  const alav = Math.max(R.banco.alavancagemMin, estado.alavancagemBancos || R.banco.alavancagemPadrao);
-  const reservaMin = (estado.depositosBanco || 0) / alav;
+  const reservaMin = reservaMinimaBanco(estado);
   const patrCofre = estado.reservaBanco + creditoAtual - (estado.depositosBanco || 0);
   const excessoProprio = Math.max(0, Math.min(patrCofre, estado.reservaBanco - reservaMin));
   const transf = Math.min(necessario, excessoProprio);
@@ -1507,7 +1523,7 @@ function sacarCapitalProprioBanco(estado: EstadoSimulacao, banco: Empresa, neces
 export function capacidadeEmprestimo(estado: EstadoSimulacao): number {
   if (!estado.empresas.some((e) => e.ativa && e.setor === 'banco')) return 0;
   const alav = Math.max(R.banco.alavancagemMin, estado.alavancagemBancos || R.banco.alavancagemPadrao);
-  const reservaMinima = (estado.depositosBanco || 0) / alav;
+  const reservaMinima = reservaMinimaBanco(estado);
   const creditoAtual = (estado.empresas.reduce((s, e) => s + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado));
   const banco = estado.empresas.find((e) => e.ativa && e.setor === 'banco');
   const caixaBanco = banco ? Math.max(0, banco.caixa) : 0;
@@ -1553,6 +1569,89 @@ function receberPagamentoEmprestimo(estado: EstadoSimulacao, totalPago: number, 
   estado.jurosRecebidosBancoCiclo = (estado.jurosRecebidosBancoCiclo ?? 0) + jurosPago;
 }
 
+function depositarFaturamentoEmpresa(estado: EstadoSimulacao, emp: Empresa): number {
+  if (!emp.ativa || emp.setor === 'banco') return 0;
+  const v = Math.max(0, emp.caixa);
+  if (!(v >= 0.01)) return 0;
+  emp.caixa -= v;
+  emp.saldoBanco = Math.max(0, emp.saldoBanco || 0) + v;
+  estado.reservaBanco += v;
+  estado.depositosBanco = (estado.depositosBanco || 0) + v;
+  estado.depositosEmpresas = (estado.depositosEmpresas || 0) + v;
+  emp.ultimoDepositoDia = estado.dia;
+  return v;
+}
+
+function sacarSaldoEmpresa(estado: EstadoSimulacao, emp: Empresa, valor: number): number {
+  const saldo = Math.max(0, emp.saldoBanco || 0);
+  const pedido = Math.min(valor, saldo);
+  if (pedido <= 0) return 0;
+  // mesma regra de sacarPoupanca: se o cofre não cobre, usa o fundo externo antes de falhar
+  if (estado.reservaBanco < pedido && (estado.reservaExternaBanco ?? 0) > 0) {
+    const ext = Math.min(pedido - estado.reservaBanco, estado.reservaExternaBanco ?? 0);
+    estado.reservaExternaBanco = (estado.reservaExternaBanco ?? 0) - ext;
+    estado.reservaBanco += ext;
+  }
+  const pago = Math.max(0, Math.min(pedido, estado.reservaBanco));
+  if (pago <= 0) return 0;
+  estado.reservaBanco -= pago;
+  estado.depositosBanco = Math.max(0, (estado.depositosBanco || 0) - pago);
+  estado.depositosEmpresas = Math.max(0, (estado.depositosEmpresas || 0) - pago);
+  emp.saldoBanco = saldo - pago;
+  emp.caixa += pago;
+  return pago;
+}
+
+function garantirCaixa(estado: EstadoSimulacao, emp: Empresa, custo: number): boolean {
+  if (emp.caixa >= custo) return true;
+  if ((emp.saldoBanco || 0) > 0) sacarSaldoEmpresa(estado, emp, custo - emp.caixa);
+  return emp.caixa >= custo;
+}
+
+function saldoMedioMes(emp: Empresa): number { return Math.max(0, (emp.somaSaldoCiclo ?? 0) / 30); }
+
+function encerrarContaEmpresa(estado: EstadoSimulacao, emp: Empresa, vivosById: Map<number, Cidadao>): void {
+  const saldo = Math.max(0, emp.saldoBanco || 0);
+  if (saldo <= 0) return;
+  const dono = vivosById.get(emp.donoId);
+  if (!dono) { // sem dono vivo o saldo fica com o banco
+    emp.saldoBanco = 0;
+    estado.depositosBanco = Math.max(0, (estado.depositosBanco || 0) - saldo);
+    estado.depositosEmpresas = Math.max(0, (estado.depositosEmpresas || 0) - saldo);
+    return;
+  }
+  const pago = Math.max(0, Math.min(saldo, estado.reservaBanco));
+  if (pago <= 0) return;
+  estado.reservaBanco -= pago;
+  estado.depositosBanco = Math.max(0, (estado.depositosBanco || 0) - pago);
+  estado.depositosEmpresas = Math.max(0, (estado.depositosEmpresas || 0) - pago);
+  emp.saldoBanco = saldo - pago;
+  dono.dinheiro += pago;
+}
+
+function depositoDiarioEmpresas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao>): void {
+  for (const emp of estado.empresas) {
+    if (!emp.ativa && (emp.saldoBanco || 0) > 0) encerrarContaEmpresa(estado, emp, vivosById);
+  }
+  const banco = estado.empresas.find((e) => e.ativa && e.setor === 'banco');
+  if (banco) {
+    for (const emp of estado.empresas) {
+      if (!emp.ativa || emp.setor === 'banco') continue;
+      if (emp.caixa < 0 && (emp.saldoBanco || 0) > 0) sacarSaldoEmpresa(estado, emp, -emp.caixa);
+      depositarFaturamentoEmpresa(estado, emp);
+      emp.somaSaldoCiclo = (emp.somaSaldoCiclo ?? 0) + Math.max(0, emp.saldoBanco || 0);
+    }
+  } else {
+    for (const emp of estado.empresas) {
+      if (emp.ativa && (emp.saldoBanco || 0) > 0) sacarSaldoEmpresa(estado, emp, emp.saldoBanco);
+    }
+  }
+  if (estado.iliquidezDia === estado.dia && (estado.iliquidezQtd ?? 0) > 0) {
+    adicionarLog(estado, 'crise',
+      `Dia ${estado.dia}: ALERTA DE ILIQUIDEZ — o cofre do banco ($${Math.round(estado.reservaBanco)}) não cobriu o saque de ${estado.iliquidezQtd} empresa(s) para a folha, o pró-labore e os impostos (faltaram $${Math.round(estado.iliquidezFalta ?? 0)}). Os pagamentos foram reduzidos na mesma proporção e o resto fica atrasado.`);
+  }
+}
+
 /** Saque da poupança: limitado ao dinheiro vivo no cofre (sem reservas = corrida bancária). */
 function sacarPoupanca(estado: EstadoSimulacao, c: Cidadao, valor: number): number {
   const pedido = Math.min(valor, c.poupanca);
@@ -1590,12 +1689,11 @@ function depositarPoupanca(estado: EstadoSimulacao, c: Cidadao, valor: number): 
   estado.depositosBanco += v;
 }
 
-/** Tudo o que o banco deve: poupanças, fundos de previdência privada e o dinheiro do Tesouro aplicado. */
+/** Tudo o que o banco deve: poupanças, fundos de previdência privada, dinheiro do Tesouro e saldos das empresas. */
 function somarDepositos(estado: EstadoSimulacao, vivos: Cidadao[]): number {
-  return (
-    vivos.reduce((s, c) => s + (c.poupanca || 0) + (c.fundoPrevidencia || 0), 0) +
-    (estado.depositoTesouro || 0)
-  );
+  estado.depositosEmpresas = estado.empresas.reduce((s, e) => s + Math.max(0, e.saldoBanco || 0), 0);
+  return vivos.reduce((s, c) => s + (c.poupanca || 0) + (c.fundoPrevidencia || 0), 0)
+    + (estado.depositoTesouro || 0) + estado.depositosEmpresas;
 }
 
 /**
@@ -2216,6 +2314,7 @@ function criarEmpresaBase(
     setor,
     donoId: dono.id,
     caixa: caixaInicial,
+    saldoBanco: 0,
     dividaBanco: emprestimo,
     salarioBase,
     proLabore,
@@ -2762,6 +2861,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     reservaBanco: sobrev ? 0 : Math.round(R.banco.reservaInicialBase * Math.max(0.67, populacao / 60)),
     reservaExternaBanco: sobrev ? 0 : Math.round(R.banco.reservaExternaInicialBase * Math.max(0.67, populacao / 60)),
     depositosBanco: 0,
+    depositosEmpresas: 0,
     alavancagemBancos: R.banco.alavancagemPadrao,
     jurosEmprestimoMes: R.banco.jurosEmprestimoInicialMes,
     jurosPoupancaMes: R.banco.jurosEmprestimoInicialMes * 0.5,
@@ -3168,6 +3268,7 @@ function removerDeEmpresaSeAplicavel(
           emp.ativa = false;
         }
       } else {
+        sacarSaldoEmpresa(estado, emp, emp.saldoBanco || 0);
         if (emp.caixa > 0) {
           if (emp.dividaBanco > 0) {
             const pagBanco = Math.min(emp.caixa, emp.dividaBanco);
@@ -3461,6 +3562,8 @@ function executarMercadoBancario(
         if ((c.fundoPrevidencia || 0) > 0) rendTotal += c.fundoPrevidencia * jp;
       }
       if (estado.depositoTesouro > 0) rendTotal += estado.depositoTesouro * jp;
+      const fracJurosEmp = R.banco.fracaoJurosSaldoEmpresas;
+      for (const e of estado.empresas) rendTotal += saldoMedioMes(e) * jp * fracJurosEmp;
       if (rendTotal > 0) {
         const teto = Math.max(0, (bancoEmp.caixa - reservaFolhaBanco) * 0.9);
         const fator = Math.min(1, teto / rendTotal);
@@ -3479,6 +3582,10 @@ function executarMercadoBancario(
           if (estado.depositoTesouro > 0) {
             estado.depositoTesouro += estado.depositoTesouro * jpEfetivo;
           }
+          for (const e of estado.empresas) {
+            const base = saldoMedioMes(e);
+            if (base > 0) e.saldoBanco = Math.max(0, e.saldoBanco || 0) + base * jpEfetivo * fracJurosEmp; // não é receita de vendas
+          }
           const pagoTotal = rendTotal * fator;
           bancoEmp.caixa -= pagoTotal;
           bancoEmp.custoInsumoCiclo = (bancoEmp.custoInsumoCiclo ?? 0) + pagoTotal;
@@ -3487,6 +3594,7 @@ function executarMercadoBancario(
       }
     }
   }
+  if (fechamentoMes) { for (const e of estado.empresas) e.somaSaldoCiclo = 0; }
   // (b) Decisão de poupar: guarda parte do que sobra além da reserva de comida em mãos.
   //     Juro alto = guarda mais (e gasta menos); juro muito baixo = tira dinheiro do banco para gastar.
   // Selic alta: guardar dinheiro em casa sai caro, então as pessoas deixam só uns 15 dias de comida
@@ -3568,6 +3676,7 @@ function executarMercadoBancario(
         if ((c.fundoPrevidencia || 0) > 0) c.fundoPrevidencia *= fator;
       }
       estado.depositoTesouro = (estado.depositoTesouro || 0) * fator;
+      for (const e of estado.empresas) { if ((e.saldoBanco || 0) > 0) e.saldoBanco *= fator; }
       estado.depositosBanco = somarDepositos(estado, vivos);
       estado.bancoInsolvente = false;
       estado.totalPerdasDepositantes = (estado.totalPerdasDepositantes ?? 0) + perda;
@@ -4663,7 +4772,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
       const custo = Math.round(valor * R.moradia.custoObraSobreValor);
       // a obra sai do caixa da empresa (deixa um colchão para a folha do mês)
       const folhaMes = emp.proLabore + emp.funcionariosIds.reduce((a2, id) => a2 + (vivosPorId.get(id)?.salarioMensal ?? 0), 0);
-      if (construiu < R.moradia.maxCasasAVendaPorConstrutor && emp.caixa >= custo + folhaMes * 0.5) {
+      if (construiu < R.moradia.maxCasasAVendaPorConstrutor && garantirCaixa(estado, emp, custo + folhaMes * 0.5)) {
         emp.caixa -= custo;
         emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + custo;
         const imp = custo - custo / (1 + taxaImposto);
@@ -5013,7 +5122,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
         e.ativa &&
         !e.estatal &&
         e.setor !== 'radio' &&
-        e.caixa > e.salarioBase * 1.4 &&
+        e.caixa + Math.max(0, e.saldoBanco || 0) > e.salarioBase * 1.4 &&
         e.receitaUltimoCiclo > e.salarioBase * 0.8
     );
     for (const r of radios) {
@@ -5026,6 +5135,7 @@ function executarLazer(estado: EstadoSimulacao, vivos: Cidadao[], avgPrice: numb
       for (const anunc of filaAnunciantes) {
         if (vendidos >= maxAnuncios) break;
         if (aleatorio() > 0.72) continue;
+        garantirCaixa(estado, anunc, precoAnuncio + anunc.salarioBase * 1.1);
         if (anunc.caixa < precoAnuncio + anunc.salarioBase * 1.1) continue;
         anunc.caixa -= precoAnuncio;
         anunc.custoInsumoCiclo = (anunc.custoInsumoCiclo ?? 0) + precoAnuncio;
@@ -5331,7 +5441,24 @@ function montarRotinaDia(
     if (c.compraLoja) principal = ehCompra(base.manha.txt) ? base.manha : ehCompra(base.tarde.txt) ? base.tarde : base.manha;
     else if (ehCompra(base.manha.txt)) principal = base.tarde;
   }
-  return { ...base, principal };
+  const rota: RotaDia = { ...base, principal };
+  const empDono = c.cargo === 'Dono / CEO' && c.empresaId !== null ? empresasById.get(c.empresaId) : undefined;
+  if (empDono && empDono.ativa && empDono.setor !== 'banco' &&
+      (empDono.ultimoDepositoDia === estado.dia || empDono.ultimoSaqueDia === estado.dia)) {
+    const agencia = [...empresasById.values()].find((e) => e.ativa && e.setor === 'banco');
+    if (agencia) {
+      const saque = empDono.ultimoSaqueDia === estado.dia;
+      const jit = () => (aleatorio() - 0.5) * 0.008;
+      const pt: PontoRota = {
+        x: agencia.x + jit(), y: agencia.y + 0.012 + jit(), dentro: true,
+        txt: saque ? `Foi à agência ${agencia.nome} sacar o saldo de ${empDono.nome} para a folha e os impostos`
+                   : `Depositou o faturamento de ${empDono.nome} no ${agencia.nome}`,
+      };
+      rota.tarde = pt;                                            // tempo real: fim do dia no banco
+      if (saque || (estado.dia + c.id) % 3 === 0) rota.principal = pt; // pulsos: dia 30 e 1 de cada 3 dias
+    }
+  }
+  return rota;
 }
 
 function montarRotinaBase(
@@ -5755,6 +5882,7 @@ function encerrarEmpresaFiscal(
   porId: Map<number, Cidadao>,
   sobraParaDono: boolean
 ): void {
+  sacarSaldoEmpresa(estado, emp, emp.saldoBanco || 0);
   const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
   estado.reservaBanco += pagoBanco;
   const sobra = Math.max(0, emp.caixa - pagoBanco);
@@ -5873,6 +6001,7 @@ export function falirSeguradora(
     contarFechamento(estado, 'falencia_seguradora', seg);
     seg.ativa = false;
     estado.falencias += 1;
+    sacarSaldoEmpresa(estado, seg, seg.saldoBanco || 0);
     const pagoBanco = Math.min(Math.max(0, seg.caixa), seg.dividaBanco);
     estado.reservaBanco += pagoBanco;
     const sobra = Math.max(0, seg.caixa - pagoBanco);
@@ -5922,6 +6051,7 @@ function tentarPagarSinistro(
   motivoFalencia: string
 ): boolean {
   if (!seg || !seg.ativa || !(valor > 0)) return false;
+  garantirCaixa(estado, seg, valor);
   if (seg.estatal && seg.caixa < valor) {
     const falta = valor - seg.caixa;
     if (resgatarTesouro(estado, falta)) {
@@ -6003,6 +6133,7 @@ function executarSeguradoraMensal(
     const iof = premioBase * aliqIof;
     const total = premioBase + iof;
     // Empresa contrata/renova automaticamente se tiver caixa confortável (> 5x o prêmio mensal)
+    garantirCaixa(estado, emp, total * 5 + 1);
     if (emp.caixa > total * 5) {
       emp.caixa -= total;
       seg.caixa += premioBase;
@@ -6477,12 +6608,13 @@ function executarVigilanciaPrivada(
       continue;
     }
     const jaPagou = emp.vigilanciaPagoDia !== undefined && estado.dia - emp.vigilanciaPagoDia < 30;
-    if ((jaPagou && emp.caixa > 5) || (!jaPagou && emp.caixa > taxaEmpRef * 4)) {
+    const dispVig = emp.caixa + Math.max(0, emp.saldoBanco || 0);
+    if ((jaPagou && dispVig > 5) || (!jaPagou && dispVig > taxaEmpRef * 4)) {
       candidatos.push({
         tipo: 'empresa',
         emp,
         custoPontos: 4,
-        prioridade: emp.caixa * 0.22,
+        prioridade: dispVig * 0.22,
       });
     } else {
       emp.vigilanciaTaxaMes = 0;
@@ -6543,7 +6675,7 @@ function executarVigilanciaPrivada(
       const base = Number((Math.max(4, 5.5 * escalaComida * (vig.precoFator || 1))).toFixed(2));
       const total = Number((base * (1 + aliq)).toFixed(2));
       const precisaCobrar = emp.vigilanciaPagoDia === undefined || estado.dia - emp.vigilanciaPagoDia >= 30;
-      if (precisaCobrar && emp.caixa >= total) {
+      if (precisaCobrar && garantirCaixa(estado, emp, total)) {
         emp.caixa -= total;
         vig.caixa += base;
         vig.receitaCiclo += base;
@@ -6607,7 +6739,10 @@ function cobrarIGF(estado: EstadoSimulacao, vivos: Cidadao[], empresasById: Map<
       devido -= saque;
     }
     if (devido > 0.01 && emp) {
-      const tira = Math.min(devido, Math.max(0, emp.caixa) * R.governo.igfMaxCaixaEmpresa);
+      const dispEmp = Math.max(0, emp.caixa) + Math.max(0, emp.saldoBanco || 0);
+      const alvoTira = Math.min(devido, dispEmp * R.governo.igfMaxCaixaEmpresa);
+      garantirCaixa(estado, emp, alvoTira);
+      const tira = Math.min(alvoTira, Math.max(0, emp.caixa));
       emp.caixa -= tira;
       pago += tira;
     }
@@ -7130,6 +7265,7 @@ function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, v
   const folha = emp.proLabore + emp.salarioBase * emp.funcionariosIds.length;
   const doFundo = Math.min(valor, obra.fundo ?? 0);
   let falta = valor - doFundo;
+  if (falta > 0) garantirCaixa(estado, emp, falta + folha);
   const doCaixa = Math.min(falta, Math.max(0, emp.caixa - folha));
   falta -= doCaixa;
   if (falta > 0.01) {
@@ -7307,6 +7443,7 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
       const animo = dono ? R.investimento.vontadeBase + dono.ambicao / R.investimento.ambicaoPorPontoVontade : R.investimento.vontadeSemDono;
       if (melhor && aleatorio() < animo) {
         const reservaCaixa = emp.salarioBase * (emp.funcionariosIds.length + 1);
+        garantirCaixa(estado, emp, melhor.custo + reservaCaixa);
         const doBanco = Math.max(0, melhor.custo - Math.max(0, emp.caixa - reservaCaixa));
         estado.demandaCreditoAcum = (estado.demandaCreditoAcum ?? 0) + doBanco;
         // O banco libera o financiamento inteiro no começo (linha de crédito da obra). Se não tiver, a obra nem começa.
@@ -7575,6 +7712,7 @@ function executarServicosEmpresas(
         registrarGasto(estado, 'comida', total - extra);
         registrarGasto(estado, 'lazer', extra);
         // usa o ingrediente da despensa (comprado no atacado e entregue); faltando, compra na hora
+        if (emp.estoqueInsumo < 1) garantirCaixa(estado, emp, precoInsumo);
         if (emp.estoqueInsumo >= 1) {
           emp.estoqueInsumo -= 1;
         } else if (fornecedorPad && fornecedorPad.estoqueProduto >= 1) {
@@ -8004,6 +8142,7 @@ function despacharCargas(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
       horasLivres.set(t.id, (horasLivres.get(t.id) ?? 0) - horas);
       fr.horasUsadasMes += horas;
       const frete = c.qtd * tarifaFreteUn(t, cel, indice);
+      if (ehEmpresa(dest)) garantirCaixa(estado, dest, frete);
       const pago = Math.max(0, Math.min(frete, ehEmpresa(dest) ? dest.caixa : dest.dinheiro));
       if (ehEmpresa(dest)) {
         dest.caixa -= pago;
@@ -8100,7 +8239,7 @@ function atualizarFrotasProprias(estado: EstadoSimulacao, indice: number, tarifa
       }
       continue;
     }
-    if (valorFrete >= custoMes && e.caixa >= custoCaminhao + e.salarioBase * 2 && e.ciclosPrejuizo === 0) {
+    if (valorFrete >= custoMes && garantirCaixa(estado, e, custoCaminhao + e.salarioBase * 2) && e.ciclosPrejuizo === 0) {
       e.caixa -= custoCaminhao;
       e.custoInsumoCiclo = (e.custoInsumoCiclo ?? 0) + custoCaminhao;
       e.valorMercado += custoCaminhao * R.transporte.valorMercadoSobreCusto;
@@ -8343,6 +8482,7 @@ function planejarOnibus(estado: EstadoSimulacao, vivos: Cidadao[], vivosById: Ma
     // vale-transporte: o funcionário paga até 6% do salário, a empresa o resto
     const parteFunc = Math.min(passagemDia, (cand.c.salarioMensal * R.transporte.descontoValeTransporteSalario) / 22, Math.max(0, cand.c.dinheiro));
     const parteEmp = passagemDia - parteFunc;
+    garantirCaixa(estado, cand.emp, parteEmp + cand.emp.salarioBase * 0.2);
     if (cand.emp.caixa < parteEmp + cand.emp.salarioBase * 0.2) continue;
     cand.emp.caixa -= parteEmp;
     cand.emp.custoInsumoCiclo = (cand.emp.custoInsumoCiclo ?? 0) + parteEmp;
@@ -8531,6 +8671,7 @@ function atualizarOnibusMensal(estado: EstadoSimulacao, indice: number, vivosByI
       continue;
     }
     if (!comprou && semLugarDia >= R.transporte.onibus.semLugarDiaPrivado && (t.mesesSemPagarJuros ?? 0) === 0) {
+      garantirCaixa(estado, t, custoOnibus + t.salarioBase);
       if (t.caixa < custoOnibus + t.salarioBase) emprestarParaEmpresa(estado, t, Math.round(custoOnibus + t.salarioBase - t.caixa));
       if (t.caixa >= custoOnibus + t.salarioBase * 0.5) {
         t.caixa -= custoOnibus;
@@ -8659,6 +8800,7 @@ function executarEnergia(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
   en.precoUn = preco;
   let receita = 0;
   for (const { e, q } of consumidores) {
+    garantirCaixa(estado, e, q * servido * preco);
     const conta = Math.min(q * servido * preco, Math.max(0, e.caixa));
     e.caixa -= conta;
     e.custoInsumoCiclo = (e.custoInsumoCiclo ?? 0) + conta;
@@ -8711,6 +8853,7 @@ function atualizarEnergiaMensal(estado: EstadoSimulacao, vivos: Cidadao[], indic
     else if ((u.ocupacaoServico ?? 0) > 0.9 || u.lucroUltimoCiclo < 0) u.precoFator = Math.min(R.energia.precoFatorMax, u.precoFator * R.energia.altaPrecoMes);
     else if ((u.ocupacaoServico ?? 0) < 0.5 && u.lucroUltimoCiclo > u.salarioBase * 0.3) u.precoFator = Math.max(R.energia.precoFatorMin, u.precoFator * R.energia.baixaPrecoMes);
     if ((u.diasSobrecarga ?? 0) >= R.energia.diasSobrecargaNovoGerador) {
+      if (!u.estatal) garantirCaixa(estado, u, custoGerador + u.salarioBase);
       if (!u.estatal && u.caixa < custoGerador + u.salarioBase) emprestarParaEmpresa(estado, u, Math.round(custoGerador + u.salarioBase - u.caixa));
       const podePagar = u.estatal ? resgatarTesouro(estado, custoGerador) : u.caixa >= custoGerador;
       if (podePagar) {
@@ -9273,7 +9416,7 @@ function atualizarFreteMensal(estado: EstadoSimulacao, indice: number): void {
     // motorista sem caminhão: compra outro (da fábrica local, ou importado)
     const equipe = Math.max(1, t.funcionariosIds.length);
     const frota = t.caminhoes ?? 1;
-    if (equipe > frota && t.caixa >= custoCaminhao + t.salarioBase) {
+    if (equipe > frota && garantirCaixa(estado, t, custoCaminhao + t.salarioBase)) {
       t.caixa -= custoCaminhao;
       t.custoInsumoCiclo = (t.custoInsumoCiclo ?? 0) + custoCaminhao;
       t.caminhoes = frota + 1;
@@ -10416,6 +10559,7 @@ function executarUmDiaMutavel(
       // Prioriza importação automática se câmbio favorável
       if (deveImportarAuto && podeImportarBem) {
         const pImp = precoImportacao(estado, bemImportacao);
+        garantirCaixa(estado, emp, pImp);
         if (emp.caixa >= pImp) {
           emp.caixa -= pImp;
           emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
@@ -10427,9 +10571,12 @@ function executarUmDiaMutavel(
         }
       }
 
+      const menor = listaOfertas.reduce((m, o) => (o.estoqueRestante >= 1 && o.precoVenda < m ? o.precoVenda : m), Infinity);
+      if (menor < Infinity) garantirCaixa(estado, emp, menor);
       const of = listaOfertas.find((o) => o.estoqueRestante >= 1 && emp.caixa >= o.precoVenda);
       if (emp.setor === 'padaria' && !emp.porto && podeImportar(estado, 'graos')) {
         const pImp = precoImportacao(estado, 'graos');
+        if (!of || of.precoVenda > pImp) garantirCaixa(estado, emp, pImp);
         if ((!of || of.precoVenda > pImp) && emp.caixa >= pImp) {
           emp.caixa -= pImp;
           emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
@@ -10442,6 +10589,7 @@ function executarUmDiaMutavel(
       }
       if (emp.setor === 'marcenaria' && podeImportar(estado, 'madeira')) {
         const pImp = precoImportacao(estado, 'madeira');
+        if (!of || of.precoVenda > pImp) garantirCaixa(estado, emp, pImp);
         if ((!of || of.precoVenda > pImp) && emp.caixa >= pImp) {
           emp.caixa -= pImp;
           emp.custoInsumoCiclo = (emp.custoInsumoCiclo ?? 0) + pImp;
@@ -10696,6 +10844,8 @@ function executarUmDiaMutavel(
       const tetoPortoLoja = Math.floor(alvoPrateleira * 0.5);
       let portoNoEstoque = (loja.estoqueComidaPorto ?? 0) + emTransitoPorto(estado, loja, 'estoqueProduto');
       for (let k = 0; k < precisaComida; k++) {
+        const menorCom = ofertasPadarias.reduce((m, o) => (o.estoqueRestante >= 1 && o.precoVenda < m ? o.precoVenda : m), Infinity);
+        if (menorCom < Infinity) garantirCaixa(estado, loja, menorCom);
         const haPaoPadaria = ofertasPadarias.some(
           (x) => !x.empresa.porto && x.estoqueRestante >= 1 && loja.caixa >= x.precoVenda
         );
@@ -10764,6 +10914,8 @@ function executarUmDiaMutavel(
     if (precisaBens > 0) {
       const compradoPorEmp = new Map<number, number>();
       for (let k = 0; k < precisaBens; k++) {
+        const menorBem = listaBens.reduce((m, o) => (o.estoqueRestante >= 1 && o.precoVenda < m ? o.precoVenda : m), Infinity);
+        if (menorBem < Infinity) garantirCaixa(estado, loja, menorBem * 1.15);
         const candidatasBens = listaBens.filter((o) => o.estoqueRestante >= 1 && loja.caixa >= o.precoVenda * 1.15);
         candidatasBens.sort(
           (a, b) =>
@@ -10774,6 +10926,7 @@ function executarUmDiaMutavel(
         // Importa quando o bem de fora (com frete e tarifa) sai mais barato que o da fábrica local, ou não há fábrica
         if (podeImportar(estado, 'bens')) {
           const pImp = precoImportacao(estado, 'bens');
+          garantirCaixa(estado, loja, pImp * 1.15);
           if ((!of || of.precoVenda > pImp) && loja.caixa >= pImp * 1.15) {
             loja.caixa -= pImp;
             loja.custoInsumoCiclo = (loja.custoInsumoCiclo ?? 0) + pImp;
@@ -10809,6 +10962,8 @@ function executarUmDiaMutavel(
     const alvoDespensa = Math.max(8, Math.round(cozinheiros * R.setores.atendimentosPorMembro.restaurante * 1.3));
     const falta = Math.max(0, Math.floor(alvoDespensa - rest.estoqueInsumo - emTransitoDe(rest, 'estoqueInsumo') * 0.5));
     for (let k = 0; k < falta; k++) {
+      const menorRest = ofertasPadarias.reduce((m, o) => (o.estoqueRestante >= 1 && o.precoVenda < m ? o.precoVenda : m), Infinity);
+      if (menorRest < Infinity) garantirCaixa(estado, rest, menorRest * 3);
       const of = ofertasPadarias.find((o) => o.estoqueRestante >= 1 && rest.caixa >= o.precoVenda * 3);
       if (!of) break;
       rest.caixa -= of.precoVenda;
@@ -11504,6 +11659,7 @@ function executarUmDiaMutavel(
       const func = vivosById.get(fid);
       if (!func) continue;
       if (func.diasSemComer >= 1 && func.dinheiro < avgPriceTemp * 1.6) {
+        garantirCaixa(estado, emp, avgPriceTemp * 3.0);
         const vale = Math.min(avgPriceTemp * 3.0, func.salarioMensal * 0.25, emp.caixa * 0.45);
         if (vale >= avgPriceTemp && emp.caixa >= vale) {
           emp.caixa -= vale;
@@ -11547,6 +11703,7 @@ function executarUmDiaMutavel(
       if (emp.setor === 'banco' && emp.caixa < avgPriceTemp * 3.0) {
         sacarCapitalProprioBanco(estado, emp, avgPriceTemp * 3.0 - emp.caixa);
       }
+      if (emp.setor !== 'banco') garantirCaixa(estado, emp, avgPriceTemp * 3.0);
       if (emp.estoqueProduto >= 1 && (emp.setor === 'padaria' || emp.setor === 'mercado')) {
         // Bakery/store owners eat 1 unit from their own inventory rather than shutting down while holding stock
         emp.estoqueProduto -= 1;
@@ -11579,6 +11736,7 @@ function executarUmDiaMutavel(
           }
           continue;
         }
+        sacarSaldoEmpresa(estado, emp, emp.saldoBanco || 0);
         contarFechamento(estado, 'dono_sem_comer', emp);
         emp.ativa = false;
         estado.falencias += 1;
@@ -11701,7 +11859,7 @@ function executarUmDiaMutavel(
       .filter((e) => e.ativa && e.estatal)
       .map((e) => ({
         e,
-        v: Math.max(0, e.proLabore + e.funcionariosIds.reduce((a, id) => a + (salarioDe.get(id) ?? 0), 0) - e.caixa),
+        v: Math.max(0, e.proLabore + e.funcionariosIds.reduce((a, id) => a + (salarioDe.get(id) ?? 0), 0) - (e.caixa + Math.max(0, e.saldoBanco || 0))),
       }))
       .filter((x) => x.v > 0);
     const gastoEstatais = aportesEstatais.reduce((a, x) => a + x.v, 0);
@@ -11988,6 +12146,21 @@ function executarUmDiaMutavel(
       if (!emp.ativa) continue;
       const dono = vivosById.get(emp.donoId);
       if (!dono) continue;
+
+      let fatorFolhaMes = 1;
+      if (emp.setor !== 'banco' && (emp.saldoBanco || 0) > 0) {
+        const caixaAntes = Math.max(0, emp.caixa);
+        const saldoAntes = Math.max(0, emp.saldoBanco || 0);
+        const sacado = sacarSaldoEmpresa(estado, emp, saldoAntes);
+        emp.ultimoSaqueDia = estado.dia;
+        const faltou = saldoAntes - sacado;
+        if (faltou > 1) {
+          fatorFolhaMes = Math.max(0, Math.min(1, (caixaAntes + sacado) / (caixaAntes + saldoAntes)));
+          if (estado.iliquidezDia !== estado.dia) { estado.iliquidezDia = estado.dia; estado.iliquidezQtd = 0; estado.iliquidezFalta = 0; }
+          estado.iliquidezQtd = (estado.iliquidezQtd ?? 0) + 1;
+          estado.iliquidezFalta = (estado.iliquidezFalta ?? 0) + faltou;
+        }
+      }
 
       if (emp.dividaBanco > 0) {
         // Juro de mercado (definido mensalmente pela oferta e procura de crédito)
@@ -12333,7 +12506,8 @@ function executarUmDiaMutavel(
       for (const f of funcsAtivos) {
         const liquidoFolha = Math.max(0, f.salarioMensal - f.adiantamentoCiclo);
         f.adiantamentoCiclo = 0;
-        const pg = Math.min(liquidoFolha, emp.caixa);
+        const pg = Math.min(liquidoFolha * fatorFolhaMes, emp.caixa);
+        if (fatorFolhaMes < 1) emp.folhaAtrasada = (emp.folhaAtrasada ?? 0) + Math.max(0, liquidoFolha - Math.max(0, pg));
         if (pg > 0) {
           emp.caixa -= pg;
           if (encargoFolha > 0) {
@@ -12346,6 +12520,24 @@ function executarUmDiaMutavel(
           f.totalGanho += pg - descontos;
           f.foiAoMercadoHoje = true;
           f.ultimaAcao = `Recebeu salário mensal de $${pg.toFixed(0)} (${emp.nome})`;
+        }
+      }
+
+      if ((emp.folhaAtrasada ?? 0) > 0 && fatorFolhaMes >= 1) {
+        const baseAtraso = funcsAtivos.reduce((s, f) => s + f.salarioMensal, 0);
+        if (baseAtraso <= 0) emp.folhaAtrasada = 0;
+        else {
+          const paga = Math.min(emp.folhaAtrasada ?? 0, Math.max(0, emp.caixa) * 0.7);
+          if (paga > 0) {
+            for (const f of funcsAtivos) {
+              const parte = paga * (f.salarioMensal / baseAtraso);
+              const desc = descontarPrevidencia(estado, f, parte);
+              f.dinheiro += parte - desc; f.totalGanho += parte - desc;
+              f.ultimaAcao = `Recebeu salário atrasado de $${parte.toFixed(0)} (${emp.nome})`;
+            }
+            emp.caixa -= paga;
+            emp.folhaAtrasada = Math.max(0, (emp.folhaAtrasada ?? 0) - paga);
+          }
         }
       }
 
@@ -13318,6 +13510,8 @@ function executarUmDiaMutavel(
       }
     }
   }
+
+  depositoDiarioEmpresas(estado, vivosById);
 
   // 9c. Mercado bancário: a cada 30 dias no modo realista, a cada 10 dias no modo jogo
   if (estado.dia % parametrosRitmo(estado).intervaloBancoDias === 0) {

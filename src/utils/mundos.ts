@@ -65,6 +65,8 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
       fundoPrevidencia: typeof c.fundoPrevidencia === 'number' ? c.fundoPrevidencia : 0,
       aposentadoriaPrivadaMes: typeof c.aposentadoriaPrivadaMes === 'number' ? c.aposentadoriaPrivadaMes : 0,
     })),
+    empresas: r.empresas.map((e) => ({ ...e, saldoBanco: typeof e.saldoBanco === 'number' ? e.saldoBanco : 0 })),
+    depositosEmpresas: typeof r.depositosEmpresas === 'number' ? r.depositosEmpresas : 0,
     populacaoReferencia:
       typeof r.populacaoReferencia === 'number'
         ? r.populacaoReferencia
@@ -127,6 +129,7 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
         setor: tipo,
         donoId: dono ? dono.id : (l.donoId ?? 1),
         caixa: Math.max(0, l.caixa ?? 50),
+        saldoBanco: 0,
         dividaBanco: 0,
         salarioBase: salBase,
         proLabore: Math.round(salBase * 1.5),
@@ -189,6 +192,7 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
         setor: 'banco',
         donoId: donoBanco.id,
         caixa: Math.max(180, Math.round((estado.depositosBanco || 0) * Math.max(0.01, estado.jurosPoupancaMes || 0.01) * 1.5)),
+        saldoBanco: 0,
         dividaBanco: 0,
         salarioBase: salB,
         proLabore: Math.round(salB * 1.55),

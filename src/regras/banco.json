@@ -43,6 +43,8 @@
   "fracaoAberturaCofreLocal": 0.2,
   "reservaAlvoDepositos": 0.3,
   "reservaAlvoCredito": 0.5,
+  "reservaObrigatoriaEmpresasPct": 0.25,
+  "fracaoJurosSaldoEmpresas": 0.5,
   "taxaReservaExternaMes": 0.024,
   "diasAteLiquidacao": 90,
   "perdaMaximaLiquidacao": 0.9,

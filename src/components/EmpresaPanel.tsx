@@ -128,6 +128,12 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
 
       <Bloco titulo="Finanças">
         <Linha rotulo={ehBanco ? 'Caixa operacional' : 'Caixa'} valor={dinheiro(empresa.caixa)} cor="text-emerald-300" />
+        {!ehBanco && (
+          <Linha rotulo="Saldo no banco" valor={dinheiro(empresa.saldoBanco ?? 0)} cor="text-sky-300" />
+        )}
+        {(empresa.folhaAtrasada ?? 0) > 0 && (
+          <Linha rotulo="Folha atrasada" valor={dinheiro(empresa.folhaAtrasada ?? 0)} cor="text-rose-300" />
+        )}
         <Linha rotulo="Valor de mercado" valor={dinheiro(empresa.valorMercado)} />
         {!ehBanco && (
           <Linha
