@@ -9,6 +9,7 @@ import {
   Contact,
   Eye,
   EyeOff,
+  Home,
   Landmark,
   LineChart,
   Maximize2,
@@ -32,6 +33,7 @@ export type IdSecao =
   | 'cidadao'
   | 'mobs'
   | 'empresas'
+  | 'construcoes'
   | 'fiscal'
   | 'estado'
   | 'social'
@@ -81,6 +83,13 @@ export const SECOES: InfoSecao[] = [
     descricao: 'Todas as empresas do mapa: setor, dono, equipe, caixa, receita e lucro',
     icone: Building2,
     cor: { faixa: 'border-l-teal-400', texto: 'text-teal-300', fundo: 'bg-teal-500/10' },
+  },
+  {
+    id: 'construcoes',
+    titulo: 'Construções',
+    descricao: 'Todas as moradias do mapa: casas, prédios, donos e quem mora em cada uma',
+    icone: Home,
+    cor: { faixa: 'border-l-lime-400', texto: 'text-lime-300', fundo: 'bg-lime-500/10' },
   },
   {
     id: 'fiscal',

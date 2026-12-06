@@ -83,6 +83,7 @@ import { PARAMS_PADRAO, ParamsMapa, RelatorioMapa, gerarMapaParametrico } from '
 import { MundosDialog } from './components/MundosDialog';
 import { InfoTip } from './components/InfoTip';
 import { EmpresasTabela } from './components/EmpresasTabela';
+import { ConstrucoesTabela } from './components/ConstrucoesTabela';
 import { MobsTabela } from './components/MobsTabela';
 import { moedaCurta, pctCurto } from './utils/formato';
 import { R } from './regras';
@@ -956,6 +957,27 @@ export default function App() {
                 setEmpresaSelId(id);
                 const emp = estado.empresas.find((e) => e.id === id);
                 if (emp) setFocoMapa((f) => ({ x: emp.x, y: emp.y, n: (f?.n ?? 0) + 1 }));
+                document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
+          </Secao>
+
+          <Secao id="construcoes">
+            <ConstrucoesTabela
+              casas={estado.casas ?? []}
+              cidadaos={estado.cidadaos}
+              empresas={estado.empresas}
+              onAbrirCasa={(id) => {
+                setEmpresaSelId(null);
+                setCasaSelId(id);
+                const casa = (estado.casas ?? []).find((h) => h.id === id);
+                if (casa) setFocoMapa((f) => ({ x: casa.x, y: casa.y, n: (f?.n ?? 0) + 1 }));
+                document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              onAbrirCidadao={(id) => {
+                const c = estado.cidadaos.find((x) => x.id === id);
+                setSelectedId(id);
+                if (c) setFocoMapa((f) => ({ x: c.x, y: c.y, n: (f?.n ?? 0) + 1 }));
                 document.getElementById('mapa-praca')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
             />
