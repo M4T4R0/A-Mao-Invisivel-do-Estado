@@ -2858,6 +2858,73 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     taxaDesempregoPct: taxaDesempInit,
   });
 
+  // Formar casais iniciais: 55% dos adultos casados
+  if (!sobrev) {
+    const adultos = cidadaos.filter((c) => c.idadeDias >= 18 * 365 && c.vivo);
+    const totalAdultos = adultos.length;
+    const alvoCasados = Math.round(totalAdultos * 0.55);
+    const solteiros = adultos.filter((c) => c.conjugeId == null).sort(() => aleatorio() - 0.5);
+    let casados = 0;
+    for (let i = 0; i < solteiros.length - 1 && casados < alvoCasados; i += 2) {
+      const a = solteiros[i];
+      const b = solteiros[i + 1];
+      if (!a || !b) break;
+      // Evita parentesco próximo
+      const saoParentes = a.paiId === b.id || a.maeId === b.id || b.paiId === a.id || b.maeId === a.id ||
+        (a.paiId != null && a.paiId === b.paiId) || (a.maeId != null && a.maeId === b.maeId);
+      if (saoParentes) continue;
+      // Diferença de idade <= 15 anos
+      if (Math.abs(a.idadeDias - b.idadeDias) > 15 * 365) continue;
+      a.conjugeId = b.id;
+      b.conjugeId = a.id;
+      a.diaCasamento = b.diaCasamento = 0;
+      casados += 2;
+    }
+    adicionarLog(estado, 'demografia', `Dia 0: ${casados} adultos formaram casais iniciais (${Math.round(casados / totalAdultos * 100)}% da população adulta).`);
+  }
+
+  // Adicionar transportadora inicial com 1 ônibus
+  if (!sobrev) {
+    const candidatosTransp = cidadaos
+      .filter((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'))
+      .sort((a, b) => b.ambicao + b.dinheiro - (a.ambicao + a.dinheiro));
+    if (candidatosTransp.length > 0) {
+      const donoTransp = candidatosTransp[0];
+      const perfilTransp = perfilSetor('transportadora');
+      const capTransp = Math.round((perfilTransp.salario * 1 + Math.ceil(perfilTransp.salario * 1.1)) * 2.5);
+      donoTransp.dinheiro += capTransp;
+      donoTransp.dinheiro -= capTransp;
+      const empTransp = criarEmpresaBase(
+        nextEmpresaId++,
+        donoTransp,
+        'transportadora',
+        capTransp,
+        0,
+        { ...mundo, empresas },
+        0,
+        1.0
+      );
+      // Adiciona 1 ônibus à transportadora
+      empTransp.onibus = 1;
+      empTransp.motoristasIds = [];
+      empresas.push(empTransp);
+      // Contratar motorista para o ônibus
+      const motoristaCandidato = cidadaos
+        .filter((c) => c.empresaId === null && c.profissao === 'comerciante')
+        .sort((a, b) => b.habilidade - a.habilidade)[0];
+      if (motoristaCandidato) {
+        motoristaCandidato.empresaId = empTransp.id;
+        motoristaCandidato.cargo = 'Motorista';
+        motoristaCandidato.salarioMensal = empTransp.salarioBase;
+        motoristaCandidato.dinheiro += Math.round(empTransp.salarioBase * 0.35);
+        empTransp.motoristasIds.push(motoristaCandidato.id);
+        empTransp.funcionariosIds.push(motoristaCandidato.id);
+        motoristaCandidato.ultimaAcao = `Contratado por ${empTransp.nome} como motorista de ônibus ($${empTransp.salarioBase}/mês)`;
+      }
+      adicionarLog(estado, 'demografia', `Dia 0: Transportadora ${empTransp.nome} criada com 1 ônibus.`);
+    }
+  }
+
   if (sobrev) {
     estado.casas = []; // ninguém tem casa: cada um monta a sua
     estado.nextCasaId = 1;
