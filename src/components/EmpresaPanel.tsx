@@ -211,9 +211,14 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             <Linha rotulo="Juro do empréstimo" valor={`${pctMes(estado.jurosEmprestimoMes)} ao mês`} />
             <Linha rotulo="Juro da poupança" valor={`${pctMes(estado.jurosPoupancaMes)} ao mês`} />
             <Linha
-              rotulo="Rendimento externo (mês)"
-              valor={dinheiro(estado.rendimentoExternoBancoMes ?? 0)}
-              cor="text-emerald-300"
+              rotulo="Lucro op. (juros − calotes)"
+              valor={dinheiro(estado.lucroOperacionalBancoMes ?? 0)}
+              cor={(estado.lucroOperacionalBancoMes ?? 0) > 0 ? 'text-emerald-300' : 'text-rose-300'}
+            />
+            <Linha
+              rotulo="Juros pagos depositantes (mês)"
+              valor={dinheiro(estado.jurosDepositantesBancoMes ?? 0)}
+              cor={(estado.jurosDepositantesBancoMes ?? 0) > 0 ? 'text-amber-300' : 'text-slate-400'}
             />
             <Linha rotulo="Clientes com poupança" valor={poupadores} />
             <Linha rotulo="Empresas devendo" valor={devedoras} />

@@ -27,14 +27,20 @@ export const BankPanel: React.FC<BankPanelProps> = ({ estado, onChangeAlavancage
   const jurosPoup = estado.jurosPoupancaMes || 0;
   const corridaRecente = estado.dia - (estado.ultimoDiaCorridaBancaria ?? -999) < 30;
 
+  const lucroOp = estado.lucroOperacionalBancoMes ?? 0;
+  const jurosDep = estado.jurosDepositantesBancoMes ?? 0;
+  const repassePct = Math.round(R.banco.poupanca.repasseLucroOperacional * 100);
+
   const linhas: [string, string, string?][] = [
     ['Depósitos (total)', moeda(depositos)],
     ['· Tesouro aplicado', moeda(estado.depositoTesouro || 0)],
     ['· Fundos de previdência privada', moeda(vivos.reduce((s, c) => s + (c.fundoPrevidencia || 0), 0))],
     ['Crédito às empresas', moeda(credito)],
     ['Dinheiro vivo no cofre', moeda(estado.reservaBanco), corridaRecente ? 'text-rose-400' : undefined],
-    ['Fundo de reserva (externo)', moeda(estado.reservaExternaBanco ?? 0), 'text-sky-300'],
+    ['Fundo de reserva (0% a.m.)', moeda(estado.reservaExternaBanco ?? 0), 'text-sky-300'],
     ['Ainda pode emprestar', moeda(livre)],
+    ['Lucro op. banco (mês)', `${lucroOp < 0 ? '-' : ''}${moeda(Math.abs(lucroOp))}`, lucroOp > 0 ? 'text-emerald-300' : lucroOp < 0 ? 'text-rose-300' : 'text-slate-400'],
+    [`Repasse depositantes (${repassePct}%)`, moeda(jurosDep), jurosDep > 0 ? 'text-amber-300' : 'text-slate-400'],
     ['Dinheiro total (em mãos + banco)', moeda(emMaos + depositos)],
   ];
 

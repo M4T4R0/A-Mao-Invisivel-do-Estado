@@ -263,6 +263,7 @@ export interface Regras {
       fracaoSaque: number;
       repasseMaximo: number;
       repasseNormal: number;
+      repasseLucroOperacional: number;
       pisoSobreSelic: number;
     };
   };
@@ -717,7 +718,7 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
     reservaAlvoCredito: fracao('Patrimônio-alvo do banco como fração do crédito emprestado antes de distribuir dividendos ao dono.'),
     reservaObrigatoriaEmpresasPct: fracao('Fração dos saldos das empresas que fica em dinheiro no cofre (saques do dia 30).'),
     fracaoJurosSaldoEmpresas: fracao('Fração do juro da poupança paga sobre o saldo médio das empresas.'),
-    taxaReservaExternaMes: n('Taxa mensal paga pelo banco externo (fora do jogo) sobre o fundo de reserva aplicado.', 0, 0.2, { unidade: 'fração ao mês' }),
+    taxaReservaExternaMes: n('Desativado (0%): o banco comercial não gera rendimento externo automático sobre reserva ociosa.', 0, 0.2, { unidade: 'fração ao mês' }),
     diasAteLiquidacao: int('Dias de banco quebrado sem resgate até a liquidação.', 1, 3650, { unidade: 'dias' }),
     perdaMaximaLiquidacao: fracao('Maior fração das poupanças que os depositantes podem perder numa liquidação.'),
     diasEntreResgates: int('Dias mínimos entre dois resgates do Banco Central.', 1, 3650, { unidade: 'dias' }),
@@ -736,9 +737,10 @@ export const ESQUEMA: Grupo = g('Regras do jogo', {
       propensaoMax: fracao('Maior fração do excesso que vai para o banco.'),
       sacaSeJuroAbaixoDe: n('A pessoa saca quando o juro da poupança é menor que esta fração da sua impaciência.', 0, 5),
       fracaoSaque: fracao('Fração da poupança sacada de cada vez.'),
-      repasseMaximo: fracao('Maior fração do juro do empréstimo que o banco repassa à poupança.'),
-      repasseNormal: fracao('Repasse normal do juro do empréstimo à poupança, proporcional ao que está emprestado.'),
-      pisoSobreSelic: fracao('Piso do juro da poupança como fração da Selic (concorrência com o Tesouro).'),
+      repasseMaximo: fracao('Teto da taxa efetiva da poupança como fração do juro do empréstimo.'),
+      repasseNormal: fracao('Referência histórica de repasse (mantida para compatibilidade de saves).'),
+      repasseLucroOperacional: fracao('Fração do lucro operacional mensal do banco (juros recebidos - calotes) distribuída aos depositantes.'),
+      pisoSobreSelic: fracao('Mantido em 0 (legado): não há juro mínimo fixo sobre depósitos parados.'),
     }),
   }),
   governo: g('Governo e controles do jogador', {

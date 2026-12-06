@@ -182,12 +182,29 @@ const COLUNAS: Coluna[] = [
     cor: corFluxo('text-rose-200'),
   },
   {
-    id: 'rendimentoExterno',
-    rotulo: 'Rend. ext.',
-    dica: 'Rendimento da reserva externa do banco',
+    id: 'jurosRecebidosBanco',
+    rotulo: 'Juros rec.',
+    dica: 'Total de juros de empréstimos (empresas + carros) recebidos em dinheiro pelo banco',
+    divisoria: true,
     tipo: 'fluxo',
-    valor: (r) => r.rendimentoExterno,
+    valor: (r) => r.jurosRecebidosBanco ?? r.jurosPagos,
+    cor: corFluxo('text-emerald-300'),
+  },
+  {
+    id: 'lucroOperacionalBanco',
+    rotulo: 'Lucro op.',
+    dica: 'Lucro operacional mensal do banco (juros recebidos − baixas por calote); se <= 0, repasse aos depositantes é $0',
+    tipo: 'fluxo',
+    valor: (r) => r.lucroOperacionalBanco ?? (r.jurosRecebidosBanco ?? r.jurosPagos) - r.baixadoCalote,
     cor: corFluxo('text-teal-300'),
+  },
+  {
+    id: 'jurosDepositantes',
+    rotulo: 'Juros dep.',
+    dica: 'Juros distribuídos aos depositantes (fração do lucro operacional debitada do caixa/patrimônio do banco, sem criar moeda)',
+    tipo: 'fluxo',
+    valor: (r) => r.jurosDepositantes ?? 0,
+    cor: corFluxo('text-amber-300'),
   },
   {
     id: 'resgateReservaExterna',
@@ -246,7 +263,8 @@ function temMovimentacao(r: LinhaLivroCaixa): boolean {
     Math.abs(r.resgateBanco) >= 0.01 ||
     Math.abs(r.exportacoes) >= 0.01 ||
     Math.abs(r.importacoes) >= 0.01 ||
-    Math.abs(r.rendimentoExterno) >= 0.01 ||
+    Math.abs(r.jurosRecebidosBanco ?? 0) >= 0.01 ||
+    Math.abs(r.jurosDepositantes ?? 0) >= 0.01 ||
     Math.abs(r.resgateReservaExterna) >= 0.01 ||
     Math.abs(r.imigrantes) >= 0.01
   );
@@ -307,6 +325,9 @@ function agruparRegistros(
       acumulado.exportacoes += r.exportacoes;
       acumulado.importacoes += r.importacoes;
       acumulado.rendimentoExterno += r.rendimentoExterno;
+      acumulado.jurosRecebidosBanco = (acumulado.jurosRecebidosBanco ?? 0) + (r.jurosRecebidosBanco ?? r.jurosPagos);
+      acumulado.jurosDepositantes = (acumulado.jurosDepositantes ?? 0) + (r.jurosDepositantes ?? 0);
+      acumulado.lucroOperacionalBanco = (acumulado.jurosRecebidosBanco ?? 0) - acumulado.baixadoCalote;
       acumulado.resgateReservaExterna += r.resgateReservaExterna;
       acumulado.imigrantes += r.imigrantes;
       acumulado.patrimonioBanco = r.patrimonioBanco;
@@ -314,7 +335,13 @@ function agruparRegistros(
     } else {
       fechar();
       bucketAtual = bucket;
-      acumulado = { ...r };
+      const jRecInit = r.jurosRecebidosBanco ?? r.jurosPagos;
+      acumulado = {
+        ...r,
+        jurosRecebidosBanco: jRecInit,
+        jurosDepositantes: r.jurosDepositantes ?? 0,
+        lucroOperacionalBanco: r.lucroOperacionalBanco ?? jRecInit - r.baixadoCalote,
+      };
     }
   }
   fechar();
@@ -403,6 +430,8 @@ export const LivroCaixaTabela: React.FC<LivroCaixaTabelaProps> = ({
     let exportacoes = 0;
     let importacoes = 0;
     let rendimentoExterno = 0;
+    let jurosRecebidosBanco = 0;
+    let jurosDepositantes = 0;
     let resgateReservaExterna = 0;
     let imigrantes = 0;
     let diasTotal = 0;
@@ -422,6 +451,8 @@ export const LivroCaixaTabela: React.FC<LivroCaixaTabelaProps> = ({
       exportacoes += r.exportacoes;
       importacoes += r.importacoes;
       rendimentoExterno += r.rendimentoExterno;
+      jurosRecebidosBanco += r.jurosRecebidosBanco ?? r.jurosPagos;
+      jurosDepositantes += r.jurosDepositantes ?? 0;
       resgateReservaExterna += r.resgateReservaExterna;
       imigrantes += r.imigrantes;
     }
@@ -453,6 +484,9 @@ export const LivroCaixaTabela: React.FC<LivroCaixaTabelaProps> = ({
       exportacoes,
       importacoes,
       rendimentoExterno,
+      jurosRecebidosBanco,
+      jurosDepositantes,
+      lucroOperacionalBanco: jurosRecebidosBanco - baixadoCalote,
       resgateReservaExterna,
       imigrantes,
       patrimonioBanco: ultimo.patrimonioBanco,

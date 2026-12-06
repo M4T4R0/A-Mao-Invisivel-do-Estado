@@ -45,7 +45,7 @@
   "reservaAlvoCredito": 0.5,
   "reservaObrigatoriaEmpresasPct": 0.25,
   "fracaoJurosSaldoEmpresas": 0.5,
-  "taxaReservaExternaMes": 0.024,
+  "taxaReservaExternaMes": 0,
   "diasAteLiquidacao": 90,
   "perdaMaximaLiquidacao": 0.9,
   "diasEntreResgates": 60,
@@ -66,6 +66,7 @@
     "fracaoSaque": 0.1,
     "repasseMaximo": 0.9,
     "repasseNormal": 0.6,
-    "pisoSobreSelic": 0.7
+    "repasseLucroOperacional": 0.55,
+    "pisoSobreSelic": 0
   }
 }
