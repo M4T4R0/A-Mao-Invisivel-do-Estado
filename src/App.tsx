@@ -59,6 +59,7 @@ import { SeguradoraPanel } from './components/SeguradoraPanel';
 import { PrevidenciaPanel } from './components/PrevidenciaPanel';
 import { LazerPanel } from './components/LazerPanel';
 import { ComercioExteriorPanel } from './components/ComercioExteriorPanel';
+import { LivroCaixaTabela } from './components/LivroCaixaTabela';
 import { FretePanel } from './components/FretePanel';
 import { EnergiaPanel } from './components/EnergiaPanel';
 import { CarrosPanel } from './components/CarrosPanel';
@@ -1027,6 +1028,15 @@ export default function App() {
             modoFiscalAvancado={!!estado.fiscal?.avancado}
             painelImpostos={
               <ImpostosAvancadosPanel estado={estado} onChange={handleChangeFiscal} onEstatizar={handleEstatizar} />
+            }
+            livroCaixaQtd={estado.livroCaixa?.length ?? 0}
+            livroCaixa={
+              <LivroCaixaTabela
+                registros={estado.livroCaixa ?? []}
+                periodo={periodo}
+                modoTempo={modoTempo}
+                diaAtual={estado.dia}
+              />
             }
             extras={{
               fiscal: (

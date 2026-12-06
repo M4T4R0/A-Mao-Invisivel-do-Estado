@@ -118,7 +118,7 @@ export const SECOES: InfoSecao[] = [
   {
     id: 'mercado',
     titulo: 'Mercado e comércio exterior',
-    descricao: 'Bancos, câmbio, exportação, importação e lazer',
+    descricao: 'Bancos, câmbio, exportação, importação, lazer e livro caixa',
     icone: Ship,
     cor: { faixa: 'border-l-cyan-400', texto: 'text-cyan-300', fundo: 'bg-cyan-500/10' },
     controle: true,

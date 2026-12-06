@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Banknote,
+  BookOpen,
   Building2,
   GraduationCap,
   HandCoins,
   HeartPulse,
   Landmark,
+  LayoutGrid,
   Lock,
   Unlock,
   Users,
@@ -56,6 +58,10 @@ interface GovernmentPanelProps {
   children?: React.ReactNode;
   /** Painéis extras de cada seção (Banco Central, bancos, comércio exterior...) */
   extras?: Partial<Record<IdSecao, React.ReactNode>>;
+  /** Tabela do livro caixa monetário exibida como aba dentro de "Mercado e comércio exterior". */
+  livroCaixa?: React.ReactNode;
+  /** Quantidade de registros no livro caixa (mostrada de forma discreta na aba). */
+  livroCaixaQtd?: number;
   /** Modo fiscal avançado ligado: a cascata é substituída pelo IVA. */
   modoFiscalAvancado?: boolean;
   /** Painel dos impostos avançados (fica ao lado do imposto em cascata). */
@@ -123,12 +129,15 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
   precoMercadoNegro = 0,
   children,
   extras = {},
+  livroCaixa,
+  livroCaixaQtd = 0,
   modoFiscalAvancado = false,
   painelImpostos,
   impressaoPendente = 0,
   diasImpressaoRestantes = 0,
   impressaoPorCanal,
 }) => {
+  const [abaMercado, setAbaMercado] = useState<'paineis' | 'livroCaixa'>('paineis');
   const valorImpressaoAtual = Math.max(300, dinheiroCirculacao * R.governo.percentualImpressaoMoeda);
   const totalImpressoGasto = impressaoPorCanal
     ? Object.values(impressaoPorCanal).reduce((s, v) => s + v, 0)
@@ -620,8 +629,57 @@ export const GovernmentPanel: React.FC<GovernmentPanelProps> = ({
         {extras.social}
         </Secao>
 
-        <Secao id="mercado" grade>
-        {extras.mercado}
+        <Secao id="mercado" grade={!livroCaixa}>
+          {livroCaixa ? (
+            <>
+              <div
+                className="flex items-center gap-1 border-b border-slate-800"
+                role="tablist"
+                aria-label="Abas de Mercado e comércio exterior"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={abaMercado === 'paineis'}
+                  onClick={() => setAbaMercado('paineis')}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+                    abaMercado === 'paineis'
+                      ? 'border-cyan-400 text-cyan-300'
+                      : 'border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Painéis
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={abaMercado === 'livroCaixa'}
+                  onClick={() => setAbaMercado('livroCaixa')}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+                    abaMercado === 'livroCaixa'
+                      ? 'border-cyan-400 text-cyan-300'
+                      : 'border-transparent text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Livro Caixa
+                  {livroCaixaQtd > 0 && (
+                    <span className="text-[11px] font-normal text-slate-500 tabular-nums">({livroCaixaQtd})</span>
+                  )}
+                </button>
+              </div>
+              {abaMercado === 'paineis' ? (
+                <div className="columns-1 gap-4 lg:columns-2 xl:columns-3 [&>*]:mb-4 [&>*]:break-inside-avoid">
+                  {extras.mercado}
+                </div>
+              ) : (
+                livroCaixa
+              )}
+            </>
+          ) : (
+            extras.mercado
+          )}
         </Secao>
 
         <Secao id="infra" grade>

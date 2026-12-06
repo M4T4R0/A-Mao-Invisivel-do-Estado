@@ -1111,6 +1111,96 @@ export interface EstadoSimulacao {
   diasImpressaoRestantes?: number;
   /** Quanto do dinheiro impresso já chegou a cada grupo (desde o começo do mundo). */
   impressaoPorCanal?: CanaisImpressao;
+  /** Acumuladores mensais somente leitura do livro-razão monetário (opcional para compatibilidade com saves antigos). */
+  razaoMonetario?: RazaoMonetario;
+  /** Histórico do livro caixa monetário (somente leitura; 1 linha por dia ou pulso de avancarDias). */
+  livroCaixa?: LinhaLivroCaixa[];
+}
+
+/** Linha do livro caixa monetário exibida na tabela (representa 1 dia ou 1 pulso da simulação). */
+export interface LinhaLivroCaixa {
+  /** Primeiro dia incluído no pulso. */
+  diaInicio: number;
+  /** Último dia incluído no pulso. */
+  diaFim: number;
+  /** Quantidade de dias efetivamente simulados no pulso. */
+  dias: number;
+  /** Base monetária atual (dinheiroTotalEconomia) no início do pulso. */
+  baseAnt: number;
+  /** Base monetária atual (dinheiroTotalEconomia) no fim do pulso. */
+  base: number;
+  /** Variação percentual da base atual no pulso (null se baseAnt <= 0). */
+  basePct: number | null;
+  /** Base monetária completa no início do pulso. */
+  baseCompletaAnt: number;
+  /** Base monetária completa no fim do pulso. */
+  baseCompleta: number;
+  /** Variação percentual da base completa no pulso (null se baseCompletaAnt <= 0). */
+  baseCompletaPct: number | null;
+  /** Crédito novo liberado de reservaBanco (líquido de estornos imediatos). */
+  creditoNovo: number;
+  /** Principal efetivamente devolvido ao banco. */
+  amortizado: number;
+  /** Dívida baixada por calote sem pagamento. */
+  baixadoCalote: number;
+  /** Juros capitalizados nas dívidas bancárias das empresas. */
+  jurosCapitalizados: number;
+  /** Parcela dos juros capitalizados das empresas efetivamente paga. */
+  jurosPagos: number;
+  /** Déficit público monetizado no orçamento mensal. */
+  deficitMonetizado: number;
+  /** Moeda impressa manualmente distribuída nos canais (exclui resgates bancários). */
+  impressaManual: number;
+  /** Resgates bancários ocorridos no pulso. */
+  resgateBanco: number;
+  /** Exportações realizadas no pulso. */
+  exportacoes: number;
+  /** Importações realizadas no pulso. */
+  importacoes: number;
+  /** Rendimento da reserva externa do banco. */
+  rendimentoExterno: number;
+  /** Valor transferido de reservaExternaBanco para reservaBanco. */
+  resgateReservaExterna: number;
+  /** Dinheiro trazido por imigrantes no pulso. */
+  imigrantes: number;
+  /** Patrimônio do banco (patrimonioBancoDe) no fim do pulso. */
+  patrimonioBanco: number;
+  /** Capacidade de empréstimo (capacidadeEmprestimo) no fim do pulso. */
+  capacidadeEmprestimo: number;
+}
+
+/** Livro-razão monetário mensal (somente leitura; zerado a cada 30 dias no fechamento). */
+export interface RazaoMonetario {
+  /** Base monetária atual (dinheiroTotalEconomia) no fechamento anterior. */
+  baseAnt?: number;
+  /** Base monetária completa no fechamento anterior. */
+  baseCompletaAnt?: number;
+  /** Total acumulado em impressaoPorCanal no fechamento anterior. */
+  impressaoTotalAnt?: number;
+  /** Total acumulado em totalResgatesBanco no fechamento anterior. */
+  resgatesBancoAnt?: number;
+  /** Crédito novo liberado de reservaBanco (empresas, usina, carros, startups e obras, líquido de estornos imediatos). */
+  creditoNovo: number;
+  /** Principal efetivamente devolvido ao banco (parcelas, carros, liquidações, estatização e sobra de obra). */
+  amortizado: number;
+  /** Dívida baixada por calote sem pagamento (falências/encerramentos e perda na retomada de carros). */
+  baixadoCalote: number;
+  /** Déficit público monetizado no orçamento mensal (moedaImpressaJurosMes). */
+  deficitMonetizado: number;
+  /** Exportações do mês capturadas antes de zerar c.exportMes. */
+  exportacoes: number;
+  /** Importações do mês capturadas antes de zerar c.importMes. */
+  importacoes: number;
+  /** Rendimento mensal da reserva externa do banco. */
+  rendimentoExterno: number;
+  /** Dinheiro trazido por imigrantes (trava anti-extinção) no mês. */
+  imigrantes: number;
+  /** Juros capitalizados nas dívidas bancárias das empresas (emp.dividaBanco += juros). */
+  jurosCapitalizados: number;
+  /** Parcela dos juros capitalizados das empresas efetivamente paga no mês. */
+  jurosPagos: number;
+  /** Valor transferido de reservaExternaBanco para reservaBanco no mês. */
+  resgateReservaExterna: number;
 }
 
 /** Primeiros nomes por sexo (o nome sai do sexo do mob: homem com nome de homem, mulher com nome de mulher). */
@@ -1272,6 +1362,92 @@ export function dinheiroTotalEconomia(estado: EstadoSimulacao): number {
   for (const c of estado.cidadaos) if (c.vivo) total += c.dinheiro + (c.poupanca || 0);
   for (const e of estado.empresas) if (e.ativa) total += Math.max(0, e.caixa);
   return total;
+}
+
+/**
+ * Base monetária completa (somente leitura, para o livro-razão):
+ * pessoas em mãos + poupança + caixa e saldoBanco das empresas ativas + caixaGoverno + depositoTesouro.
+ */
+function dinheiroTotalCompleto(estado: EstadoSimulacao): number {
+  let total = Math.max(0, estado.caixaGoverno || 0) + Math.max(0, estado.depositoTesouro || 0);
+  for (const c of estado.cidadaos) if (c.vivo) total += c.dinheiro + (c.poupanca || 0);
+  for (const e of estado.empresas) if (e.ativa) total += Math.max(0, e.caixa) + Math.max(0, e.saldoBanco || 0);
+  return total;
+}
+
+/** Cria o registro inicial do livro-razão monetário preservando os snapshots atuais (compatível com saves antigos). */
+function criarRazaoMonetario(estado: EstadoSimulacao): RazaoMonetario {
+  return {
+    baseAnt: dinheiroTotalEconomia(estado),
+    baseCompletaAnt: dinheiroTotalCompleto(estado),
+    impressaoTotalAnt: impressoAcumulado(estado),
+    resgatesBancoAnt: estado.totalResgatesBanco ?? 0,
+    creditoNovo: 0,
+    amortizado: 0,
+    baixadoCalote: 0,
+    deficitMonetizado: 0,
+    exportacoes: 0,
+    importacoes: 0,
+    rendimentoExterno: 0,
+    imigrantes: 0,
+    jurosCapitalizados: 0,
+    jurosPagos: 0,
+    resgateReservaExterna: 0,
+  };
+}
+
+/** Retorna (ou inicializa preguiçosamente) o acumulador mensal do livro-razão monetário. */
+function razaoDe(estado: EstadoSimulacao): RazaoMonetario {
+  if (!estado.razaoMonetario) estado.razaoMonetario = criarRazaoMonetario(estado);
+  return estado.razaoMonetario;
+}
+
+/** Limite máximo de linhas mantidas no histórico do livro caixa (evita inchaço de memória e saves). */
+const MAX_LINHAS_LIVRO_CAIXA = 500;
+
+interface FluxosRazaoPulso {
+  creditoNovo: number;
+  amortizado: number;
+  baixadoCalote: number;
+  deficitMonetizado: number;
+  rendimentoExterno: number;
+  imigrantes: number;
+  jurosCapitalizados: number;
+  jurosPagos: number;
+  resgateReservaExterna: number;
+}
+
+/** Acumulador transitório preenchido quando um fechamento mensal (dia % 30 === 0) ocorre dentro de avancarDias. */
+let fluxosMesFechadosNoPulso: FluxosRazaoPulso | null = null;
+
+function zerarFluxosRazaoPulso(): FluxosRazaoPulso {
+  return {
+    creditoNovo: 0,
+    amortizado: 0,
+    baixadoCalote: 0,
+    deficitMonetizado: 0,
+    rendimentoExterno: 0,
+    imigrantes: 0,
+    jurosCapitalizados: 0,
+    jurosPagos: 0,
+    resgateReservaExterna: 0,
+  };
+}
+
+function somarFluxosRazaoPulso(dest: FluxosRazaoPulso, orig: RazaoMonetario): void {
+  dest.creditoNovo += orig.creditoNovo;
+  dest.amortizado += orig.amortizado;
+  dest.baixadoCalote += orig.baixadoCalote;
+  dest.deficitMonetizado += orig.deficitMonetizado;
+  dest.rendimentoExterno += orig.rendimentoExterno;
+  dest.imigrantes += orig.imigrantes;
+  dest.jurosCapitalizados += orig.jurosCapitalizados;
+  dest.jurosPagos += orig.jurosPagos;
+  dest.resgateReservaExterna += orig.resgateReservaExterna;
+}
+
+function arredRazao(v: number): number {
+  return Math.abs(v) < 1e-6 ? 0 : Number(v.toFixed(2));
 }
 
 /** Ferramentas e roupas em dia rendem mais: de 0,9x (barra vazia) a 1,1x (barra cheia). */
@@ -1550,6 +1726,7 @@ function emprestarParaEmpresa(estado: EstadoSimulacao, emp: Empresa, valor: numb
   estado.reservaBanco -= liberado;
   emp.caixa += liberado;
   emp.dividaBanco += liberado;
+  razaoDe(estado).creditoNovo += liberado;
   return liberado;
 }
 
@@ -1567,6 +1744,7 @@ function receberPagamentoEmprestimo(estado: EstadoSimulacao, totalPago: number, 
     estado.reservaBanco += totalPago;
   }
   estado.jurosRecebidosBancoCiclo = (estado.jurosRecebidosBancoCiclo ?? 0) + jurosPago;
+  if (principalPago > 0) razaoDe(estado).amortizado += principalPago;
 }
 
 function depositarFaturamentoEmpresa(estado: EstadoSimulacao, emp: Empresa): number {
@@ -1591,6 +1769,7 @@ function sacarSaldoEmpresa(estado: EstadoSimulacao, emp: Empresa, valor: number)
     const ext = Math.min(pedido - estado.reservaBanco, estado.reservaExternaBanco ?? 0);
     estado.reservaExternaBanco = (estado.reservaExternaBanco ?? 0) - ext;
     estado.reservaBanco += ext;
+    if (ext > 0) razaoDe(estado).resgateReservaExterna += ext;
   }
   const pago = Math.max(0, Math.min(pedido, estado.reservaBanco));
   if (pago <= 0) return 0;
@@ -1661,6 +1840,7 @@ function sacarPoupanca(estado: EstadoSimulacao, c: Cidadao, valor: number): numb
     const resgateExt = Math.min(pedido - estado.reservaBanco, estado.reservaExternaBanco ?? 0);
     estado.reservaExternaBanco = (estado.reservaExternaBanco ?? 0) - resgateExt;
     estado.reservaBanco += resgateExt;
+    if (resgateExt > 0) razaoDe(estado).resgateReservaExterna += resgateExt;
   }
   const pago = Math.max(0, Math.min(pedido, estado.reservaBanco));
   if (pago < pedido && estado.dia - estado.ultimoDiaCorridaBancaria >= 15) {
@@ -3102,6 +3282,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   planejarOrcamentoFamilias(estado, estado.cidadaos, estado.precoMedioComida);
   atualizarEstradas(estado, true);
   if (opcoes.regrasAjustes) estado.regrasAjustes = opcoes.regrasAjustes;
+  estado.razaoMonetario = criarRazaoMonetario(estado);
   estado.sementeSorteio = estadoAleatorio();
   return estado;
 }
@@ -3265,20 +3446,25 @@ function removerDeEmpresaSeAplicavel(
           sucessor.salarioMensal = emp.proLabore;
           sucessor.ultimaAcao = `Assumiu comando de ${emp.nome} (${motivo})`;
         } else {
+          if (emp.dividaBanco > 0) razaoDe(estado).baixadoCalote += emp.dividaBanco;
           emp.ativa = false;
         }
       } else {
         sacarSaldoEmpresa(estado, emp, emp.saldoBanco || 0);
+        let pagBancoRazao = 0;
         if (emp.caixa > 0) {
           if (emp.dividaBanco > 0) {
             const pagBanco = Math.min(emp.caixa, emp.dividaBanco);
             estado.reservaBanco += pagBanco;
             emp.caixa -= pagBanco;
+            pagBancoRazao = pagBanco;
           }
           c.dinheiro += emp.caixa;
           c.totalGanho += emp.caixa;
           emp.caixa = 0;
         }
+        if (pagBancoRazao > 0) razaoDe(estado).amortizado += pagBancoRazao;
+        if (emp.dividaBanco > pagBancoRazao) razaoDe(estado).baixadoCalote += emp.dividaBanco - pagBancoRazao;
         contarFechamento(estado, 'dono_saiu_ou_morreu');
         emp.ativa = false;
       }
@@ -3664,8 +3850,10 @@ function executarMercadoBancario(
         bancoEmp.funcionariosIds = [];
       }
       if ((estado.reservaExternaBanco ?? 0) > 0) {
-        estado.reservaBanco += Math.max(0, estado.reservaExternaBanco ?? 0);
+        const resgLiq = Math.max(0, estado.reservaExternaBanco ?? 0);
+        estado.reservaBanco += resgLiq;
         estado.reservaExternaBanco = 0;
+        razaoDe(estado).resgateReservaExterna += resgLiq;
       }
       const creditoPos = estado.empresas.reduce((acc, e) => acc + (e.ativa ? e.dividaBanco : 0), 0) + creditoCarros(estado);
       const patrimonioPos = estado.reservaBanco + creditoPos - estado.depositosBanco;
@@ -5885,6 +6073,9 @@ function encerrarEmpresaFiscal(
   sacarSaldoEmpresa(estado, emp, emp.saldoBanco || 0);
   const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
   estado.reservaBanco += pagoBanco;
+  const caloteFiscal = Math.max(0, emp.dividaBanco - pagoBanco);
+  if (pagoBanco > 0) razaoDe(estado).amortizado += pagoBanco;
+  if (caloteFiscal > 0) razaoDe(estado).baixadoCalote += caloteFiscal;
   const sobra = Math.max(0, emp.caixa - pagoBanco);
   const dono = porId.get(emp.donoId);
   if (dono && sobraParaDono && sobra > 0) {
@@ -6004,6 +6195,9 @@ export function falirSeguradora(
     sacarSaldoEmpresa(estado, seg, seg.saldoBanco || 0);
     const pagoBanco = Math.min(Math.max(0, seg.caixa), seg.dividaBanco);
     estado.reservaBanco += pagoBanco;
+    const caloteSeg = Math.max(0, seg.dividaBanco - pagoBanco);
+    if (pagoBanco > 0) razaoDe(estado).amortizado += pagoBanco;
+    if (caloteSeg > 0) razaoDe(estado).baixadoCalote += caloteSeg;
     const sobra = Math.max(0, seg.caixa - pagoBanco);
     const dono = vivosById.get(seg.donoId);
     if (dono && sobra > 0) {
@@ -6859,6 +7053,11 @@ function estatizarMutavel(estado: EstadoSimulacao, emp: Empresa, indenizacaoPct:
   const indenizacao = (emp.valorMercado * indenizacaoPct) / 100;
   estado.caixaGoverno -= custo;
   estado.reservaBanco += emp.dividaBanco;
+  if (emp.dividaBanco > 0) {
+    const rm = { ...razaoDe(estado) };
+    rm.amortizado += emp.dividaBanco;
+    estado.razaoMonetario = rm;
+  }
   emp.dividaBanco = 0;
   if (dono) {
     dono.dinheiro += indenizacao;
@@ -7256,6 +7455,7 @@ function abandonarObra(estado: EstadoSimulacao, emp: Empresa, motivo: string): v
     emp.caixa -= devolver;
     emp.dividaBanco -= devolver;
     estado.reservaBanco += devolver;
+    razaoDe(estado).amortizado += devolver;
   }
   emp.obra = null;
 }
@@ -7279,6 +7479,8 @@ function pagarDaObra(estado: EstadoSimulacao, emp: Empresa, obra: ObraCapital, v
       emp.dividaBanco -= devolve;
       estado.reservaBanco += devolve;
       obra.financiadoBanco -= devolve;
+      // Estorno imediato no mesmo passo: desfaz o crédito novo recém-contabilizado em emprestarParaEmpresa
+      if (devolve > 0) razaoDe(estado).creditoNovo -= devolve;
       return false;
     }
     emp.caixa -= obtido;
@@ -7454,6 +7656,8 @@ function executarCapital(estado: EstadoSimulacao, vivos: Cidadao[]): void {
             emp.caixa -= liberado;
             emp.dividaBanco -= liberado;
             estado.reservaBanco += liberado;
+            // Estorno imediato no mesmo passo: desfaz o crédito novo recém-contabilizado em emprestarParaEmpresa
+            if (liberado > 0) razaoDe(estado).creditoNovo -= liberado;
             liberado = -1;
           }
         }
@@ -8898,6 +9102,7 @@ function abrirUsina(estado: EstadoSimulacao, dono: Cidadao, capital: number, cre
   if (credito > 0) {
     estado.reservaBanco -= credito;
     u.dividaBanco += credito;
+    razaoDe(estado).creditoNovo += credito;
   }
   // a obra da usina consome quase todo o capital: o caixa que sobra é o de giro
   const obra = R.energia.custoUsinaRef * R.energia.obraSobreCusto;
@@ -9274,6 +9479,8 @@ function atualizarCarrosMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice
         // o banco retoma o carro e vende para fora por metade do valor; o resto é perda do banco
         const recuperado = Math.min(f.saldo, c.carro.valor * 0.5 * Math.max(0, 1 - (estado.dia - c.carro.dia) / (R.transporte.carro.vidaAnos * 365)));
         estado.reservaBanco += recuperado;
+        if (recuperado > 0) razaoDe(estado).amortizado += recuperado;
+        if (f.saldo > recuperado) razaoDe(estado).baixadoCalote += f.saldo - recuperado;
         c.financCarro = null;
         c.carro = null;
         st.retomadosMes += 1;
@@ -9363,6 +9570,7 @@ function atualizarCarrosMensal(estado: EstadoSimulacao, vivos: Cidadao[], indice
       if (c.dinheiro < entrada) continue;
       c.dinheiro -= entrada;
       estado.reservaBanco -= credito;
+      if (credito > 0) razaoDe(estado).creditoNovo += credito;
       c.financCarro = { saldo: credito, parcela, atraso: 0 };
       financiados++;
       saldo += credito;
@@ -9448,6 +9656,10 @@ function atualizarComercioMensal(estado: EstadoSimulacao): void {
     const ref = R.comercioExterior.precoMundialInicial[b] * c.indiceMundial;
     c.precoMundial[b] = Number(limitar(c.precoMundial[b] * (1 + inflMundialMes + (aleatorio() - 0.5) * R.comercioExterior.variacaoPrecoMundialMes), ref * R.comercioExterior.precoMundialMinSobreRef, ref * R.comercioExterior.precoMundialMaxSobreRef).toFixed(3));
   }
+  // Captura exportações e importações do mês antes de zerar os acumuladores
+  const rmComercio = razaoDe(estado);
+  rmComercio.exportacoes += c.exportMes;
+  rmComercio.importacoes += c.importMes;
   c.exportUltimoMes = c.exportMes;
   c.importUltimoMes = c.importMes;
   c.tarifaUltimoMes = c.tarifaMes;
@@ -9642,6 +9854,8 @@ function executarUmDiaMutavel(
   registrarPontoHistorico: boolean,
   nomesUsados: Set<string>
 ): void {
+  // Garante snapshots iniciais do livro-razão antes das mutações do dia (inclusive para saves antigos)
+  if (!estado.razaoMonetario) estado.razaoMonetario = criarRazaoMonetario(estado);
   estado.dia += 1;
   virarAnoImpostometro(estado);
   estado.rotasComerciais = [];
@@ -11745,11 +11959,13 @@ function executarUmDiaMutavel(
           const pagoBanco = Math.min(emp.caixa, emp.dividaBanco);
           estado.reservaBanco += pagoBanco;
           emp.dividaBanco -= pagoBanco;
+          if (pagoBanco > 0) razaoDe(estado).amortizado += pagoBanco;
           const sobra = emp.caixa - pagoBanco;
           dono.dinheiro += sobra;
           dono.totalGanho += sobra;
           emp.caixa = 0;
         }
+        if (emp.dividaBanco > 0) razaoDe(estado).baixadoCalote += emp.dividaBanco;
         emp.dividaBanco = 0;
         const salDonoAntes = dono.salarioMensal;
         dono.empresaId = null;
@@ -11901,6 +12117,7 @@ function executarUmDiaMutavel(
       estado.dividaPublica += emitido;
       dividaEmitidaMes = emitido;
       moedaImpressaJurosMes = monetizado;
+      if (monetizado > 0) razaoDe(estado).deficitMonetizado += monetizado;
     }
     if (jurosDividaMes > 0) {
       const bancoDivida = estado.empresas.find((e) => e.ativa && e.setor === 'banco');
@@ -12166,11 +12383,13 @@ function executarUmDiaMutavel(
         // Juro de mercado (definido mensalmente pela oferta e procura de crédito)
         const juros = emp.dividaBanco * estado.jurosEmprestimoMes;
         emp.dividaBanco += juros;
+        if (juros > 0) razaoDe(estado).jurosCapitalizados += juros;
         if (emp.caixa >= juros * 1.2) {
           const amort = Math.min(emp.dividaBanco, Math.max(juros, emp.caixa * 0.22));
           emp.caixa -= amort;
           emp.dividaBanco = Math.max(0, emp.dividaBanco - amort);
           receberPagamentoEmprestimo(estado, amort, juros);
+          if (juros > 0) razaoDe(estado).jurosPagos += Math.min(amort, juros);
           emp.mesesSemPagarJuros = 0;
         } else {
           emp.ciclosPrejuizo += 1;
@@ -12228,6 +12447,7 @@ function executarUmDiaMutavel(
           estado.reservaExternaBanco = Math.min(tetoReservaExt, saldoExterno + sobraExterna);
         }
         estado.rendimentoExternoBancoMes = Number(rendExterno.toFixed(2));
+        if (rendExterno > 0) razaoDe(estado).rendimentoExterno += rendExterno;
       } else if (emp.setor === 'banco') {
         estado.rendimentoExternoBancoMes = 0;
       }
@@ -12413,6 +12633,10 @@ function executarUmDiaMutavel(
           estado.reservaBanco += cobradoDono;
           dono.dinheiro -= cobradoDono;
         }
+        const pagoFal = caixaParaBanco + cobradoDono;
+        const caloteFal = Math.max(0, saldoDevedor - cobradoDono);
+        if (pagoFal > 0) razaoDe(estado).amortizado += pagoFal;
+        if (caloteFal > 0) razaoDe(estado).baixadoCalote += caloteFal;
         emp.dividaBanco = 0;
         {
           // falido perde o padrão, mas não vai para a barraca: fica no máximo com uma cabana de madeira
@@ -12484,6 +12708,9 @@ function executarUmDiaMutavel(
         estado.falencias += 1;
         const pagoBanco = Math.min(Math.max(0, emp.caixa), emp.dividaBanco);
         estado.reservaBanco += pagoBanco;
+        const caloteZumbi = Math.max(0, emp.dividaBanco - pagoBanco);
+        if (pagoBanco > 0) razaoDe(estado).amortizado += pagoBanco;
+        if (caloteZumbi > 0) razaoDe(estado).baixadoCalote += caloteZumbi;
         const sobra = Math.max(0, emp.caixa - pagoBanco);
         dono.dinheiro += sobra;
         dono.totalGanho += sobra;
@@ -13273,6 +13500,7 @@ function executarUmDiaMutavel(
             emprestimo = necessario;
             // O banco libera o dinheiro do cofre (o crédito vira dívida registrada na nova empresa)
             estado.reservaBanco -= emprestimo;
+            if (emprestimo > 0) razaoDe(estado).creditoNovo += emprestimo;
           }
         }
 
@@ -13390,10 +13618,12 @@ function executarUmDiaMutavel(
                         estado.reservaBanco += pagDiv;
                         antiga.dividaBanco -= pagDiv;
                         antiga.caixa -= pagDiv;
+                        razaoDe(estado).amortizado += pagDiv;
                       }
                       maisRico.dinheiro += antiga.caixa;
                       antiga.caixa = 0;
                     }
+                    if (antiga.dividaBanco > 0) razaoDe(estado).baixadoCalote += antiga.dividaBanco;
                     antiga.ativa = false;
                   }
                 } else {
@@ -13859,6 +14089,9 @@ function executarUmDiaMutavel(
           // Empresa fecha: o caixa paga o banco primeiro (só até a dívida); o resto entra no espólio
           const pagoBanco = Math.min(Math.max(0, empOwned.caixa), empOwned.dividaBanco);
           estado.reservaBanco += pagoBanco;
+          const caloteMorte = Math.max(0, empOwned.dividaBanco - pagoBanco);
+          if (pagoBanco > 0) razaoDe(estado).amortizado += pagoBanco;
+          if (caloteMorte > 0) razaoDe(estado).baixadoCalote += caloteMorte;
           espolio += Math.max(0, empOwned.caixa - pagoBanco);
           empOwned.caixa = 0;
           empOwned.dividaBanco = 0;
@@ -14118,6 +14351,7 @@ function executarUmDiaMutavel(
       aplicarAjusteExpectativaSaude(estado, imig);
       imig.ultimaAcao = 'Chegou de barco (Imigração anti-extinção)';
       estado.cidadaos.push(imig);
+      razaoDe(estado).imigrantes += Math.max(0, imig.dinheiro);
       vivosCount += 1;
     }
     estado.ultimoDiaImigracao = estado.dia;
@@ -14260,6 +14494,49 @@ function executarUmDiaMutavel(
     console.log(
       `[Dia ${estado.dia}] comida=$${estado.precoMedioComida.toFixed(2)} (${pctComida.toFixed(1)}% sal) | abertas=${abertasMes} falidas=${falidasMes} | selic=${estado.selicAnualPct.toFixed(2)}% infl=${estado.inflacaoCurtaPct.toFixed(1)}% | setores: ${setoresStr || 'nenhum'}`
     );
+
+    // Livro-razão monetário mensal (somente leitura): imprime 1 linha e zera os acumuladores do mês
+    const rm = razaoDe(estado);
+    const baseAtual = dinheiroTotalEconomia(estado);
+    const baseCompleta = dinheiroTotalCompleto(estado);
+    const fmtPct = (atual: number, ant: number | undefined): string => {
+      if (ant === undefined || ant <= 0) return 'n/d';
+      const pct = ((atual - ant) / ant) * 100;
+      return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    };
+    const fmtUsd = (v: number): string => `$${Math.round(v)}`;
+    const totalCanais = impressoAcumulado(estado);
+    const totalResg = estado.totalResgatesBanco ?? 0;
+    const resgateBancoMes = Math.max(0, totalResg - (rm.resgatesBancoAnt ?? 0));
+    // impressaoPorCanal.credito inclui resgates bancários; descontamos para isolar a impressão manual distribuída no mês
+    const impressaManualMes = Math.max(0, totalCanais - (rm.impressaoTotalAnt ?? 0) - resgateBancoMes);
+    const patrBanco = patrimonioBancoDe(estado);
+    const capEmprestimo = capacidadeEmprestimo(estado);
+    console.log(
+      `[Razão Dia ${estado.dia}] base=${fmtUsd(baseAtual)} (${fmtPct(baseAtual, rm.baseAnt)} no mês) | base completa=${fmtUsd(baseCompleta)} (${fmtPct(baseCompleta, rm.baseCompletaAnt)} no mês) | crédito novo=${fmtUsd(rm.creditoNovo)}, amortizado=${fmtUsd(rm.amortizado)}, baixado por calote=${fmtUsd(rm.baixadoCalote)} | juros cap=${fmtUsd(rm.jurosCapitalizados)} (pagos=${fmtUsd(rm.jurosPagos)}) | impressão: déficit monetizado=${fmtUsd(rm.deficitMonetizado)}, impressa manual=${fmtUsd(impressaManualMes)}, resgate bancário=${fmtUsd(resgateBancoMes)} | exportações=${fmtUsd(rm.exportacoes)}, importações=${fmtUsd(rm.importacoes)} | rendimento externo banco=${fmtUsd(rm.rendimentoExterno)} | resgate reserva externa=${fmtUsd(rm.resgateReservaExterna)} | imigrantes=${fmtUsd(rm.imigrantes)} | banco: patrimônio=${fmtUsd(patrBanco)}, cap. empréstimo=${fmtUsd(capEmprestimo)}`
+    );
+    // Preserva os fluxos do mês no acumulador do pulso antes de zerar o livro-razão mensal
+    if (fluxosMesFechadosNoPulso) {
+      somarFluxosRazaoPulso(fluxosMesFechadosNoPulso, rm);
+    }
+    // Zera os acumuladores do mês e guarda os novos snapshots para o próximo fechamento
+    estado.razaoMonetario = {
+      baseAnt: baseAtual,
+      baseCompletaAnt: baseCompleta,
+      impressaoTotalAnt: totalCanais,
+      resgatesBancoAnt: totalResg,
+      creditoNovo: 0,
+      amortizado: 0,
+      baixadoCalote: 0,
+      deficitMonetizado: 0,
+      exportacoes: 0,
+      importacoes: 0,
+      rendimentoExterno: 0,
+      imigrantes: 0,
+      jurosCapitalizados: 0,
+      jurosPagos: 0,
+      resgateReservaExterna: 0,
+    };
   }
 
   if (registrarPontoHistorico) {
@@ -14432,6 +14709,8 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
     rotasComerciais: [...estadoAtual.rotasComerciais],
     historico: [...estadoAtual.historico],
     logs: [...estadoAtual.logs],
+    razaoMonetario: estadoAtual.razaoMonetario ? { ...estadoAtual.razaoMonetario } : undefined,
+    livroCaixa: estadoAtual.livroCaixa ? [...estadoAtual.livroCaixa] : undefined,
   };
 
   // O deslocamento sempre conta: não existe mais o botão para desligar
@@ -14442,11 +14721,72 @@ export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number
   const nomesUsados = new Set(estado.cidadaos.map((x) => x.nome));
   const stepSample = dias <= 7 ? 1 : dias <= 30 ? 5 : 30;
 
-  for (let i = 1; i <= dias; i++) {
-    const registrar = i === dias || i % stepSample === 0;
-    executarUmDiaMutavel(estado, registrar, nomesUsados);
-    if (estado.cidadaos.every((c) => !c.vivo)) break;
+  // Snapshots iniciais do pulso para o livro caixa (somente leitura)
+  const diaInicioPulso = estado.dia + 1;
+  const baseIniPulso = dinheiroTotalEconomia(estado);
+  const baseCompIniPulso = dinheiroTotalCompleto(estado);
+  const canaisIniPulso = impressoAcumulado(estado);
+  const resgIniPulso = estado.totalResgatesBanco ?? 0;
+  const expIniPulso = estado.comercio?.exportAcumulado ?? 0;
+  const impIniPulso = estado.comercio?.importAcumulado ?? 0;
+  const rmIniPulso = { ...razaoDe(estado) };
+  const fechadosNoPulso = zerarFluxosRazaoPulso();
+  const hookAnterior = fluxosMesFechadosNoPulso;
+  fluxosMesFechadosNoPulso = fechadosNoPulso;
+
+  try {
+    for (let i = 1; i <= dias; i++) {
+      const registrar = i === dias || i % stepSample === 0;
+      executarUmDiaMutavel(estado, registrar, nomesUsados);
+      if (estado.cidadaos.every((c) => !c.vivo)) break;
+    }
+  } finally {
+    fluxosMesFechadosNoPulso = hookAnterior;
   }
+
+  // Registra uma linha no livro caixa correspondente ao dia ou pulso efetivamente simulado
+  if (estado.dia >= diaInicioPulso) {
+    const rmFimPulso = razaoDe(estado);
+    const baseFimPulso = dinheiroTotalEconomia(estado);
+    const baseCompFimPulso = dinheiroTotalCompleto(estado);
+    const resgateBancoPulso = Math.max(0, (estado.totalResgatesBanco ?? 0) - resgIniPulso);
+    const impressaManualPulso = Math.max(0, impressoAcumulado(estado) - canaisIniPulso - resgateBancoPulso);
+    const exportPulso = Math.max(0, (estado.comercio?.exportAcumulado ?? 0) - expIniPulso);
+    const importPulso = Math.max(0, (estado.comercio?.importAcumulado ?? 0) - impIniPulso);
+    const linha: LinhaLivroCaixa = {
+      diaInicio: diaInicioPulso,
+      diaFim: estado.dia,
+      dias: estado.dia - diaInicioPulso + 1,
+      baseAnt: arredRazao(baseIniPulso),
+      base: arredRazao(baseFimPulso),
+      basePct: baseIniPulso > 0 ? Number((((baseFimPulso - baseIniPulso) / baseIniPulso) * 100).toFixed(2)) : null,
+      baseCompletaAnt: arredRazao(baseCompIniPulso),
+      baseCompleta: arredRazao(baseCompFimPulso),
+      baseCompletaPct:
+        baseCompIniPulso > 0 ? Number((((baseCompFimPulso - baseCompIniPulso) / baseCompIniPulso) * 100).toFixed(2)) : null,
+      creditoNovo: arredRazao(fechadosNoPulso.creditoNovo + rmFimPulso.creditoNovo - rmIniPulso.creditoNovo),
+      amortizado: arredRazao(fechadosNoPulso.amortizado + rmFimPulso.amortizado - rmIniPulso.amortizado),
+      baixadoCalote: arredRazao(fechadosNoPulso.baixadoCalote + rmFimPulso.baixadoCalote - rmIniPulso.baixadoCalote),
+      jurosCapitalizados: arredRazao(fechadosNoPulso.jurosCapitalizados + rmFimPulso.jurosCapitalizados - rmIniPulso.jurosCapitalizados),
+      jurosPagos: arredRazao(fechadosNoPulso.jurosPagos + rmFimPulso.jurosPagos - rmIniPulso.jurosPagos),
+      deficitMonetizado: arredRazao(fechadosNoPulso.deficitMonetizado + rmFimPulso.deficitMonetizado - rmIniPulso.deficitMonetizado),
+      impressaManual: arredRazao(impressaManualPulso),
+      resgateBanco: arredRazao(resgateBancoPulso),
+      exportacoes: arredRazao(exportPulso),
+      importacoes: arredRazao(importPulso),
+      rendimentoExterno: arredRazao(fechadosNoPulso.rendimentoExterno + rmFimPulso.rendimentoExterno - rmIniPulso.rendimentoExterno),
+      resgateReservaExterna: arredRazao(
+        fechadosNoPulso.resgateReservaExterna + rmFimPulso.resgateReservaExterna - rmIniPulso.resgateReservaExterna
+      ),
+      imigrantes: arredRazao(fechadosNoPulso.imigrantes + rmFimPulso.imigrantes - rmIniPulso.imigrantes),
+      patrimonioBanco: arredRazao(patrimonioBancoDe(estado)),
+      capacidadeEmprestimo: arredRazao(capacidadeEmprestimo(estado)),
+    };
+    const lista = estado.livroCaixa ?? [];
+    lista.push(linha);
+    estado.livroCaixa = lista.length > MAX_LINHAS_LIVRO_CAIXA ? lista.slice(-MAX_LINHAS_LIVRO_CAIXA) : lista;
+  }
+
   estado.sementeSorteio = estadoAleatorio();
 
   return estado;
