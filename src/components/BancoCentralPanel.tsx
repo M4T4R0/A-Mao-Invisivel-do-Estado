@@ -56,7 +56,7 @@ function posicaoDaSelic(selic: number): number {
 
 /** Banco Central: taxa Selic e meta de inflação. */
 export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, onChange }) => {
-  const modo = estado.modoCopom ?? 'automatico';
+  const modo = estado.modoCopom ?? 'livre';
   const selic = estado.selicAnualPct ?? 7.5;
   const meta = estado.metaInflacaoPct ?? 3;
   const ritmo = estado.ritmoMonetario ?? 'jogo';
@@ -84,7 +84,9 @@ export const BancoCentralPanel: React.FC<BancoCentralPanelProps> = ({ estado, on
         <span className="font-mono-tabular text-xs text-slate-300">
           {modo === 'automatico'
             ? `próxima reunião em ${Math.max(0, intervaloCopom - (estado.dia - (estado.ultimoDiaCopom || 0)))}d`
-            : 'Selic fixada por você'}
+            : modo === 'livre'
+              ? 'juro livre (mercado)'
+              : 'Selic fixada por você'}
         </span>
       </div>
 

@@ -907,13 +907,13 @@ export interface EstadoSimulacao {
   casaisStats?: CasaisStats;
   totalCasamentos?: number;
   totalDivorcios?: number;
-  /** Saúde individual ligada: doenças, surtos e tratamento (padrão: desligada). */
+  /** Saúde individual ligada: doenças, surtos e tratamento (padrão: ligada). */
   saudeIndividual?: boolean;
   saudeStats?: SaudeStats;
   totalCasosDoenca?: number;
   mortesPorDoenca?: number;
   diaUltimoSurto?: number;
-  /** Crime e segurança ligados (padrão: desligado). */
+  /** Crime e segurança ligados (padrão: ligado). */
   crimeSeguranca?: boolean;
   /** 0 a 100: orçamento da polícia (100% = 2% do PIB). */
   policiaPct?: number;
@@ -2671,9 +2671,13 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     empresas,
     nextId,
     nextEmpresaId,
-    // Deslocamento sempre conta (a distância custa tempo e dinheiro) e os casais vêm ligados por padrão
+    // Deslocamento sempre conta (a distância custa tempo e dinheiro); casais, saúde e crime vêm ligados por padrão
     custoDeslocamento: true,
     casamentos: true,
+    saudeIndividual: true,
+    crimeSeguranca: true,
+    policiaPct: 0,
+    rigorPenal: 'media',
     mortesPorFome: 0,
     mortesPorVelhice: 0,
     nascimentos: 0,
@@ -2709,7 +2713,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
     jurosEmprestimoMes: R.banco.jurosEmprestimoInicialMes,
     jurosPoupancaMes: R.banco.jurosEmprestimoInicialMes * 0.5,
     selicAnualPct: R.banco.selicInicialPct,
-    modoCopom: 'automatico',
+    modoCopom: 'livre',
     metaInflacaoPct: R.banco.metaInflacaoPadraoPct,
     inflacao12mPct: 0,
     precosMensais: [],
@@ -14020,7 +14024,7 @@ export function alterarPoliticaMonetaria(
   campos: Partial<Pick<EstadoSimulacao, 'modoCopom' | 'selicAnualPct' | 'metaInflacaoPct' | 'ritmoMonetario' | 'resgateBancario'>>
 ): EstadoSimulacao {
   const ritmoMonetario = campos.ritmoMonetario ?? estadoAtual.ritmoMonetario ?? 'jogo';
-  const modoCopom = campos.modoCopom ?? estadoAtual.modoCopom ?? 'automatico';
+  const modoCopom = campos.modoCopom ?? estadoAtual.modoCopom ?? 'livre';
   const selicAnualPct = Number(
     limitar(campos.selicAnualPct ?? estadoAtual.selicAnualPct ?? R.banco.selicInicialPct, R.banco.selicMinPct, R.banco.selicMaxPct).toFixed(2)
   );
