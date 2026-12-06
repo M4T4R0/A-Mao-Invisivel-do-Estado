@@ -4194,7 +4194,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         (h.predio ? h.moradoresIds.length < h.capacidade : h.paraAlugar && h.moradoresIds.length === 0)
     );
     if (opcoes.length === 0) return undefined;
-    const casasAvulsas = opcoes.filter((h) => !h.predio && cabe(h, 4));
+    const casasAvulsas = opcoes.filter((h) => !h.predio && cabe(h, 2));
     const lista = casasAvulsas.length > 0 ? casasAvulsas : opcoes;
     return lista.sort((a, b) => a.aluguel - b.aluguel)[0];
   };
