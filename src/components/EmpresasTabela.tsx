@@ -179,10 +179,14 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
             </tr>
           </thead>
           <tbody>
-            {linhas.map((e) => {
-              const st = status(e);
-              return (
-                <tr key={e.id} className={`border-t border-slate-800/80 hover:bg-slate-800/40 ${e.ativa ? '' : 'opacity-60'}`}>
+            {(() => {
+              const vistos = new Set<number>();
+              return linhas.map((e, idx) => {
+                const dup = vistos.has(e.id);
+                vistos.add(e.id);
+                const st = status(e);
+                return (
+                <tr key={dup ? `${e.id}-dup-${idx}` : e.id} className={`border-t border-slate-800/80 hover:bg-slate-800/40 ${e.ativa ? '' : 'opacity-60'}`}>
                   <td className="whitespace-nowrap px-2 py-1.5">
                     {e.ativa ? (
                       <button
@@ -217,8 +221,9 @@ export const EmpresasTabela: React.FC<Props> = ({ empresas, cidadaos, onAbrirEmp
                   <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{e.precoFator.toFixed(2)}×</td>
                   <td className={`whitespace-nowrap px-2 py-1.5 ${st.cls}`}>{st.txt}</td>
                 </tr>
-              );
-            })}
+                );
+              });
+            })()}
             {linhas.length === 0 && (
               <tr>
                 <td colSpan={13} className="px-2 py-6 text-center text-slate-500">

@@ -243,6 +243,30 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     estado.estradas = undefined;
     atualizarEstradas(estado, true);
   }
+
+  // Corrige saves antigos que possam ter empresas com IDs repetidos (ex.: Bar do Porto e Transportadora com o mesmo id)
+  {
+    const vistos = new Set<number>();
+    let maxId = estado.empresas.reduce((m, e) => Math.max(m, e.id), 0);
+    let proxId = Math.max(estado.nextEmpresaId || 1, maxId + 1);
+    const porIdCidadao = new Map(estado.cidadaos.map((c) => [c.id, c]));
+    for (const emp of estado.empresas) {
+      if (vistos.has(emp.id)) {
+        const antigoId = emp.id;
+        const novoId = proxId++;
+        emp.id = novoId;
+        const dono = porIdCidadao.get(emp.donoId);
+        if (dono && dono.empresaId === antigoId) dono.empresaId = novoId;
+        for (const fid of emp.funcionariosIds) {
+          const func = porIdCidadao.get(fid);
+          if (func && func.empresaId === antigoId) func.empresaId = novoId;
+        }
+      }
+      vistos.add(emp.id);
+    }
+    estado.nextEmpresaId = Math.max(estado.nextEmpresaId || 1, proxId);
+  }
+
   return estado;
 }
 

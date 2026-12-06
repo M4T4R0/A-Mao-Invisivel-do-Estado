@@ -337,7 +337,7 @@ export interface Regras {
     importacaoAutomatica: {
       cambioLimite: number;
       setoresElo2: number;
-      bensPorSetor: Mapa<number>;
+      bensPorSetor: Mapa<string, number>;
       priorizarImportacao: number;
     };
   };

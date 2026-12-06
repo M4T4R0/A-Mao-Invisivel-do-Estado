@@ -63,7 +63,8 @@ export type CargoCidadao =
   | 'Gerente'
   | 'Dono / CEO'
   | 'Político'
-  | 'Servidor Público';
+  | 'Servidor Público'
+  | 'Motorista';
 
 export type ModoProgramaSocial = 'desligado' | 'focalizado' | 'rbu';
 
@@ -2895,7 +2896,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       donoTransp.dinheiro += capTransp;
       donoTransp.dinheiro -= capTransp;
       const empTransp = criarEmpresaBase(
-        nextEmpresaId++,
+        estado.nextEmpresaId++,
         donoTransp,
         'transportadora',
         capTransp,
@@ -2920,6 +2921,10 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
         empTransp.motoristasIds.push(motoristaCandidato.id);
         empTransp.funcionariosIds.push(motoristaCandidato.id);
         motoristaCandidato.ultimaAcao = `Contratado por ${empTransp.nome} como motorista de ônibus ($${empTransp.salarioBase}/mês)`;
+      }
+      estado.diagNextEmpresaIdMes = estado.nextEmpresaId;
+      if (estado.historico[0]) {
+        estado.historico[0].empresasAtivas = estado.empresas.filter((e) => e.ativa).length;
       }
       adicionarLog(estado, 'demografia', `Dia 0: Transportadora ${empTransp.nome} criada com 1 ônibus.`);
     }
