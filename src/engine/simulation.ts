@@ -264,6 +264,8 @@ export interface Empresa {
   vigilanciaAtiva?: boolean;
   /** Última mensalidade do contrato de ronda paga à Vigilância Privada. */
   vigilanciaTaxaMes?: number;
+  /** Último dia em que o contrato mensal de ronda foi cobrado. */
+  vigilanciaPagoDia?: number;
 }
 
 /** Estoque da empresa compradora onde a carga entra quando chega. */
@@ -502,6 +504,8 @@ export interface Casa {
   publica?: 'prefeitura' | 'hospital' | 'delegacia';
   /** Taxa de vigilância de rua mensal paga pelos moradores à Vigilância Privada. */
   vigilanciaAtiva?: boolean;
+  /** Último dia em que a taxa mensal de vigilância de rua foi cobrada. */
+  vigilanciaPagoDia?: number;
 }
 
 export type PeriodoDia = 'manha' | 'tarde' | 'noite';
@@ -581,6 +585,8 @@ export interface Cidadao {
   doenca?: Doenca;
   imuneAteDia?: number;
   morteDoencaPendente?: boolean;
+  /** Último dia coberto pelo plano/seguro saúde barato da Clínica e Farmácia. */
+  planoSaudeAteDia?: number;
   /** Casamento: cônjuge atual, dia do casamento, viuvez e separação recentes. */
   conjugeId?: number | null;
   diaCasamento?: number;
@@ -1159,7 +1165,7 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   jornal: ['Gazeta da Ilha', 'Jornal do Povo', 'Diário Econômico', 'Correio da Ilha', 'Folha Livre'],
   radio: ['Rádio da Ilha', 'Rádio Voz Livre', 'Difusora', 'Rádio Cidade', 'Ondas da Serra'],
   seguradora: ['Seguradora da Ilha', 'Proteção Real', 'Seguro Forte', 'Garantia Mútua', 'Escudo Seguros'],
-  clinica: ['Clínica Médica', 'Centro Médico', 'Consultório Popular', 'Policlínica', 'Clínica Vida'],
+  clinica: ['Clínica & Farmácia', 'Farmácia & Saúde', 'Clínica Popular', 'Drogaria & Clínica', 'Centro Médico'],
   vigilancia: ['Vigilância Privada', 'Ronda Segura', 'Guarda Patrimonial', 'Sentinela', 'Escolta & Ronda'],
 };
 
@@ -1233,7 +1239,7 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   jornal: 'Jornal · notícias e vendas (entretenimento)',
   radio: 'Rádio · transmissão e anúncios (entretenimento)',
   seguradora: 'Seguradora · seguros contra falência e emergências',
-  clinica: 'Clínica Médica · consultas e saúde privada (serviços)',
+  clinica: 'Clínica e Farmácia · consultas, remédios e plano de saúde (serviços)',
   vigilancia: 'Vigilância Privada · ronda e segurança (serviços)',
 };
 
@@ -2091,9 +2097,9 @@ function perfilSetor(setor: SetorEmpresa | 'porto'): PerfilSetor {
     case 'radio':
       return base({ salario: 205, custoAbertura: Math.round(4.35 * R.lazer.custoObra.radio), profissao: 'comerciante', lugar: 'praca' });
     case 'clinica':
-      return base({ salario: 210, custoAbertura: 155, custoUnitario: 14, profissao: 'artesao', lugar: 'praca' });
+      return base({ salario: 175, custoAbertura: 155, custoUnitario: 10, profissao: 'artesao', lugar: 'praca' });
     case 'vigilancia':
-      return base({ salario: 185, custoAbertura: 120, custoUnitario: 3.5, profissao: 'comerciante', lugar: 'praca' });
+      return base({ salario: 165, custoAbertura: 120, custoUnitario: 3.5, profissao: 'comerciante', lugar: 'praca' });
   }
 }
 
@@ -2635,7 +2641,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       }
     }
 
-    // Clínica Médica privada inicial (atende doentes; seguradora paga indenização de saúde)
+    // Clínica e Farmácia privada inicial: nasce apenas com o dono; contrata conforme a demanda
     const donoClinica =
       cidadaos
         .filter((c) => c.empresaId === null && (c.profissao === 'artesao' || c.profissao === 'comerciante'))
@@ -2643,23 +2649,12 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       cidadaos.find((c) => c.empresaId === null);
     if (donoClinica) {
       const perfilCli = perfilSetor('clinica');
-      const capCli = Math.round((perfilCli.salario * 1.1 + perfilCli.salario) * 2.2);
+      const capCli = Math.round(perfilCli.salario * 2.5);
       const empCli = criarEmpresaBase(nextEmpresaId++, donoClinica, 'clinica', capCli, 0, { ...mundo, empresas }, 0, 1.0);
       empresas.push(empCli);
-      if (populacao >= 100) {
-        const wCli = cidadaos.find((c) => c.empresaId === null && (c.profissao === 'artesao' || c.profissao === 'comerciante'));
-        if (wCli) {
-          wCli.empresaId = empCli.id;
-          wCli.cargo = 'Operário';
-          wCli.salarioMensal = empCli.salarioBase;
-          wCli.dinheiro += Math.round(empCli.salarioBase * 0.35);
-          empCli.funcionariosIds.push(wCli.id);
-          wCli.ultimaAcao = `Contratado por ${empCli.nome} ($${empCli.salarioBase}/mês)`;
-        }
-      }
     }
 
-    // Vigilância Privada inicial (atua com contrato de ronda e taxa de vigilância de rua quando polícia estatal está desligada)
+    // Vigilância Privada inicial: nasce apenas com o dono (150 pts); contrata vigilantes conforme a demanda
     const donoVig =
       cidadaos
         .filter((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'))
@@ -2667,20 +2662,9 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
       cidadaos.find((c) => c.empresaId === null);
     if (donoVig) {
       const perfilVig = perfilSetor('vigilancia');
-      const capVig = Math.round(perfilVig.salario * 2.6);
+      const capVig = Math.round(perfilVig.salario * 2.5);
       const empVig = criarEmpresaBase(nextEmpresaId++, donoVig, 'vigilancia', capVig, 0, { ...mundo, empresas }, 0, 1.0);
       empresas.push(empVig);
-      if (populacao >= 100) {
-        const wVig = cidadaos.find((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'));
-        if (wVig) {
-          wVig.empresaId = empVig.id;
-          wVig.cargo = 'Operário';
-          wVig.salarioMensal = empVig.salarioBase;
-          wVig.dinheiro += Math.round(empVig.salarioBase * 0.35);
-          empVig.funcionariosIds.push(wVig.id);
-          wVig.ultimaAcao = `Contratado por ${empVig.nome} ($${empVig.salarioBase}/mês)`;
-        }
-      }
     }
   }
 
@@ -6316,34 +6300,119 @@ function executarSeguradoraDiario(
   }
 }
 
-/** Indenização de saúde da Seguradora paga diretamente à Clínica Médica pelos segurados atendidos. */
-function pagarSinistroSaudeSeguradora(
+/**
+ * Clínica e Farmácia:
+ * 1) Seguro/plano de saúde bem barato pago mensalmente pelos mobs direto à clínica (entra no orçamento de 'saude').
+ * 2) Loja farmácia: venda diária de remédios/vitaminas com limite de capacidade da equipe (sobe demanda para contratar).
+ */
+function executarClinicaFarmacia(
   estado: EstadoSimulacao,
-  _c: Cidadao,
-  _clinica: Empresa,
-  valor: number,
-  motivo: string
-): boolean {
-  const seg = seguradoraAtivaDe(estado);
-  if (!seg || !seg.ativa || !(valor > 0)) return false;
-  const vivosById = new Map<number, Cidadao>(estado.cidadaos.filter((x) => x.vivo).map((x) => [x.id, x]));
-  const pago = tentarPagarSinistro(
-    estado,
-    seg,
-    valor,
-    vivosById,
-    `sem saldo para cobertura de saúde (${motivo}, $${valor.toFixed(0)})`
-  );
-  if (!pago) return false;
-  const st = estatSeguradoraDe(estado);
-  st.sinistrosSaude = (st.sinistrosSaude ?? 0) + 1;
-  st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.008).toFixed(2));
-  return true;
+  vivos: Cidadao[],
+  vivosById: Map<number, Cidadao>
+): void {
+  const clinicas = estado.empresas
+    .filter((e) => e.ativa && e.setor === 'clinica' && vivosById.has(e.donoId))
+    .sort((a, b) => a.precoFator - b.precoFator);
+  if (clinicas.length === 0) return;
+
+  const f = fiscalAvancado(estado);
+  const aliq = Math.max(0, (f ? f.ivaPct : estado.aliquotaImposto) / 100);
+  const precoComida = Math.max(0.5, estado.precoMedioComida || precoComidaRef());
+  const escalaComida = Math.max(0.8, precoComida / precoComidaRef());
+  const salRef = Math.max(60, estado.salarioMedioPrivado || 195);
+
+  const slots = clinicas.map((emp) => {
+    emp.producaoDia = 0;
+    const capTotal = Math.max(4, (emp.funcionariosIds.length + 1) * 7);
+    const capFarmacia = Math.max(2, capTotal - Math.max(2, (emp.funcionariosIds.length + 1) * 2));
+    return { emp, capFarmacia, atendidos: 0 };
+  });
+
+  // 1. Seguro/plano de saúde barato pago à Clínica (1/30 por dia para fluxo contínuo de caixa)
+  let planoIdx = 0;
+  for (const c of vivos) {
+    if (c.idadeDias < 16 * 365 || c.diasSemComer > 0 || (c.presoAteDia ?? 0) > estado.dia) continue;
+    const venceHoje = c.planoSaudeAteDia === undefined || c.id % 30 === estado.dia % 30;
+    if (!venceHoje) continue;
+
+    const clinica = clinicas[planoIdx % clinicas.length];
+    planoIdx++;
+    if (c.id === clinica.donoId) continue;
+
+    const rendaRef =
+      c.salarioMensal > 0
+        ? c.salarioMensal
+        : Math.max(salRef * 0.5, c.rendaAutonomaUltimoMes || c.rendaAutonomaCiclo || 0);
+    // Bem baratinho (~2% da renda, mínimo $2.20, no mesmo padrão baixo da seguradora)
+    const basePlano = Number((limitar(rendaRef * 0.02, 2.2, 14) * escalaComida * (clinica.precoFator || 1)).toFixed(2));
+    const totalPlano = Number((basePlano * (1 + aliq)).toFixed(2));
+    const reservaMin = Math.max(12, precoComida * 6 + totalPlano * 2);
+    if (c.dinheiro > reservaMin) {
+      c.dinheiro -= totalPlano;
+      c.totalGasto += totalPlano;
+      registrarGasto(estado, 'saude', totalPlano);
+      clinica.caixa += basePlano;
+      clinica.receitaCiclo += basePlano;
+      clinica.vendasDia += 1;
+      if (totalPlano > basePlano) receberImposto(estado, 'consumo', totalPlano - basePlano);
+      c.planoSaudeAteDia = estado.dia + 30;
+    }
+  }
+
+  // 2. Loja Farmácia: compra diária de remédios/vitaminas dentro da capacidade da equipe
+  let reprimidosFarmacia = 0;
+  const clientes = [...vivos].sort(() => aleatorio() - 0.5);
+  for (const c of clientes) {
+    if (c.idadeDias < 16 * 365 || c.diasSemComer > 0 || (c.presoAteDia ?? 0) > estado.dia) continue;
+    const saudeAtual = c.saude ?? 100;
+    const chanceCompra = c.doenca ? 0.22 : saudeAtual < 92 ? 0.14 : 0.045;
+    if (aleatorio() >= chanceCompra) continue;
+
+    const slot = slots
+      .filter((s) => s.atendidos < s.capFarmacia && s.emp.donoId !== c.id)
+      .sort((a, b) => a.emp.precoFator - b.emp.precoFator || a.atendidos - b.atendidos)[0];
+    if (!slot) {
+      reprimidosFarmacia++;
+      continue;
+    }
+
+    const baseFarm = Number((4.0 * escalaComida * (slot.emp.precoFator || 1)).toFixed(2));
+    const totalFarm = Number((baseFarm * (1 + aliq)).toFixed(2));
+    const reservaMin = Math.max(14, precoComida * 7 + totalFarm * 2);
+    if (c.dinheiro <= reservaMin) continue;
+
+    c.dinheiro -= totalFarm;
+    c.totalGasto += totalFarm;
+    registrarGasto(estado, 'saude', totalFarm);
+    slot.emp.caixa += baseFarm;
+    slot.emp.receitaCiclo += baseFarm;
+    slot.emp.vendasDia += 1;
+    if (totalFarm > baseFarm) receberImposto(estado, 'consumo', totalFarm - baseFarm);
+    c.saude = Math.min(100, saudeAtual + (c.doenca ? 3 : 5));
+    c.ultimaAcao = `Comprou remédio na ${slot.emp.nome}`;
+    slot.atendidos += 1;
+  }
+
+  for (const s of slots) {
+    s.emp.producaoDia = s.atendidos;
+    s.emp.producaoTotal = (s.emp.producaoTotal ?? 0) + s.atendidos;
+    const capTotal = Math.max(4, (s.emp.funcionariosIds.length + 1) * 7);
+    s.emp.capacidadeProducao = capTotal;
+    if (!estado.saudeIndividual) {
+      const ocup = s.capFarmacia > 0 ? Math.min(1, s.atendidos / s.capFarmacia) : 0;
+      s.emp.ocupacaoServico = (s.emp.ocupacaoServico ?? 0.5) * 0.88 + ocup * 0.12;
+    }
+    s.emp.demandaReprimidaServico =
+      (s.emp.demandaReprimidaServico ?? 0) * 0.85 + (reprimidosFarmacia / slots.length) * 0.15;
+  }
 }
 
 /**
- * Vigilância Privada: quando não há polícia estatal ativa (policiaPct === 0), vende contrato de ronda
- * barato para empresas (reduz chance de roubo/prejuízo) e taxa de vigilância de rua para moradores das casas.
+ * Vigilância Privada por sistema de capacidade em pontos:
+ * - Cada vigilante (funcionários contratados + dono) gera 150 pontos de capacidade.
+ * - Cada empresa protegida consome 4 pontos; cada casa protegida consome 1 ponto por morador adulto vivo.
+ * - Reseta vigilanciaAtiva = false a cada ciclo, ordena clientes solventes (maior caixa / maior renda)
+ *   e ativa enquanto houver pontosDisponiveis; sem pontos, os restantes ficam desprotegidos.
  */
 function executarVigilanciaPrivada(
   estado: EstadoSimulacao,
@@ -6355,106 +6424,165 @@ function executarVigilanciaPrivada(
     .filter((e) => e.ativa && e.setor === 'vigilancia' && vivosById.has(e.donoId))
     .sort((a, b) => a.precoFator - b.precoFator);
 
+  // 1. Resetar vigilanciaAtiva = false em todas as empresas e casas antes de distribuir pontos
+  for (const e of estado.empresas) {
+    e.vigilanciaAtiva = false;
+    if (!estado.crimeSeguranca || policiaAtiva || vigilancias.length === 0) {
+      e.vigilanciaTaxaMes = 0;
+    }
+  }
+  for (const h of estado.casas ?? []) {
+    h.vigilanciaAtiva = false;
+  }
+
   if (!estado.crimeSeguranca || policiaAtiva || vigilancias.length === 0) {
-    for (const e of estado.empresas) {
-      if (e.vigilanciaAtiva) {
-        e.vigilanciaAtiva = false;
-        e.vigilanciaTaxaMes = 0;
-      }
-    }
-    for (const h of estado.casas ?? []) {
-      if (h.vigilanciaAtiva) h.vigilanciaAtiva = false;
-    }
     return;
   }
 
   const f = fiscalAvancado(estado);
   const aliq = Math.max(0, (f ? f.ivaPct : estado.aliquotaImposto) / 100);
   const escalaComida = Math.max(0.8, (estado.precoMedioComida || precoComidaRef()) / precoComidaRef());
-  const atendidosPorVig = new Map<number, number>();
-  let totalContratos = 0;
-  const capTotal = vigilancias.reduce((s, v) => s + Math.max(8, (v.funcionariosIds.length + 1) * 35), 0);
 
-  const escolherVig = (): Empresa => {
-    // Distribui pelos mais baratos / menos carregados
-    return [...vigilancias].sort(
-      (a, b) =>
-        (atendidosPorVig.get(a.id) ?? 0) / Math.max(1, (a.funcionariosIds.length + 1) * 35) -
-          (atendidosPorVig.get(b.id) ?? 0) / Math.max(1, (b.funcionariosIds.length + 1) * 35) ||
-        a.precoFator - b.precoFator
-    )[0];
-  };
+  const slotsVig = vigilancias.map((v) => {
+    const cap = (v.funcionariosIds.length + 1) * 150;
+    return { v, cap, pontosDisponiveis: cap, usados: 0 };
+  });
+  const menorPrecoFator = Math.min(...vigilancias.map((v) => v.precoFator || 1));
 
-  // 1. Contrato de ronda para empresas (lojas, fábricas, fazendas, etc.)
+  type CandidatoVig =
+    | {
+        tipo: 'empresa';
+        emp: Empresa;
+        custoPontos: number;
+        prioridade: number;
+      }
+    | {
+        tipo: 'casa';
+        casa: Casa;
+        pagador: Cidadao;
+        adultosQtd: number;
+        custoPontos: number;
+        prioridade: number;
+      };
+
+  const candidatos: CandidatoVig[] = [];
+
+  // 2a. Empresas interessadas com saldo para pagar (priorizando maior caixa)
+  const taxaEmpRef = Number(
+    (Math.max(4, 5.5 * escalaComida * menorPrecoFator) * (1 + aliq)).toFixed(2)
+  );
   for (const emp of estado.empresas) {
     if (!emp.ativa || emp.estatal || emp.setor === 'vigilancia' || emp.setor === 'banco' || emp.setor === 'seguradora') {
-      emp.vigilanciaAtiva = false;
       emp.vigilanciaTaxaMes = 0;
       continue;
     }
-    if (emp.vigilanciaAtiva) totalContratos++;
-    const venceHoje = emp.vigilanciaAtiva === undefined || emp.id % 30 === estado.dia % 30;
-    if (!venceHoje) continue;
-
-    const vig = escolherVig();
-    const base = Number((Math.max(4, 5.5 * escalaComida * (vig.precoFator || 1))).toFixed(2));
-    const total = Number((base * (1 + aliq)).toFixed(2));
-    if (emp.caixa > total * 4) {
-      emp.caixa -= total;
-      vig.caixa += base;
-      vig.receitaCiclo += base;
-      vig.vendasDia += 1;
-      if (total > base) receberImposto(estado, 'consumo', total - base);
-      if (!emp.vigilanciaAtiva) totalContratos++;
-      emp.vigilanciaAtiva = true;
-      emp.vigilanciaTaxaMes = total;
-      atendidosPorVig.set(vig.id, (atendidosPorVig.get(vig.id) ?? 0) + 1);
+    const jaPagou = emp.vigilanciaPagoDia !== undefined && estado.dia - emp.vigilanciaPagoDia < 30;
+    if ((jaPagou && emp.caixa > 5) || (!jaPagou && emp.caixa > taxaEmpRef * 4)) {
+      candidatos.push({
+        tipo: 'empresa',
+        emp,
+        custoPontos: 4,
+        prioridade: emp.caixa * 0.22,
+      });
     } else {
-      emp.vigilanciaAtiva = false;
       emp.vigilanciaTaxaMes = 0;
     }
   }
 
-  // 2. Taxa de vigilância de rua para residências e prédios ocupados
+  // 2b. Casas interessadas com saldo para pagar (priorizando moradores de maior renda)
   for (const casa of estado.casas ?? []) {
-    if (casa.publica || casa.moradoresIds.length === 0) {
-      casa.vigilanciaAtiva = false;
-      continue;
-    }
-    if (casa.vigilanciaAtiva) totalContratos++;
-    const venceHoje = casa.vigilanciaAtiva === undefined || casa.id % 30 === estado.dia % 30;
-    if (!venceHoje) continue;
-
-    const vig = escolherVig();
-    const base = Number((Math.max(1.5, 2.2 * escalaComida * (vig.precoFator || 1))).toFixed(2));
-    const total = Number((base * (1 + aliq)).toFixed(2));
-    const pagador = casa.moradoresIds
+    if (casa.publica || casa.moradoresIds.length === 0) continue;
+    const adultos = casa.moradoresIds
       .map((id) => vivosById.get(id))
-      .filter((m): m is Cidadao => Boolean(m && m.idadeDias >= 16 * 365))
-      .sort((a, b) => b.dinheiro - a.dinheiro)[0];
-    if (pagador && pagador.dinheiro > total * 3) {
-      pagador.dinheiro -= total;
-      pagador.totalGasto += total;
-      registrarGasto(estado, 'servicos', total);
-      vig.caixa += base;
-      vig.receitaCiclo += base;
-      vig.vendasDia += 1;
-      if (total > base) receberImposto(estado, 'consumo', total - base);
-      if (!casa.vigilanciaAtiva) totalContratos++;
-      casa.vigilanciaAtiva = true;
-      atendidosPorVig.set(vig.id, (atendidosPorVig.get(vig.id) ?? 0) + 1);
-    } else {
-      casa.vigilanciaAtiva = false;
+      .filter((m): m is Cidadao => Boolean(m && m.idadeDias >= 16 * 365));
+    if (adultos.length === 0) continue;
+
+    const custoPontos = adultos.length; // 1 ponto por morador adulto vivo
+    const pagador = [...adultos].sort((a, b) => b.dinheiro - a.dinheiro)[0];
+    const maiorRenda = Math.max(
+      ...adultos.map((m) => Math.max(rendaMensalCidadao(m), m.dinheiro * 0.25))
+    );
+    const baseCasaRef = Math.max(1.5, Math.min(6.0, 1.8 + 0.7 * custoPontos)) * escalaComida * menorPrecoFator;
+    const totalCasaRef = Number((baseCasaRef * (1 + aliq)).toFixed(2));
+    const jaPagou = casa.vigilanciaPagoDia !== undefined && estado.dia - casa.vigilanciaPagoDia < 30;
+    if ((jaPagou && pagador.dinheiro > 2) || (!jaPagou && pagador.dinheiro > totalCasaRef * 3)) {
+      candidatos.push({
+        tipo: 'casa',
+        casa,
+        pagador,
+        adultosQtd: custoPontos,
+        custoPontos,
+        prioridade: maiorRenda,
+      });
     }
   }
 
-  const ocup = capTotal > 0 ? Math.min(1, totalContratos / capTotal) : 0;
-  const reprimido = Math.max(0, totalContratos - capTotal);
-  for (const v of vigilancias) {
-    v.capacidadeProducao = Math.max(8, (v.funcionariosIds.length + 1) * 35);
-    v.producaoDia = Math.round(totalContratos / vigilancias.length);
-    v.ocupacaoServico = (v.ocupacaoServico ?? 0.5) * 0.9 + ocup * 0.1;
-    v.demandaReprimidaServico = (v.demandaReprimidaServico ?? 0) * 0.9 + (reprimido / vigilancias.length) * 0.1;
+  // Ordenar clientes interessados por capacidade financeira (maior caixa / maior renda)
+  candidatos.sort((a, b) => b.prioridade - a.prioridade);
+
+  // 3. Distribuir pontosDisponiveis; quando os pontos acabam, restantes ficam com vigilanciaAtiva = false
+  let pontosReprimidos = 0;
+  for (const cand of candidatos) {
+    const slot = slotsVig
+      .filter((s) => s.pontosDisponiveis >= cand.custoPontos)
+      .sort((a, b) => b.pontosDisponiveis - a.pontosDisponiveis || a.v.precoFator - b.v.precoFator)[0];
+
+    if (!slot) {
+      pontosReprimidos += cand.custoPontos;
+      if (cand.tipo === 'empresa') cand.emp.vigilanciaTaxaMes = 0;
+      continue;
+    }
+
+    slot.pontosDisponiveis -= cand.custoPontos;
+    slot.usados += cand.custoPontos;
+    const vig = slot.v;
+
+    if (cand.tipo === 'empresa') {
+      const emp = cand.emp;
+      emp.vigilanciaAtiva = true;
+      const base = Number((Math.max(4, 5.5 * escalaComida * (vig.precoFator || 1))).toFixed(2));
+      const total = Number((base * (1 + aliq)).toFixed(2));
+      const precisaCobrar = emp.vigilanciaPagoDia === undefined || estado.dia - emp.vigilanciaPagoDia >= 30;
+      if (precisaCobrar && emp.caixa >= total) {
+        emp.caixa -= total;
+        vig.caixa += base;
+        vig.receitaCiclo += base;
+        vig.vendasDia += 1;
+        if (total > base) receberImposto(estado, 'consumo', total - base);
+        emp.vigilanciaPagoDia = estado.dia;
+        emp.vigilanciaTaxaMes = total;
+      } else if (!emp.vigilanciaTaxaMes) {
+        emp.vigilanciaTaxaMes = total;
+      }
+    } else {
+      const { casa, pagador, adultosQtd } = cand;
+      casa.vigilanciaAtiva = true;
+      const base = Number(
+        (Math.max(1.5, Math.min(6.0, 1.8 + 0.7 * adultosQtd)) * escalaComida * (vig.precoFator || 1)).toFixed(2)
+      );
+      const total = Number((base * (1 + aliq)).toFixed(2));
+      const precisaCobrar = casa.vigilanciaPagoDia === undefined || estado.dia - casa.vigilanciaPagoDia >= 30;
+      if (precisaCobrar && pagador.dinheiro >= total) {
+        pagador.dinheiro -= total;
+        pagador.totalGasto += total;
+        registrarGasto(estado, 'servicos', total);
+        vig.caixa += base;
+        vig.receitaCiclo += base;
+        vig.vendasDia += 1;
+        if (total > base) receberImposto(estado, 'consumo', total - base);
+        casa.vigilanciaPagoDia = estado.dia;
+      }
+    }
+  }
+
+  for (const s of slotsVig) {
+    s.v.capacidadeProducao = s.cap;
+    s.v.producaoDia = s.usados;
+    s.v.producaoTotal = (s.v.producaoTotal ?? 0) + s.usados;
+    const ocup = s.cap > 0 ? Math.min(1, s.usados / s.cap) : 0;
+    s.v.ocupacaoServico = (s.v.ocupacaoServico ?? 0.5) * 0.85 + ocup * 0.15;
+    s.v.demandaReprimidaServico =
+      (s.v.demandaReprimidaServico ?? 0) * 0.8 + (pontosReprimidos / slotsVig.length) * 0.2;
   }
 }
 
@@ -10833,6 +10961,8 @@ function executarUmDiaMutavel(
   executarSeguradoraDiario(estado, vivos, vivosById);
   // Vigilância Privada: contratos de ronda e taxa de vigilância de rua enquanto não há polícia estatal
   executarVigilanciaPrivada(estado, vivos, vivosById);
+  // Clínica e Farmácia: plano de saúde barato + venda diária de remédios
+  executarClinicaFarmacia(estado, vivos, vivosById);
 
   const vendedoresVarejo: VendedorVarejo[] = [];
 
@@ -12455,9 +12585,9 @@ function executarUmDiaMutavel(
                   : emp.setor === 'seguradora'
                     ? 35
                     : emp.setor === 'clinica'
-                      ? 5
+                      ? 7
                       : emp.setor === 'vigilancia'
-                        ? 35
+                        ? 150
                         : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
                           ? (emp.capacidadeDia ?? R.lazer.capacidade[emp.setor]) / Math.max(1, R.lazer.equipe[emp.setor])
                           : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
@@ -12558,10 +12688,12 @@ function executarUmDiaMutavel(
                     R.economia.tetoEquipeEmpresa,
                     Math.floor(emp.caixa / Math.max(90, emp.salarioBase * 1.35)),
                     tetoPelaReceita,
-                    // serviço não tem estoque: só contrata com a agenda cheia
+                    // serviço não tem estoque: só contrata com a agenda cheia (clínica e vigilância exigem demanda reprimida real)
                     agenda
                       ? emp.funcionariosIds.length +
-                          ((emp.ocupacaoServico ?? 0.7) >= 0.8
+                          ((emp.ocupacaoServico ?? 0.7) >= 0.8 &&
+                          ((emp.setor !== 'clinica' && emp.setor !== 'vigilancia') ||
+                            (emp.demandaReprimidaServico ?? 0) >= (emp.setor === 'vigilancia' ? 4 : 1))
                             ? Math.min(3, Math.max(1, Math.ceil((emp.demandaReprimidaServico ?? 0) / (porMembroAgenda * 1.3))))
                             : 0)
                       : R.economia.tetoEquipeEmpresa
@@ -14057,7 +14189,6 @@ function executarUmDiaMutavel(
     const fSaude = fiscalAvancado(estado);
     const taxaImpSaude = Math.max(0, (fSaude ? fSaude.ivaPct : estado.aliquotaImposto) / 100);
     atualizarSaude(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog, {
-      pagarSinistroSaude: pagarSinistroSaudeSeguradora,
       receberImpostoConsumo: (est, v) => receberImposto(est, 'consumo', v),
       sacarPoupanca,
       taxaImposto: taxaImpSaude,

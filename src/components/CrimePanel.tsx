@@ -24,6 +24,13 @@ export const CrimePanel: React.FC<Props> = ({ estado, onChange }) => {
   const pol = estado.policiaPct ?? 0;
   const rigor = estado.rigorPenal ?? 'media';
   const cs = estado.crimeStats;
+  const vivosIds = new Set(estado.cidadaos.filter((c) => c.vivo && c.idadeDias >= 16 * 365).map((c) => c.id));
+  const totalEmpElegiveis = estado.empresas.filter(
+    (e) => e.ativa && !e.estatal && e.setor !== 'vigilancia' && e.setor !== 'banco' && e.setor !== 'seguradora'
+  ).length;
+  const totalCasasElegiveis = (estado.casas ?? []).filter(
+    (h) => !h.publica && h.moradoresIds.some((id) => vivosIds.has(id))
+  ).length;
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-[#0F1520] p-4">
       <div className="flex items-center justify-between gap-2">
@@ -43,7 +50,7 @@ export const CrimePanel: React.FC<Props> = ({ estado, onChange }) => {
       </div>
       <div className="text-[11px] text-slate-500">
         {ligada
-          ? 'Quem passa fome, está sem emprego ou muito insatisfeito pode roubar pessoas e empresas. Sem polícia estatal (0%), a Vigilância Privada vende contratos de ronda para empresas e taxa de vigilância de rua para moradores; quando o Estado ativa a polícia, ela assume o patrulhamento.'
+          ? 'Quem passa fome, está sem emprego ou muito insatisfeito pode roubar pessoas e empresas. Sem polícia estatal (0%), a Vigilância Privada distribui 150 pts por vigilante (4 pts/empresa e 1 pt/adulto em casa); imóveis sem pontos ficam vulneráveis.'
           : 'Desligado: ninguém rouba e não há polícia nem cadeia.'}
       </div>
       {ligada && (
@@ -88,8 +95,8 @@ export const CrimePanel: React.FC<Props> = ({ estado, onChange }) => {
             <span>Eficácia policial: <b className="text-slate-100">{cs ? Math.round(cs.eficacia * 100) : '—'}%</b></span>
             <span>Roubado (mês): <b className="text-slate-100">${Math.round(cs?.roubadoMes ?? 0)}</b></span>
             <span>Gasto polícia (mês): <b className="text-slate-100">${Math.round(cs?.custoMes ?? 0)}</b></span>
-            <span>Contratos de ronda: <b className="text-amber-300">{cs?.empresasVigiadas ?? 0} emp.</b></span>
-            <span>Vigilância de rua: <b className="text-sky-300">{cs?.casasVigiadas ?? 0} casas</b></span>
+            <span>Contratos de ronda: <b className="text-amber-300">{pol === 0 ? `${cs?.empresasVigiadas ?? 0} / ${totalEmpElegiveis} emp.` : '0 emp.'}</b></span>
+            <span>Vigilância de rua: <b className="text-sky-300">{pol === 0 ? `${cs?.casasVigiadas ?? 0} / ${totalCasasElegiveis} casas` : '0 casas'}</b></span>
             <span>Roubos evitados (mês): <b className="text-emerald-300">{cs?.roubosEvitadosMes ?? 0}</b></span>
             <span>Furtos a empresas (mês): <b className="text-slate-100">{cs?.roubosEmpresasMes ?? 0}</b></span>
             <span>Crimes no total: <b className="text-slate-100">{estado.totalCrimes ?? 0}</b></span>

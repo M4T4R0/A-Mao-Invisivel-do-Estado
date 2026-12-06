@@ -241,7 +241,6 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             cor="text-emerald-300"
           />
           <Linha rotulo="Sinistros · desemprego" valor={estado.seguradora.sinistrosDesemprego} />
-          <Linha rotulo="Sinistros · saúde (Clínica)" valor={estado.seguradora.sinistrosSaude ?? 0} />
           <Linha rotulo="Sinistros · residencial" valor={estado.seguradora.sinistrosResidenciais} />
           <Linha rotulo="Sinistros · auxílio-família" valor={estado.seguradora.sinistrosVida} />
           <Linha rotulo="Prêmios (último mês)" valor={dinheiro(estado.seguradora.premiosMes)} />
@@ -317,6 +316,11 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
           )}
           {empresa.setor === 'vigilancia' && estado && (
             <>
+              <Linha
+                rotulo="Capacidade (pontos)"
+                valor={`${empresa.producaoDia ?? 0} / ${(empresa.funcionariosIds.length + 1) * 150} pts`}
+                cor="text-emerald-300"
+              />
               <Linha
                 rotulo="Contratos de ronda (emp.)"
                 valor={estado.empresas.filter((e) => e.ativa && e.vigilanciaAtiva).length}

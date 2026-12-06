@@ -26,13 +26,11 @@ export interface SaudeStats {
   surto: string | null;
   tratadosPublico: number;
   gastoPrivadoMes: number;
-  tratadosClinicaSegurado?: number;
+  tratadosClinicaPlano?: number;
   tratadosClinicaParticular?: number;
-  pagoSeguradoraSaudeMes?: number;
 }
 
 export interface SaudeCallbacks {
-  pagarSinistroSaude?: (estado: EstadoSimulacao, c: Cidadao, clinica: Empresa, valor: number, motivo: string) => boolean;
   receberImpostoConsumo?: (estado: EstadoSimulacao, valor: number) => void;
   sacarPoupanca?: (estado: EstadoSimulacao, c: Cidadao, preciso: number) => number;
   taxaImposto?: number;
@@ -81,6 +79,7 @@ function cobertura(estado: EstadoSimulacao): number {
 interface ClinicaDiaInfo {
   emp: Empresa;
   cap: number;
+  jaFarmacia: number;
   atendidos: number;
   reprimidos: number;
 }
@@ -95,13 +94,13 @@ function premioSeguroEquivalente(estado: EstadoSimulacao, c: Cidadao): number {
   return limitar(rendaRef * 0.028 * fatorRisco, 3.0, 42 * fatorRisco);
 }
 
-/** Tenta tratar o doente: vaga pública (grátis), Clínica Médica (Seguradora ou do bolso) ou fallback legado. */
+/** Tenta tratar o doente: vaga pública (grátis), Clínica e Farmácia (plano de saúde ou particular) ou fallback legado. */
 function tratar(
   estado: EstadoSimulacao,
   c: Cidadao,
   vivos: Cidadao[],
   clinicasDia: ClinicaDiaInfo[],
-  stats: { publico: number; privado: number; clinicaSegurado: number; clinicaParticular: number; pagoSeguradora: number },
+  stats: { publico: number; privado: number; clinicaPlano: number; clinicaParticular: number },
   callbacks?: SaudeCallbacks
 ): void {
   const d = c.doenca;
@@ -125,35 +124,20 @@ function tratar(
     const escolhida = candidatas[0];
     const clinica = escolhida.emp;
 
-    const escalaComida = Math.max(0.8, (estado.precoMedioComida || 1.76) / 1.76);
-    const premioEquiv = premioSeguroEquivalente(estado, c);
-    // Consulta particular é sempre maior do que o cidadão pagaria à seguradora pelo seguro mensal
-    const baseTabela = 18 * escalaComida * (clinica.precoFator || 1) * (1 + 0.35 * (d.gravidade - 1));
-    const precoBase = Number(Math.max(baseTabela, premioEquiv * 2.25).toFixed(2));
-
-    const segAtiva = estado.empresas.some((e) => e.ativa && e.setor === 'seguradora');
-    if (segAtiva && c.seguroAtivo && callbacks?.pagarSinistroSaude) {
-      const coberto = callbacks.pagarSinistroSaude(
-        estado,
-        c,
-        clinica,
-        precoBase,
-        `consulta de ${c.nome} (${d.nome})`
-      );
-      if (coberto) {
-        clinica.caixa += precoBase;
-        clinica.receitaCiclo += precoBase;
-        clinica.vendasDia += 1;
-        escolhida.atendidos += 1;
-        d.tratado = true;
-        stats.clinicaSegurado += 1;
-        stats.pagoSeguradora += precoBase;
-        c.ultimaAcao = `Atendido em ${clinica.nome} (pago pela Seguradora)`;
-        return;
-      }
+    if (c.planoSaudeAteDia !== undefined && c.planoSaudeAteDia >= estado.dia) {
+      clinica.vendasDia += 1;
+      escolhida.atendidos += 1;
+      d.tratado = true;
+      stats.clinicaPlano += 1;
+      c.ultimaAcao = `Atendido em ${clinica.nome} (plano de saúde)`;
+      return;
     }
 
-    // Sem seguradora ativa ou sem apólice: paga do próprio bolso um valor maior que o seguro
+    const escalaComida = Math.max(0.8, (estado.precoMedioComida || 1.76) / 1.76);
+    const premioEquiv = premioSeguroEquivalente(estado, c);
+    // Consulta particular sem plano é sempre maior que a mensalidade do plano
+    const baseTabela = 18 * escalaComida * (clinica.precoFator || 1) * (1 + 0.35 * (d.gravidade - 1));
+    const precoBase = Number(Math.max(baseTabela, premioEquiv * 2.25).toFixed(2));
     const aliq = callbacks?.taxaImposto ?? Math.max(0, (estado.aliquotaImposto ?? 0) / 100);
     const total = Number((precoBase * (1 + aliq)).toFixed(2));
     if (c.dinheiro < total && (c.poupanca || 0) > 0 && callbacks?.sacarPoupanca) {
@@ -225,16 +209,21 @@ export function atualizarSaude(
   if (!estado.saudeIndividual || vivos.length === 0) return;
   const pub = cobertura(estado);
   const educ = limitar(estado.investimentoEducacaoPct / 100, 0, 1);
-  const stats = { publico: 0, privado: 0, clinicaSegurado: 0, clinicaParticular: 0, pagoSeguradora: 0 };
+  const stats = { publico: 0, privado: 0, clinicaPlano: 0, clinicaParticular: 0 };
 
   const clinicasDia: ClinicaDiaInfo[] = estado.empresas
     .filter((e) => e.ativa && e.setor === 'clinica')
-    .map((emp) => ({
-      emp,
-      cap: Math.max(2, Math.round((1 + emp.funcionariosIds.length) * 5)),
-      atendidos: 0,
-      reprimidos: 0,
-    }));
+    .map((emp) => {
+      const jaFarmacia = emp.producaoDia ?? 0;
+      const baseCap = Math.max(4, (1 + emp.funcionariosIds.length) * 7);
+      return {
+        emp,
+        cap: Math.max(baseCap, jaFarmacia + Math.max(2, (1 + emp.funcionariosIds.length) * 2)),
+        jaFarmacia,
+        atendidos: jaFarmacia,
+        reprimidos: 0,
+      };
+    });
 
   // 1. Saúde caminha para o alvo; a doença puxa para baixo
   for (const c of vivos) {
@@ -258,12 +247,18 @@ export function atualizarSaude(
     if (aleatorio() < chance) c.morteDoencaPendente = true;
   }
   for (const cl of clinicasDia) {
-    cl.emp.capacidadeProducao = cl.cap;
+    const capReal = Math.max(4, (1 + cl.emp.funcionariosIds.length) * 7);
+    const capFarmacia = Math.max(2, capReal - Math.max(2, (1 + cl.emp.funcionariosIds.length) * 2));
+    cl.emp.capacidadeProducao = capReal;
     cl.emp.producaoDia = cl.atendidos;
-    cl.emp.producaoTotal = (cl.emp.producaoTotal ?? 0) + cl.atendidos;
-    const ocup = cl.cap > 0 ? Math.min(1, cl.atendidos / cl.cap) : 0;
-    cl.emp.ocupacaoServico = (cl.emp.ocupacaoServico ?? 0.5) * 0.9 + ocup * 0.1;
-    cl.emp.demandaReprimidaServico = (cl.emp.demandaReprimidaServico ?? 0) * 0.85 + cl.reprimidos * 0.15;
+    cl.emp.producaoTotal = (cl.emp.producaoTotal ?? 0) + Math.max(0, cl.atendidos - cl.jaFarmacia);
+    const farmaciaCheia = cl.jaFarmacia >= capFarmacia && (cl.emp.demandaReprimidaServico ?? 0) >= 1;
+    const ocupBase = capReal > 0 ? Math.min(1, cl.atendidos / capReal) : 0;
+    const ocup = farmaciaCheia ? Math.max(ocupBase, 0.92) : ocupBase;
+    cl.emp.ocupacaoServico = (cl.emp.ocupacaoServico ?? 0.5) * 0.88 + ocup * 0.12;
+    if (cl.reprimidos > 0) {
+      cl.emp.demandaReprimidaServico = (cl.emp.demandaReprimidaServico ?? 0) * 0.85 + cl.reprimidos * 0.15;
+    }
     if (cl.reprimidos > 0) cl.emp.precoFator = Math.min(1.8, (cl.emp.precoFator || 1) + 0.01);
     else if (ocup < 0.25) cl.emp.precoFator = Math.max(0.75, (cl.emp.precoFator || 1) - 0.005);
   }
@@ -317,8 +312,7 @@ export function atualizarSaude(
     surto: agora.find((c) => c.doenca!.surto)?.doenca!.nome ?? null,
     tratadosPublico: (antes?.tratadosPublico ?? 0) + stats.publico,
     gastoPrivadoMes: Number((((antes?.gastoPrivadoMes ?? 0) * 29) / 30 + stats.privado).toFixed(1)),
-    tratadosClinicaSegurado: (antes?.tratadosClinicaSegurado ?? 0) + stats.clinicaSegurado,
+    tratadosClinicaPlano: (antes?.tratadosClinicaPlano ?? 0) + stats.clinicaPlano,
     tratadosClinicaParticular: (antes?.tratadosClinicaParticular ?? 0) + stats.clinicaParticular,
-    pagoSeguradoraSaudeMes: Number((((antes?.pagoSeguradoraSaudeMes ?? 0) * 29) / 30 + stats.pagoSeguradora).toFixed(1)),
   };
 }

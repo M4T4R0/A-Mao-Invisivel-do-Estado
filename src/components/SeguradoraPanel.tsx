@@ -47,7 +47,6 @@ export const SeguradoraPanel: React.FC<SeguradoraPanelProps> = ({ estado }) => {
     ['· Cidadãos (pessoal)', `${apolicesCid}`, apolicesCid > 0 ? 'text-teal-300' : 'text-slate-400'],
     ['Empresas salvas da falência', `${st.empresasSalvas}`, st.empresasSalvas > 0 ? 'text-emerald-300' : undefined],
     ['Sinistros · desemprego', `${st.sinistrosDesemprego}${emSeguroDesemp > 0 ? ` (${emSeguroDesemp} ativos)` : ''}`],
-    ['Sinistros · saúde (Clínica)', `${st.sinistrosSaude ?? 0}`],
     ['Sinistros · residencial', `${st.sinistrosResidenciais}`],
     ['Sinistros · auxílio-família', `${st.sinistrosVida}`],
     ['Prêmios (último mês / total)', `${moeda(st.premiosMes)} / ${moeda(st.premiosTotal)}`],
@@ -130,7 +129,7 @@ export const SeguradoraPanel: React.FC<SeguradoraPanelProps> = ({ estado }) => {
         </p>
       ) : (
         <p className="text-[11px] text-slate-500">
-          Resgate empresarial de ~20 dias de custos (1× a cada 365 dias). Cobre saúde na Clínica Médica, desemprego, danos residenciais e auxílio-família; não cobre aposentadoria.
+          Resgate empresarial de ~20 dias de custos (1× a cada 365 dias). Cobre desemprego, danos residenciais e auxílio-família; não cobre saúde (atendida pela Clínica e Farmácia) nem aposentadoria.
         </p>
       )}
     </section>
