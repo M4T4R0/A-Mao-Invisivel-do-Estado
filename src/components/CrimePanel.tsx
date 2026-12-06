@@ -43,7 +43,7 @@ export const CrimePanel: React.FC<Props> = ({ estado, onChange }) => {
       </div>
       <div className="text-[11px] text-slate-500">
         {ligada
-          ? 'Quem passa fome, está sem emprego ou muito insatisfeito pode roubar quem tem dinheiro. A polícia custa caixa (pago aos servidores) e aumenta a chance de prender; preso não trabalha e também custa ao Estado.'
+          ? 'Quem passa fome, está sem emprego ou muito insatisfeito pode roubar pessoas e empresas. Sem polícia estatal (0%), a Vigilância Privada vende contratos de ronda para empresas e taxa de vigilância de rua para moradores; quando o Estado ativa a polícia, ela assume o patrulhamento.'
           : 'Desligado: ninguém rouba e não há polícia nem cadeia.'}
       </div>
       {ligada && (
@@ -87,7 +87,11 @@ export const CrimePanel: React.FC<Props> = ({ estado, onChange }) => {
             <span>Presos agora: <b className="text-slate-100">{cs?.presos ?? '—'}</b></span>
             <span>Eficácia policial: <b className="text-slate-100">{cs ? Math.round(cs.eficacia * 100) : '—'}%</b></span>
             <span>Roubado (mês): <b className="text-slate-100">${Math.round(cs?.roubadoMes ?? 0)}</b></span>
-            <span>Gasto (mês): <b className="text-slate-100">${Math.round(cs?.custoMes ?? 0)}</b></span>
+            <span>Gasto polícia (mês): <b className="text-slate-100">${Math.round(cs?.custoMes ?? 0)}</b></span>
+            <span>Contratos de ronda: <b className="text-amber-300">{cs?.empresasVigiadas ?? 0} emp.</b></span>
+            <span>Vigilância de rua: <b className="text-sky-300">{cs?.casasVigiadas ?? 0} casas</b></span>
+            <span>Roubos evitados (mês): <b className="text-emerald-300">{cs?.roubosEvitadosMes ?? 0}</b></span>
+            <span>Furtos a empresas (mês): <b className="text-slate-100">{cs?.roubosEmpresasMes ?? 0}</b></span>
             <span>Crimes no total: <b className="text-slate-100">{estado.totalCrimes ?? 0}</b></span>
             <span>Prisões no total: <b className="text-slate-100">{estado.totalPrisoes ?? 0}</b></span>
           </div>

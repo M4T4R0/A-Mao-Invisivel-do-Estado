@@ -64,7 +64,7 @@ function juntarCasas(estado: EstadoSimulacao, a: Cidadao, b: Cidadao): void {
   const [semCasa, comCasa] = a.casaId == null ? [a, b] : b.casaId == null ? [b, a] : [null, null];
   if (!semCasa || !comCasa || comCasa.casaId == null) return;
   const casa = casas.find((h) => h.id === comCasa.casaId);
-  if (!casa || casa.predio || casa.moradoresIds.length >= 5) return;
+  if (!casa || casa.publica || casa.predio || casa.moradoresIds.length >= 5) return;
   if (!casa.moradoresIds.includes(semCasa.id)) casa.moradoresIds.push(semCasa.id);
   semCasa.casaId = casa.id;
   semCasa.diasSemCasa = 0;

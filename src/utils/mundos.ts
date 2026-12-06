@@ -1,4 +1,4 @@
-import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, Empresa, espalharCasasSobrepostas, EstadoSimulacao, TipoLazer } from '../engine/simulation';
+import { atualizarEstradas, corrigirNomesPorSexo, criarEstadoInicial, Empresa, espalharCasasSobrepostas, EstadoSimulacao, sincronizarPrediosPublicos, TipoLazer } from '../engine/simulation';
 import { gerarMapa, lerGrade, locaisCivicos, mapaValido } from '../engine/terreno';
 import { ativarRegras, R } from '../regras';
 
@@ -266,6 +266,11 @@ export function normalizarEstado(bruto: unknown): EstadoSimulacao {
     }
     estado.nextEmpresaId = Math.max(estado.nextEmpresaId || 1, proxId);
   }
+
+  if (estado.seguradora && estado.seguradora.sinistrosSaude === undefined) {
+    estado.seguradora.sinistrosSaude = 0;
+  }
+  sincronizarPrediosPublicos(estado);
 
   return estado;
 }

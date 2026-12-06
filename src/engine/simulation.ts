@@ -43,7 +43,9 @@ export type SetorEmpresa =
   | 'marcenaria'
   | 'jornal'
   | 'radio'
-  | 'seguradora';
+  | 'seguradora'
+  | 'clinica'
+  | 'vigilancia';
 
 export type PerfilFamiliar = 'Dinastia' | 'Focado';
 
@@ -258,6 +260,10 @@ export interface Empresa {
   seguroPremioMes?: number;
   /** Último dia em que a empresa acionou o resgate contra falência (carência de 365 dias). */
   ultimoSinistroDia?: number;
+  /** Vigilância Privada: contrato de ronda mensal ativo na empresa. */
+  vigilanciaAtiva?: boolean;
+  /** Última mensalidade do contrato de ronda paga à Vigilância Privada. */
+  vigilanciaTaxaMes?: number;
 }
 
 /** Estoque da empresa compradora onde a carga entra quando chega. */
@@ -492,6 +498,10 @@ export interface Casa {
   autoconstruida?: boolean;
   /** Construtora dona do imóvel enquanto ele não é vendido (casa nova à venda, prédio de aluguel). */
   empresaId?: number | null;
+  /** Prédio público do Estado no mapa e na tabela de construções. */
+  publica?: 'prefeitura' | 'hospital' | 'delegacia';
+  /** Taxa de vigilância de rua mensal paga pelos moradores à Vigilância Privada. */
+  vigilanciaAtiva?: boolean;
 }
 
 export type PeriodoDia = 'manha' | 'tarde' | 'noite';
@@ -704,6 +714,7 @@ export interface EstatSeguradora {
   sinistrosDesemprego: number;
   sinistrosResidenciais: number;
   sinistrosVida: number;
+  sinistrosSaude?: number;
   /** Prêmios e indenizações no mês corrente (em acumulação) e no último mês fechado. */
   premiosCiclo: number;
   indenizacoesCiclo: number;
@@ -1148,6 +1159,8 @@ const PREFIXOS_EMPRESA: Record<SetorEmpresa, string[]> = {
   jornal: ['Gazeta da Ilha', 'Jornal do Povo', 'Diário Econômico', 'Correio da Ilha', 'Folha Livre'],
   radio: ['Rádio da Ilha', 'Rádio Voz Livre', 'Difusora', 'Rádio Cidade', 'Ondas da Serra'],
   seguradora: ['Seguradora da Ilha', 'Proteção Real', 'Seguro Forte', 'Garantia Mútua', 'Escudo Seguros'],
+  clinica: ['Clínica Médica', 'Centro Médico', 'Consultório Popular', 'Policlínica', 'Clínica Vida'],
+  vigilancia: ['Vigilância Privada', 'Ronda Segura', 'Guarda Patrimonial', 'Sentinela', 'Escolta & Ronda'],
 };
 
 const PELES = ['#FAD7B8', '#F5CBA7', '#E0AC69', '#C68642', '#8D5524'];
@@ -1220,6 +1233,8 @@ export const NOMES_SETOR_EMPRESA: Record<SetorEmpresa, string> = {
   jornal: 'Jornal · notícias e vendas (entretenimento)',
   radio: 'Rádio · transmissão e anúncios (entretenimento)',
   seguradora: 'Seguradora · seguros contra falência e emergências',
+  clinica: 'Clínica Médica · consultas e saúde privada (serviços)',
+  vigilancia: 'Vigilância Privada · ronda e segurança (serviços)',
 };
 
 export const ORDEM_TIERS: Record<TierSocial, number> = {
@@ -2075,6 +2090,10 @@ function perfilSetor(setor: SetorEmpresa | 'porto'): PerfilSetor {
       return base({ salario: 195, custoAbertura: Math.round(4.35 * R.lazer.custoObra.jornal), profissao: 'comerciante', lugar: 'praca' });
     case 'radio':
       return base({ salario: 205, custoAbertura: Math.round(4.35 * R.lazer.custoObra.radio), profissao: 'comerciante', lugar: 'praca' });
+    case 'clinica':
+      return base({ salario: 210, custoAbertura: 155, custoUnitario: 14, profissao: 'artesao', lugar: 'praca' });
+    case 'vigilancia':
+      return base({ salario: 185, custoAbertura: 120, custoUnitario: 3.5, profissao: 'comerciante', lugar: 'praca' });
   }
 }
 
@@ -2089,6 +2108,8 @@ export function ehSetorAgenda(setor: SetorEmpresa): boolean {
     setor === 'exportadora' ||
     setor === 'banco' ||
     setor === 'seguradora' ||
+    setor === 'clinica' ||
+    setor === 'vigilancia' ||
     setor === 'bar' ||
     setor === 'teatro' ||
     setor === 'jornal' ||
@@ -2099,10 +2120,10 @@ export function ehSetorAgenda(setor: SetorEmpresa): boolean {
 /**
  * Quanto o dono rende no trabalho da empresa. O dono administra: com pelo menos um empregado ele não
  * produz; sozinho ele faz as duas funções e rende pouco. Prestadoras de serviço (construtora, serviços,
- * restaurante) continuam como antes: o dono atende junto com a equipe.
+ * restaurante, clínica e vigilância) continuam como antes: o dono atende junto com a equipe.
  */
 export function pesoTrabalhoDono(emp: Empresa, trabalhadores: number): number {
-  if (ehSetorServico(emp.setor)) return 1;
+  if (ehSetorServico(emp.setor) || emp.setor === 'clinica' || emp.setor === 'vigilancia') return 1;
   return trabalhadores > 0 ? 0 : R.empresas.dono.produtividadeSozinho;
 }
 
@@ -2613,6 +2634,54 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
         }
       }
     }
+
+    // Clínica Médica privada inicial (atende doentes; seguradora paga indenização de saúde)
+    const donoClinica =
+      cidadaos
+        .filter((c) => c.empresaId === null && (c.profissao === 'artesao' || c.profissao === 'comerciante'))
+        .sort((a, b) => b.habilidade + b.ambicao - (a.habilidade + a.ambicao))[0] ??
+      cidadaos.find((c) => c.empresaId === null);
+    if (donoClinica) {
+      const perfilCli = perfilSetor('clinica');
+      const capCli = Math.round((perfilCli.salario * 1.1 + perfilCli.salario) * 2.2);
+      const empCli = criarEmpresaBase(nextEmpresaId++, donoClinica, 'clinica', capCli, 0, { ...mundo, empresas }, 0, 1.0);
+      empresas.push(empCli);
+      if (populacao >= 100) {
+        const wCli = cidadaos.find((c) => c.empresaId === null && (c.profissao === 'artesao' || c.profissao === 'comerciante'));
+        if (wCli) {
+          wCli.empresaId = empCli.id;
+          wCli.cargo = 'Operário';
+          wCli.salarioMensal = empCli.salarioBase;
+          wCli.dinheiro += Math.round(empCli.salarioBase * 0.35);
+          empCli.funcionariosIds.push(wCli.id);
+          wCli.ultimaAcao = `Contratado por ${empCli.nome} ($${empCli.salarioBase}/mês)`;
+        }
+      }
+    }
+
+    // Vigilância Privada inicial (atua com contrato de ronda e taxa de vigilância de rua quando polícia estatal está desligada)
+    const donoVig =
+      cidadaos
+        .filter((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'))
+        .sort((a, b) => b.ambicao + b.dinheiro - (a.ambicao + a.dinheiro))[0] ??
+      cidadaos.find((c) => c.empresaId === null);
+    if (donoVig) {
+      const perfilVig = perfilSetor('vigilancia');
+      const capVig = Math.round(perfilVig.salario * 2.6);
+      const empVig = criarEmpresaBase(nextEmpresaId++, donoVig, 'vigilancia', capVig, 0, { ...mundo, empresas }, 0, 1.0);
+      empresas.push(empVig);
+      if (populacao >= 100) {
+        const wVig = cidadaos.find((c) => c.empresaId === null && (c.profissao === 'comerciante' || c.profissao === 'artesao'));
+        if (wVig) {
+          wVig.empresaId = empVig.id;
+          wVig.cargo = 'Operário';
+          wVig.salarioMensal = empVig.salarioBase;
+          wVig.dinheiro += Math.round(empVig.salarioBase * 0.35);
+          empVig.funcionariosIds.push(wVig.id);
+          wVig.ultimaAcao = `Contratado por ${empVig.nome} ($${empVig.salarioBase}/mês)`;
+        }
+      }
+    }
   }
 
   // Initial unemployed job-seekers (~6.7% starting unemployment)
@@ -2945,6 +3014,7 @@ export function criarEstadoInicial(opcoes: OpcoesMundoInicial = {}): EstadoSimul
   } else {
     criarMoradiaInicial(estado);
   }
+  sincronizarPrediosPublicos(estado);
   planejarOrcamentoFamilias(estado, estado.cidadaos, estado.precoMedioComida);
   atualizarEstradas(estado, true);
   if (opcoes.regrasAjustes) estado.regrasAjustes = opcoes.regrasAjustes;
@@ -3616,7 +3686,70 @@ export const NOMES_TIPO_CASA = [
 ] as const;
 export const NOME_PREDIO = 'Prédio de Apartamentos';
 export function nomeDaCasa(casa: Casa): string {
+  if (casa.publica === 'prefeitura') return 'Prefeitura';
+  if (casa.publica === 'hospital') return 'Hospital Público';
+  if (casa.publica === 'delegacia') return 'Delegacia';
   return casa.predio ? NOME_PREDIO : NOMES_TIPO_CASA[casa.nivel];
+}
+
+export function estadoTemPrefeitura(estado: EstadoSimulacao): boolean {
+  const vivos = estado.cidadaos.filter((c) => c.vivo);
+  return (
+    estado.tamanhoClassePoliticaPct > 0 ||
+    estado.metaFuncionalismoPct > 0 ||
+    estado.aliquotaImposto > 0 ||
+    !!estado.fiscal?.avancado ||
+    estado.modoProgramaSocial !== 'desligado' ||
+    estado.investimentoSaudePct > 0 ||
+    estado.investimentoEducacaoPct > 0 ||
+    estado.investimentoInfraPct > 0 ||
+    (estado.policiaPct ?? 0) > 0 ||
+    vivos.some((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público') ||
+    estado.empresas.some((e) => e.ativa && e.estatal)
+  );
+}
+
+/** Mantém Prefeitura, Hospital Público e Delegacia sincronizados em `estado.casas` quando há política pública ativa. */
+export function sincronizarPrediosPublicos(estado: EstadoSimulacao): void {
+  const g = lerGrade(estado.mapa);
+  const civ = locaisCivicos(g);
+  const desejados: Record<'prefeitura' | 'hospital' | 'delegacia', { ativo: boolean; pos: { x: number; y: number } }> = {
+    prefeitura: { ativo: estadoTemPrefeitura(estado), pos: civ.palacio },
+    hospital: { ativo: estado.investimentoSaudePct > 0, pos: civ.saude },
+    delegacia: { ativo: (estado.policiaPct ?? 0) > 0, pos: civ.delegacia },
+  };
+  let casas = estado.casas ? [...estado.casas] : [];
+  let alterou = false;
+  for (const tipo of ['prefeitura', 'hospital', 'delegacia'] as const) {
+    const idx = casas.findIndex((h) => h.publica === tipo);
+    const { ativo, pos } = desejados[tipo];
+    if (ativo && idx < 0) {
+      const id = estado.nextCasaId ?? 1;
+      estado.nextCasaId = id + 1;
+      casas.push({
+        id,
+        nivel: 2,
+        predio: false,
+        publica: tipo,
+        x: pos.x,
+        y: pos.y,
+        donoId: null,
+        moradoresIds: [],
+        capacidade: 0,
+        valor: 0,
+        aVenda: false,
+        preco: 0,
+        aluguel: 0,
+        construtorId: null,
+        diaConstrucao: estado.dia,
+      });
+      alterou = true;
+    } else if (!ativo && idx >= 0) {
+      casas.splice(idx, 1);
+      alterou = true;
+    }
+  }
+  if (alterou || !estado.casas) estado.casas = casas;
 }
 
 /** Aluguel mensal de uma casa avulsa: ~8% do valor ao mês. */
@@ -3630,7 +3763,7 @@ function aluguelDaCasa(casa: Casa): number {
  */
 export function podeMontarTenda(estado: EstadoSimulacao): boolean {
   if (estado.modoJogo !== 'sobrevivencia' || estado.fimDasTendas) return false;
-  if ((estado.casas ?? []).some((h) => h.predio || h.nivel >= 1)) {
+  if ((estado.casas ?? []).some((h) => !h.publica && (h.predio || h.nivel >= 1))) {
     estado.fimDasTendas = true;
     return false;
   }
@@ -3909,6 +4042,10 @@ export function espalharCasasSobrepostas(estado: EstadoSimulacao): number {
   let movidas = 0;
 
   for (const h of ordenadas) {
+    if (h.publica) {
+      fixas.push(h);
+      continue;
+    }
     const denso = ehBarracoCasa(h);
     const distMin = denso ? DIST_MIN_BARRACO : DIST_MIN_CASA;
     const d2Min = distMin * distMin;
@@ -4180,6 +4317,12 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
 
   // 1. Moradores mortos saem; casas cujo dono morreu vão para os herdeiros
   for (const casa of casas) {
+    if (casa.publica) {
+      casa.moradoresIds = [];
+      casa.aVenda = false;
+      casa.paraAlugar = false;
+      continue;
+    }
     casa.moradoresIds = casa.moradoresIds.filter((id) => vivosPorId.get(id)?.casaId === casa.id);
     if (casa.donoId !== null && !vivosPorId.has(casa.donoId)) {
       const herdeiros = moradiaHerdeiros(casa.donoId, estado, vivosPorId);
@@ -4209,7 +4352,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   // 1b. Mercado de imóveis: casa vazia que não vende baixa o preço todo mês; depois de 2 meses o dono
   // (ou o Estado, se for herança vacante) também aceita alugar, e o aluguel cai se ninguém aparecer.
   for (const casa of casas) {
-    if (casa.predio) continue;
+    if (casa.publica || casa.predio) continue;
     const vazia = casa.moradoresIds.length === 0;
     if (!vazia || (!casa.aVenda && !casa.paraAlugar)) {
       casa.diasAVenda = 0;
@@ -4234,7 +4377,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   // 2. Aluguel mensal dos apartamentos e das casas alugadas (adultos pagam ao dono)
   if (estado.dia % 30 === 0) {
     for (const casa of casas) {
-      if (!casa.predio && !casa.paraAlugar) continue;
+      if (casa.publica || (!casa.predio && !casa.paraAlugar)) continue;
       const dono = casa.donoId !== null ? vivosPorId.get(casa.donoId) : undefined;
       for (const id of casa.moradoresIds) {
         const m = vivosPorId.get(id);
@@ -4257,7 +4400,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
   }
 
   // 3. Quem não tem casa (ou ainda mora com os pais) tenta comprar, alugar ou, em último caso, montar uma tenda
-  const aVenda = () => casas.filter((h) => h.aVenda && !h.predio && h.moradoresIds.length === 0);
+  const aVenda = () => casas.filter((h) => !h.publica && h.aVenda && !h.predio && h.moradoresIds.length === 0);
   // Imóvel para alugar que cabe no bolso (3 meses de folga): a casa avulsa vazia vem antes do apartamento
   const acharAluguel = (c: Cidadao, disp: number): Casa | undefined => {
     // Cabe no bolso: tem 2 meses guardados ou a renda do mês paga 4 aluguéis
@@ -4265,6 +4408,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     const cabe = (h: Casa, folgaMeses: number) => disp >= h.aluguel * folgaMeses || renda >= h.aluguel * (folgaMeses + 2);
     const opcoes = casas.filter(
       (h) =>
+        !h.publica &&
         h.donoId !== c.id &&
         cabe(h, 2) &&
         (h.predio ? h.moradoresIds.length < h.capacidade : h.paraAlugar && h.moradoresIds.length === 0)
@@ -4291,6 +4435,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     const aluguel = casas
       .filter(
         (h) =>
+          !h.publica &&
           h.donoId !== c.id &&
           h !== atual &&
           (disp >= h.aluguel || renda >= h.aluguel * 1.5) &&
@@ -4305,12 +4450,12 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     const parentes = [c.maeId, c.paiId, ...(c.filhosIds ?? [])]
       .map((id) => (id != null ? vivosPorId.get(id) : undefined))
       .map((p) => (p && p.casaId != null ? porId.get(p.casaId) : undefined))
-      .filter((h): h is Casa => !!h && !h.predio && h !== atual && !(h.autoconstruida && h.nivel === 0));
+      .filter((h): h is Casa => !!h && !h.publica && !h.predio && h !== atual && !(h.autoconstruida && h.nivel === 0));
     const familia = parentes.find((h) => h.moradoresIds.length < 6);
     const acolhe =
       familia ??
       casas
-        .filter((h) => !h.predio && h !== atual && h.nivel >= 1 && h.moradoresIds.length > 0 && h.moradoresIds.length < 5)
+        .filter((h) => !h.publica && !h.predio && h !== atual && h.nivel >= 1 && h.moradoresIds.length > 0 && h.moradoresIds.length < 5)
         .sort((a, b) => a.moradoresIds.length - b.moradoresIds.length)[0];
     if (!acolhe) return false;
     mudarPara(c, acolhe, porId);
@@ -4328,11 +4473,11 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         const casaPais = [c.maeId, c.paiId]
           .map((id) => (id != null ? vivosPorId.get(id) : undefined))
           .map((p) => (p && p.casaId != null ? porId.get(p.casaId) : undefined))
-          .find((h): h is Casa => !!h && !(h.autoconstruida && h.nivel === 0));
+          .find((h): h is Casa => !!h && !h.publica && !(h.autoconstruida && h.nivel === 0));
         const destino =
           casaPais ??
           casas
-            .filter((h) => !h.predio && h.nivel >= 1 && h.moradoresIds.length > 0 && h.moradoresIds.length < 5)
+            .filter((h) => !h.publica && !h.predio && h.nivel >= 1 && h.moradoresIds.length > 0 && h.moradoresIds.length < 5)
             .sort((a, b) => a.moradoresIds.length - b.moradoresIds.length)[0];
         if (destino) {
           mudarPara(c, destino, porId);
@@ -4344,11 +4489,11 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
         const parenteCasa = [c.maeId, c.paiId]
           .map((id) => (id != null ? vivosPorId.get(id) : undefined))
           .map((p) => (p && p.casaId != null ? porId.get(p.casaId) : undefined))
-          .find((h): h is Casa => !!h);
+          .find((h): h is Casa => !!h && !h.publica);
         if (parenteCasa) mudarPara(c, parenteCasa, porId);
         else {
           // Órfão ou sem parentes no mapa: é acolhido por uma família da vila
-          const acolhedoras = casas.filter((h) => !h.predio && h.moradoresIds.length > 0 && h.moradoresIds.length < 5);
+          const acolhedoras = casas.filter((h) => !h.publica && !h.predio && h.moradoresIds.length > 0 && h.moradoresIds.length < 5);
           if (acolhedoras.length > 0) mudarPara(c, pick(acolhedoras), porId);
         }
       }
@@ -4511,7 +4656,7 @@ export function processarMoradia(estado: EstadoSimulacao, avgPrice: number, taxa
     (c) => c.dinheiro + (c.poupanca || 0) < R.moradia.valorBaseCasa[1] * escala * R.moradia.margemConstrutor + folga
   ).length;
   const casasAVenda = aVenda().length;
-  const vagasPredio = casas.filter((h) => h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
+  const vagasPredio = casas.filter((h) => !h.publica && h.predio).reduce((s, h) => s + Math.max(0, h.capacidade - h.moradoresIds.length), 0);
   const querCasa = demandaRica.length > casasAVenda;
   const querPredio = demandaPobre - vagasPredio >= R.moradia.filaMinimaParaPredio;
   if ((querCasa || querPredio) && aleatorio() < R.moradia.chanceObraPorDia) {
@@ -5132,7 +5277,9 @@ export function atualizarEstradas(estado: EstadoSimulacao, forcar = false): void
   const sedes = estado.empresas.filter((e) => e.ativa).map((e) => ({ x: e.x, y: e.y }));
   // prédios públicos também recebem estrada
   const civ = locaisCivicos(g);
-  sedes.push(civ.palacio);
+  if (estadoTemPrefeitura(estado)) sedes.push(civ.palacio);
+  if (estado.investimentoSaudePct > 0) sedes.push(civ.saude);
+  if ((estado.policiaPct ?? 0) > 0) sedes.push(civ.delegacia);
   const casas = estado.cidadaos.filter((c) => c.vivo).map((c) => ({ x: c.homeX, y: c.homeY }));
   const pontos = pontosDaRede(g, sedes, casas, R.transporte.estradas.quadraBairroCelulas, R.transporte.estradas.casasPorBairro);
   const chave = chaveDosPontos(g, pontos);
@@ -5270,9 +5417,10 @@ function montarRotinaBase(
     tManha = 'Despachou no Palácio';
     tTarde = 'Participou de reuniões no Palácio';
   } else if (c.cargo === 'Servidor Público') {
-    const locais: { x: number; y: number; m: string; t: string }[] = [{ x: civ.palacio.x, y: civ.palacio.y + 0.025, m: 'Atendeu o público no Palácio', t: 'Despachou processos no Palácio' }];
-    if (estado.investimentoSaudePct >= 15) locais.push({ x: civ.saude.x + 0.01, y: civ.saude.y, m: 'Atendeu no posto de saúde', t: 'Fez plantão no posto de saúde' });
+    const locais: { x: number; y: number; m: string; t: string }[] = [{ x: civ.palacio.x, y: civ.palacio.y + 0.025, m: 'Atendeu o público na Prefeitura', t: 'Despachou processos na Prefeitura' }];
+    if (estado.investimentoSaudePct > 0) locais.push({ x: civ.saude.x + 0.01, y: civ.saude.y, m: 'Atendeu no Hospital Público', t: 'Fez plantão no Hospital Público' });
     if (estado.investimentoEducacaoPct >= 15) locais.push({ x: civ.escola.x - 0.01, y: civ.escola.y, m: 'Deu aulas na escola', t: 'Corrigiu provas na escola' });
+    if ((estado.policiaPct ?? 0) > 0) locais.push({ x: civ.delegacia.x, y: civ.delegacia.y, m: 'Fez ronda a partir da Delegacia', t: 'Atendeu ocorrências na Delegacia' });
     const l = locais[c.id % locais.length];
     wx = l.x;
     wy = l.y;
@@ -5688,6 +5836,7 @@ export function criarEstatSeguradoraVazia(): EstatSeguradora {
     sinistrosDesemprego: 0,
     sinistrosResidenciais: 0,
     sinistrosVida: 0,
+    sinistrosSaude: 0,
     premiosCiclo: 0,
     indenizacoesCiclo: 0,
     premiosMes: 0,
@@ -6125,7 +6274,7 @@ function executarSeguradoraDiario(
 
   for (const casa of estado.casas) {
     if (!seg.ativa) break;
-    if (casa.nivel < 1 || casa.donoId === null) continue;
+    if (casa.publica || casa.nivel < 1 || casa.donoId === null) continue;
     const dono = vivosById.get(casa.donoId);
     if (!dono || !dono.seguroAtivo) continue;
     if (aleatorio() >= chanceCasaDia) continue;
@@ -6164,6 +6313,148 @@ function executarSeguradoraDiario(
       'construcao',
       `Dia ${estado.dia}: SEGURO RESIDENCIAL — ${seg.nome} cobriu reparo de $${custoReparo} na casa de ${dono.nome} (pago a ${prestadorNome}).`
     );
+  }
+}
+
+/** Indenização de saúde da Seguradora paga diretamente à Clínica Médica pelos segurados atendidos. */
+function pagarSinistroSaudeSeguradora(
+  estado: EstadoSimulacao,
+  _c: Cidadao,
+  _clinica: Empresa,
+  valor: number,
+  motivo: string
+): boolean {
+  const seg = seguradoraAtivaDe(estado);
+  if (!seg || !seg.ativa || !(valor > 0)) return false;
+  const vivosById = new Map<number, Cidadao>(estado.cidadaos.filter((x) => x.vivo).map((x) => [x.id, x]));
+  const pago = tentarPagarSinistro(
+    estado,
+    seg,
+    valor,
+    vivosById,
+    `sem saldo para cobertura de saúde (${motivo}, $${valor.toFixed(0)})`
+  );
+  if (!pago) return false;
+  const st = estatSeguradoraDe(estado);
+  st.sinistrosSaude = (st.sinistrosSaude ?? 0) + 1;
+  st.fatorRisco = Number(Math.min(3.5, st.fatorRisco + 0.008).toFixed(2));
+  return true;
+}
+
+/**
+ * Vigilância Privada: quando não há polícia estatal ativa (policiaPct === 0), vende contrato de ronda
+ * barato para empresas (reduz chance de roubo/prejuízo) e taxa de vigilância de rua para moradores das casas.
+ */
+function executarVigilanciaPrivada(
+  estado: EstadoSimulacao,
+  vivos: Cidadao[],
+  vivosById: Map<number, Cidadao>
+): void {
+  const policiaAtiva = (estado.policiaPct ?? 0) > 0;
+  const vigilancias = estado.empresas
+    .filter((e) => e.ativa && e.setor === 'vigilancia' && vivosById.has(e.donoId))
+    .sort((a, b) => a.precoFator - b.precoFator);
+
+  if (!estado.crimeSeguranca || policiaAtiva || vigilancias.length === 0) {
+    for (const e of estado.empresas) {
+      if (e.vigilanciaAtiva) {
+        e.vigilanciaAtiva = false;
+        e.vigilanciaTaxaMes = 0;
+      }
+    }
+    for (const h of estado.casas ?? []) {
+      if (h.vigilanciaAtiva) h.vigilanciaAtiva = false;
+    }
+    return;
+  }
+
+  const f = fiscalAvancado(estado);
+  const aliq = Math.max(0, (f ? f.ivaPct : estado.aliquotaImposto) / 100);
+  const escalaComida = Math.max(0.8, (estado.precoMedioComida || precoComidaRef()) / precoComidaRef());
+  const atendidosPorVig = new Map<number, number>();
+  let totalContratos = 0;
+  const capTotal = vigilancias.reduce((s, v) => s + Math.max(8, (v.funcionariosIds.length + 1) * 35), 0);
+
+  const escolherVig = (): Empresa => {
+    // Distribui pelos mais baratos / menos carregados
+    return [...vigilancias].sort(
+      (a, b) =>
+        (atendidosPorVig.get(a.id) ?? 0) / Math.max(1, (a.funcionariosIds.length + 1) * 35) -
+          (atendidosPorVig.get(b.id) ?? 0) / Math.max(1, (b.funcionariosIds.length + 1) * 35) ||
+        a.precoFator - b.precoFator
+    )[0];
+  };
+
+  // 1. Contrato de ronda para empresas (lojas, fábricas, fazendas, etc.)
+  for (const emp of estado.empresas) {
+    if (!emp.ativa || emp.estatal || emp.setor === 'vigilancia' || emp.setor === 'banco' || emp.setor === 'seguradora') {
+      emp.vigilanciaAtiva = false;
+      emp.vigilanciaTaxaMes = 0;
+      continue;
+    }
+    if (emp.vigilanciaAtiva) totalContratos++;
+    const venceHoje = emp.vigilanciaAtiva === undefined || emp.id % 30 === estado.dia % 30;
+    if (!venceHoje) continue;
+
+    const vig = escolherVig();
+    const base = Number((Math.max(4, 5.5 * escalaComida * (vig.precoFator || 1))).toFixed(2));
+    const total = Number((base * (1 + aliq)).toFixed(2));
+    if (emp.caixa > total * 4) {
+      emp.caixa -= total;
+      vig.caixa += base;
+      vig.receitaCiclo += base;
+      vig.vendasDia += 1;
+      if (total > base) receberImposto(estado, 'consumo', total - base);
+      if (!emp.vigilanciaAtiva) totalContratos++;
+      emp.vigilanciaAtiva = true;
+      emp.vigilanciaTaxaMes = total;
+      atendidosPorVig.set(vig.id, (atendidosPorVig.get(vig.id) ?? 0) + 1);
+    } else {
+      emp.vigilanciaAtiva = false;
+      emp.vigilanciaTaxaMes = 0;
+    }
+  }
+
+  // 2. Taxa de vigilância de rua para residências e prédios ocupados
+  for (const casa of estado.casas ?? []) {
+    if (casa.publica || casa.moradoresIds.length === 0) {
+      casa.vigilanciaAtiva = false;
+      continue;
+    }
+    if (casa.vigilanciaAtiva) totalContratos++;
+    const venceHoje = casa.vigilanciaAtiva === undefined || casa.id % 30 === estado.dia % 30;
+    if (!venceHoje) continue;
+
+    const vig = escolherVig();
+    const base = Number((Math.max(1.5, 2.2 * escalaComida * (vig.precoFator || 1))).toFixed(2));
+    const total = Number((base * (1 + aliq)).toFixed(2));
+    const pagador = casa.moradoresIds
+      .map((id) => vivosById.get(id))
+      .filter((m): m is Cidadao => Boolean(m && m.idadeDias >= 16 * 365))
+      .sort((a, b) => b.dinheiro - a.dinheiro)[0];
+    if (pagador && pagador.dinheiro > total * 3) {
+      pagador.dinheiro -= total;
+      pagador.totalGasto += total;
+      registrarGasto(estado, 'servicos', total);
+      vig.caixa += base;
+      vig.receitaCiclo += base;
+      vig.vendasDia += 1;
+      if (total > base) receberImposto(estado, 'consumo', total - base);
+      if (!casa.vigilanciaAtiva) totalContratos++;
+      casa.vigilanciaAtiva = true;
+      atendidosPorVig.set(vig.id, (atendidosPorVig.get(vig.id) ?? 0) + 1);
+    } else {
+      casa.vigilanciaAtiva = false;
+    }
+  }
+
+  const ocup = capTotal > 0 ? Math.min(1, totalContratos / capTotal) : 0;
+  const reprimido = Math.max(0, totalContratos - capTotal);
+  for (const v of vigilancias) {
+    v.capacidadeProducao = Math.max(8, (v.funcionariosIds.length + 1) * 35);
+    v.producaoDia = Math.round(totalContratos / vigilancias.length);
+    v.ocupacaoServico = (v.ocupacaoServico ?? 0.5) * 0.9 + ocup * 0.1;
+    v.demandaReprimidaServico = (v.demandaReprimidaServico ?? 0) * 0.9 + (reprimido / vigilancias.length) * 0.1;
   }
 }
 
@@ -6347,6 +6638,7 @@ export function estatizarEmpresas(
   if (semCaixa > 0) {
     adicionarLog(estado, 'politica', `Dia ${estado.dia}: sem caixa para estatizar ${semCaixa} empresa(s) (indenização + dívidas).`);
   }
+  if (feitas > 0) sincronizarPrediosPublicos(estado);
   return feitas > 0 || semCaixa > 0 ? estado : estadoAtual;
 }
 
@@ -6386,6 +6678,7 @@ export function alterarPoliticaFiscal(
   if (campos.salarioMinimoPct !== undefined) {
     adicionarLog(estado, 'politica', `Dia ${estado.dia}: salário mínimo ${f.salarioMinimoPct > 0 ? `fixado em ${f.salarioMinimoPct}% do piso de sobrevivência` : 'extinto'}.`);
   }
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -8212,7 +8505,7 @@ function executarEnergia(estado: EstadoSimulacao, vivosById: Map<number, Cidadao
     consumidores.push({ e, q });
     demEmp += q;
   }
-  const casas = (estado.casas ?? []).filter((h) => h.moradoresIds.some((id) => vivosById.has(id)));
+  const casas = (estado.casas ?? []).filter((h) => !h.publica && h.moradoresIds.some((id) => vivosById.has(id)));
   const demCasas = casas.length * R.energia.consumoCasaDia;
   const demanda = demEmp + demCasas;
   // oferta: geradores com operador e combustível
@@ -8387,6 +8680,7 @@ export function construirUsinaPublica(estadoAtual: EstadoSimulacao): EstadoSimul
   estado.caixaGoverno -= custo;
   if (gestor.cargo === 'Servidor Público') gestor.empresaId = null;
   abrirUsina(estado, gestor, custo, 0, true);
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -8438,6 +8732,7 @@ export function criarLinhaOnibusPublica(estadoAtual: EstadoSimulacao): EstadoSim
   estado.empresas.push(t);
   motorista.ultimaAcao = 'Nomeado motorista da ' + t.nome;
   adicionarLog(estado, 'politica', 'Dia ' + estado.dia + ': o Estado criou a ' + t.nome + ': uma van leva ao trabalho quem mora longe ($' + custo.toFixed(0) + ').');
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -10536,6 +10831,8 @@ function executarUmDiaMutavel(
 
   // Seguradora (rotina diária): paga seguro-desemprego ANTES das compras de comida e cobre reparos residenciais
   executarSeguradoraDiario(estado, vivos, vivosById);
+  // Vigilância Privada: contratos de ronda e taxa de vigilância de rua enquanto não há polícia estatal
+  executarVigilanciaPrivada(estado, vivos, vivosById);
 
   const vendedoresVarejo: VendedorVarejo[] = [];
 
@@ -12157,9 +12454,13 @@ function executarUmDiaMutavel(
                   ? 12
                   : emp.setor === 'seguradora'
                     ? 35
-                    : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
-                    ? (emp.capacidadeDia ?? R.lazer.capacidade[emp.setor]) / Math.max(1, R.lazer.equipe[emp.setor])
-                    : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
+                    : emp.setor === 'clinica'
+                      ? 5
+                      : emp.setor === 'vigilancia'
+                        ? 35
+                        : emp.setor === 'bar' || emp.setor === 'teatro' || emp.setor === 'jornal' || emp.setor === 'radio'
+                          ? (emp.capacidadeDia ?? R.lazer.capacidade[emp.setor]) / Math.max(1, R.lazer.equipe[emp.setor])
+                          : R.setores.atendimentosPorMembro[emp.setor as SetorServico] ?? 1;
       const filaServico =
         agenda &&
         (emp.ocupacaoServico ?? 0) >= 0.8 &&
@@ -12279,7 +12580,7 @@ function executarUmDiaMutavel(
         // O último empregado só sai quando a empresa não consegue mais pagá-lo: sem ele o dono teria de
         // largar a administração para produzir (prestadoras de serviço seguem a regra de sempre)
         const precisaDoUltimo =
-          !ehSetorServico(emp.setor) && emp.funcionariosIds.length === 1 && emp.caixa >= emp.salarioBase * 1.2;
+          !ehSetorServico(emp.setor) && emp.setor !== 'clinica' && emp.setor !== 'vigilancia' && emp.funcionariosIds.length === 1 && emp.caixa >= emp.salarioBase * 1.2;
         const excessoMercado = emp.setor === 'mercado' && emp.funcionariosIds.length > maxEquipeMercado && emp.lucroUltimoCiclo < 0;
         if (
           emp.funcionariosIds.length > 0 &&
@@ -12301,9 +12602,11 @@ function executarUmDiaMutavel(
           }
         }
       }
-      // Toda empresa (menos as prestadoras de serviço, banco e seguradora) contrata o primeiro empregado quando o valor agregado comporta
+      // Toda empresa (menos as prestadoras de serviço, clínica, vigilância, banco e seguradora) contrata o primeiro empregado quando o valor agregado comporta
       if (
         !ehSetorServico(emp.setor) &&
+        emp.setor !== 'clinica' &&
+        emp.setor !== 'vigilancia' &&
         emp.setor !== 'banco' &&
         emp.setor !== 'seguradora' &&
         emp.funcionariosIds.length === 0 &&
@@ -12573,6 +12876,13 @@ function executarUmDiaMutavel(
             doSetor('padaria').length > 0 &&
             doSetor('mercado').length > 0 &&
             estado.dia - (estado.seguradora?.diaFalencia ?? -9999) >= REABERTURA_SEGURADORA_DIAS,
+          clinica:
+            estado.saudeIndividual !== false &&
+            (doSetor('clinica').length === 0 || vivos.length / doSetor('clinica').length >= 90),
+          vigilancia:
+            estado.crimeSeguranca !== false &&
+            (estado.policiaPct ?? 0) === 0 &&
+            (doSetor('vigilancia').length === 0 || vivos.length / doSetor('vigilancia').length >= 110),
           bar: false, // lazer e mídia abrem na lógica de demanda de lazer em executarLazer
           teatro: false,
           jornal: false,
@@ -12597,10 +12907,10 @@ function executarUmDiaMutavel(
             : dono.profissao === 'garimpeiro'
               ? ['mina']
               : dono.profissao === 'comerciante'
-                ? ['mercado', 'banco', 'seguradora', 'exportadora', 'concessionaria', 'posto', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
+                ? ['mercado', 'banco', 'seguradora', 'vigilancia', 'clinica', 'exportadora', 'concessionaria', 'posto', 'transportadora', 'restaurante', 'padaria', 'fabrica', 'servicos']
                 : dono.profissao === 'fazendeiro'
                   ? ['fazenda_avancada', 'madeireira', 'padaria', 'mercado', 'exportadora']
-                  : ['construtora', 'marcenaria', 'transportadora', 'concessionaria', 'posto', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
+                  : ['construtora', 'clinica', 'marcenaria', 'transportadora', 'concessionaria', 'posto', 'servicos', 'restaurante', 'padaria', 'fabrica', 'mercado', 'luxo'];
         // Falta comida nas lojas: padaria e mercado passam na frente
         if (escassezReal) preferidos.sort((a) => (a === 'padaria' || a === 'mercado' ? -1 : 1));
         // Cadeia que falta (a ilha tem carros mas nenhuma concessionária, tem comércio mas nenhuma exportadora): passa na frente
@@ -13744,11 +14054,19 @@ function executarUmDiaMutavel(
     atualizarCasais(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog);
   }
   if (estado.saudeIndividual) {
-    atualizarSaude(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog);
+    const fSaude = fiscalAvancado(estado);
+    const taxaImpSaude = Math.max(0, (fSaude ? fSaude.ivaPct : estado.aliquotaImposto) / 100);
+    atualizarSaude(estado, estado.cidadaos.filter((c) => c.vivo), adicionarLog, {
+      pagarSinistroSaude: pagarSinistroSaudeSeguradora,
+      receberImpostoConsumo: (est, v) => receberImposto(est, 'consumo', v),
+      sacarPoupanca,
+      taxaImposto: taxaImpSaude,
+    });
   }
   if (estado.crimeSeguranca) {
     atualizarCrime(estado, estado.cidadaos.filter((c) => c.vivo), calcularPibMes(estado), adicionarLog);
   }
+  sincronizarPrediosPublicos(estado);
 }
 
 export function avancarDias(estadoAtual: EstadoSimulacao, quantidadeDias: number): EstadoSimulacao {
@@ -14133,6 +14451,7 @@ export function alterarImposto(estadoAtual: EstadoSimulacao, novaAliquota: numbe
     'politica',
     `Dia ${estado.dia}: Alíquota de imposto ajustada para ${clamped}% (efeito cascata nos 3 elos: ~${fatorCascata.toFixed(1)}x no varejo).`
   );
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -14160,6 +14479,7 @@ export function alterarClassePolitica(
     'politica',
     `Dia ${estado.dia}: Classe Política ajustada para ${tam}% da população (salário ${sal >= 0 ? `+${sal}` : sal}% sobre média privada).`
   );
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -14187,6 +14507,7 @@ export function alterarFuncionalismoPublico(
     'politica',
     `Dia ${estado.dia}: Funcionalismo ajustado — meta de ${meta}% dos ativos (prêmio salarial ${premio >= 0 ? `+${premio}` : premio}%).`
   );
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -14216,6 +14537,7 @@ export function alterarProgramaSocialConfig(
     'politica',
     `Dia ${estado.dia}: Programa Social definido para ${label} (${pct}% do salário médio privado).`
   );
+  sincronizarPrediosPublicos(estado);
   return estado;
 }
 
@@ -14264,5 +14586,28 @@ export function alterarServicosPublicos(
     logs: [...estadoAtual.logs],
   };
 
+  sincronizarPrediosPublicos(estado);
+  return estado;
+}
+
+export function alterarCrimeSeguranca(
+  estadoAtual: EstadoSimulacao,
+  campos: { crimeSeguranca?: boolean; policiaPct?: number; rigorPenal?: RigorPenal }
+): EstadoSimulacao {
+  const estado: EstadoSimulacao = {
+    ...estadoAtual,
+    ...campos,
+    logs: [...estadoAtual.logs],
+  };
+  if (campos.policiaPct !== undefined && (campos.policiaPct > 0) !== ((estadoAtual.policiaPct ?? 0) > 0)) {
+    adicionarLog(
+      estado,
+      'politica',
+      campos.policiaPct > 0
+        ? `Dia ${estado.dia}: Polícia do Estado ativada (${campos.policiaPct}%) — Delegacia aberta no mapa.`
+        : `Dia ${estado.dia}: Polícia do Estado desativada — Vigilância Privada assume a proteção local.`
+    );
+  }
+  sincronizarPrediosPublicos(estado);
   return estado;
 }

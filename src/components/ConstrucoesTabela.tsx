@@ -30,12 +30,21 @@ interface Props {
 const dinheiro = (v: number) => `${v < 0 ? '-' : ''}$${Math.abs(Math.round(v)).toLocaleString('pt-BR')}`;
 
 function tipoCasa(h: Casa): string {
+  if (h.publica) return 'Pública';
   if (h.predio) return 'Prédio';
   if (h.autoconstruida) return 'Autoconstruída';
   return 'Casa';
 }
 
+function funcaoPublica(h: Casa): string {
+  if (h.publica === 'prefeitura') return 'Sede administrativa do Estado';
+  if (h.publica === 'hospital') return 'Atendimento gratuito (Saúde)';
+  if (h.publica === 'delegacia') return 'Policiamento estatal (Segurança)';
+  return '';
+}
+
 function situacaoCasa(h: Casa, vivosCount: number): { txt: string; cls: string } {
+  if (h.publica) return { txt: 'Ativa', cls: 'text-sky-300' };
   if (h.aVenda) return { txt: 'À venda', cls: 'text-amber-300' };
   if (h.paraAlugar) {
     return vivosCount > 0
@@ -52,7 +61,7 @@ function situacaoCasa(h: Casa, vivosCount: number): { txt: string; cls: string }
 
 export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, onAbrirCasa, onAbrirCidadao }) => {
   const [busca, setBusca] = useState('');
-  const [filtro, setFiltro] = useState<'todas' | 'ocupadas' | 'vazias' | 'mercado'>('todas');
+  const [filtro, setFiltro] = useState<'todas' | 'ocupadas' | 'vazias' | 'mercado' | 'publicas'>('todas');
   const [ordem, setOrdem] = useState<{ col: Coluna; desc: boolean }>({ col: 'ocupacao', desc: true });
 
   const cidadaoPorId = useMemo(() => new Map(cidadaos.map((c) => [c.id, c])), [cidadaos]);
@@ -69,14 +78,16 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
       const nome = nomeDaCasa(h);
       const tipo = tipoCasa(h);
       const sit = situacaoCasa(h, moradores.length);
-      const donoNome = dono
-        ? dono.nome
-        : construtora
-          ? `Construtora ${construtora.nome}`
-          : h.donoId === null
-            ? 'Estado (vacante)'
-            : 'Falecido';
-      const moradoresTexto = moradores.map((m) => m.nome).join(', ');
+      const donoNome = h.publica
+        ? 'Estado'
+        : dono
+          ? dono.nome
+          : construtora
+            ? `Construtora ${construtora.nome}`
+            : h.donoId === null
+              ? 'Estado (vacante)'
+              : 'Falecido';
+      const moradoresTexto = h.publica ? funcaoPublica(h) : moradores.map((m) => m.nome).join(', ');
       return { h, dono, construtora, construtor, moradores, nome, tipo, sit, donoNome, moradoresTexto };
     });
   }, [casas, cidadaoPorId, empresaPorId]);
@@ -94,7 +105,7 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
         case 'moradores':
           return item.moradoresTexto || 'zzz';
         case 'ocupacao':
-          return item.moradores.length;
+          return item.h.publica ? -1 : item.moradores.length;
         case 'valor':
           return item.h.valor;
         case 'negocio':
@@ -109,8 +120,9 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
     return dados
       .filter((item) => {
         if (filtro === 'ocupadas') return item.moradores.length > 0;
-        if (filtro === 'vazias') return item.moradores.length === 0;
-        if (filtro === 'mercado') return item.h.aVenda || !!item.h.paraAlugar || item.h.predio;
+        if (filtro === 'vazias') return !item.h.publica && item.moradores.length === 0;
+        if (filtro === 'mercado') return !item.h.publica && (item.h.aVenda || !!item.h.paraAlugar || item.h.predio);
+        if (filtro === 'publicas') return !!item.h.publica;
         return true;
       })
       .filter((item) => {
@@ -139,6 +151,7 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
   const totalMoradores = useMemo(() => dados.reduce((s, d) => s + d.moradores.length, 0), [dados]);
   const ocupadas = useMemo(() => dados.filter((d) => d.moradores.length > 0).length, [dados]);
   const predios = useMemo(() => dados.filter((d) => d.h.predio).length, [dados]);
+  const publicas = useMemo(() => dados.filter((d) => !!d.h.publica).length, [dados]);
   const aVenda = useMemo(() => dados.filter((d) => d.h.aVenda).length, [dados]);
 
   const Cab: React.FC<{ col: Coluna; children: React.ReactNode; dir?: boolean }> = ({ col, children, dir }) => {
@@ -167,6 +180,12 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
               {' '}
               (<strong className="text-slate-200">{predios}</strong> {predios === 1 ? 'prédio' : 'prédios'})
             </>
+          )}
+          {publicas > 0 && (
+            <>
+              {' '}
+              · <strong className="text-sky-300">{publicas}</strong> {publicas === 1 ? 'pública' : 'públicas'}
+            </>
           )}{' '}
           · <strong className="text-emerald-300">{ocupadas}</strong> ocupadas ·{' '}
           <strong className="text-slate-200">{totalMoradores}</strong> moradores ·{' '}
@@ -189,8 +208,9 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
         >
           <option value="todas">Todas ({casas.length})</option>
           <option value="ocupadas">Com moradores ({ocupadas})</option>
-          <option value="vazias">Vazias ({casas.length - ocupadas})</option>
+          <option value="vazias">Vazias ({Math.max(0, casas.length - ocupadas - publicas)})</option>
           <option value="mercado">À venda / aluguel</option>
+          <option value="publicas">Públicas ({publicas})</option>
         </select>
       </div>
 
@@ -201,7 +221,7 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
               <Cab col="nome">Construção</Cab>
               <Cab col="tipo">Tipo</Cab>
               <Cab col="dono">Dono</Cab>
-              <Cab col="moradores">Moradores</Cab>
+              <Cab col="moradores">Moradores / Uso</Cab>
               <Cab col="ocupacao" dir>
                 Qtd.
               </Cab>
@@ -233,9 +253,19 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
                       {nome}
                     </button>
                   </td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-slate-300">{tipo}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5">
+                    {h.publica ? (
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-300 border border-sky-500/30">
+                        {tipo}
+                      </span>
+                    ) : (
+                      <span className="text-slate-300">{tipo}</span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-slate-300">
-                    {dono && dono.vivo ? (
+                    {h.publica ? (
+                      <span className="font-medium text-sky-300">Estado</span>
+                    ) : dono && dono.vivo ? (
                       <button
                         type="button"
                         onClick={() => onAbrirCidadao(dono.id)}
@@ -251,10 +281,12 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
                     )}
                   </td>
                   <td className="min-w-[200px] px-2 py-1.5">
-                    {moradores.length === 0 ? (
+                    {h.publica ? (
+                      <span className="text-slate-400">{funcaoPublica(h)}</span>
+                    ) : moradores.length === 0 ? (
                       <span className="text-slate-500">Ninguém morando</span>
                     ) : (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         {moradores.map((m) => {
                           const idade = Math.floor(m.idadeDias / 365);
                           const papel =
@@ -278,17 +310,24 @@ export const ConstrucoesTabela: React.FC<Props> = ({ casas, cidadaos, empresas, 
                             </button>
                           );
                         })}
+                        {h.vigilanciaAtiva && (
+                          <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 border border-amber-500/25">
+                            Vigilância de rua
+                          </span>
+                        )}
                       </div>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-200">
-                    {h.predio ? `${moradores.length}/${h.capacidade}` : moradores.length}
+                    {h.publica ? '—' : h.predio ? `${moradores.length}/${h.capacidade}` : moradores.length}
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-200">
-                    {dinheiro(h.valor)}
+                    {h.publica ? '—' : dinheiro(h.valor)}
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
-                    {h.aVenda ? (
+                    {h.publica ? (
+                      <span className="text-slate-500">—</span>
+                    ) : h.aVenda ? (
                       <span className="text-amber-300">{dinheiro(h.preco)}</span>
                     ) : h.paraAlugar || h.predio ? (
                       <span className="text-emerald-300">{dinheiro(h.aluguel)}/mês</span>

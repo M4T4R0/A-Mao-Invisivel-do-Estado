@@ -20,6 +20,10 @@ export interface CrimeStats {
   custoMes: number;
   /** 0 a 1: chance extra de pegar o ladrão que a polícia dá (já descontada a falta de verba). */
   eficacia: number;
+  roubosEmpresasMes?: number;
+  roubosEvitadosMes?: number;
+  empresasVigiadas?: number;
+  casasVigiadas?: number;
 }
 
 type Log = (estado: EstadoSimulacao, tipo: LogTipo, mensagem: string) => void;
@@ -94,10 +98,16 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
   const ef = limitar((1 - Math.exp(-2.2 * pol * financiado)) + 0.25 * rep, 0, 0.95);
   const pegar = 0.08 + 0.72 * ef;
 
-  // Crimes do dia
+  const casasPorId = new Map((estado.casas ?? []).map((h) => [h.id, h]));
+  const vigilanciasAtivas = estado.empresas.filter((e) => e.ativa && e.setor === 'vigilancia');
+  const temVigilanciaPrivada = pol === 0 && vigilanciasAtivas.length > 0;
+
+  // Crimes contra pessoas (e proteção pela taxa de vigilância de rua quando polícia estatal está desligada)
   let crimes = 0;
   let roubado = 0;
   let pegos = 0;
+  let roubosEvitados = 0;
+  let roubosEmpresas = 0;
   for (const ladrao of adultos) {
     if ((ladrao.presoAteDia ?? 0) > estado.dia) continue;
     if (aleatorio() > propensao(estado, ladrao, ef, rigor.dissuasao)) continue;
@@ -108,6 +118,12 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
       if (!alvo || v.dinheiro > alvo.dinheiro) alvo = v;
     }
     if (!alvo || alvo.dinheiro < 1) continue;
+    const casaAlvo = alvo.casaId != null ? casasPorId.get(alvo.casaId) : undefined;
+    if (temVigilanciaPrivada && casaAlvo?.vigilanciaAtiva && aleatorio() < 0.65) {
+      roubosEvitados++;
+      alvo.ultimaAcao = 'Vigilância de rua evitou roubo';
+      continue;
+    }
     const loot = alvo.dinheiro * (0.1 + aleatorio() * 0.25);
     alvo.dinheiro -= loot;
     ladrao.dinheiro += loot;
@@ -116,7 +132,8 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     crimes++;
     roubado += loot;
     ladrao.ultimaAcao = 'Roubou alguém';
-    if (aleatorio() < pegar) {
+    const chancePegar = temVigilanciaPrivada && casaAlvo?.vigilanciaAtiva ? Math.max(pegar, 0.35) : pegar;
+    if (aleatorio() < chancePegar) {
       const devolve = Math.min(loot, Math.max(0, ladrao.dinheiro));
       ladrao.dinheiro -= devolve;
       alvo.dinheiro += devolve;
@@ -127,11 +144,51 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     }
   }
 
+  // Risco de roubo/prejuízo em lojas, fábricas e fazendas (reduzido por contrato de ronda da Vigilância Privada)
+  const necessitados = adultos.filter((c) => (c.presoAteDia ?? 0) <= estado.dia && (c.diasSemComer > 0 || c.diasDesempregado > 15 || (c.satisfacao ?? 60) < 42));
+  const estresseSocial = adultos.length > 0 ? necessitados.length / adultos.length : 0;
+  const taxaBaseEmpresa = (0.002 + estresseSocial * 0.012) * (1 - 0.8 * ef) * rigor.dissuasao;
+  if (taxaBaseEmpresa > 0 && adultos.length >= 2) {
+    const candidatosLadrao = necessitados.length > 0 ? necessitados : adultos;
+    for (const emp of estado.empresas) {
+      if (!emp.ativa || emp.estatal || emp.setor === 'vigilancia' || emp.setor === 'banco' || emp.setor === 'seguradora' || emp.caixa <= 20) continue;
+      const protegido = temVigilanciaPrivada && !!emp.vigilanciaAtiva;
+      const chance = protegido ? taxaBaseEmpresa * 0.18 : taxaBaseEmpresa;
+      if (aleatorio() >= chance) continue;
+      if (protegido && aleatorio() < 0.6) {
+        roubosEvitados++;
+        continue;
+      }
+      const ladrao = candidatosLadrao[Math.floor(aleatorio() * candidatosLadrao.length)];
+      if (!ladrao || ladrao.id === emp.donoId) continue;
+      const loot = Number(Math.min(emp.caixa * (0.04 + aleatorio() * 0.07), Math.max(8, (estado.salarioMedioPrivado || 195) * 0.3)).toFixed(2));
+      if (loot < 1) continue;
+      emp.caixa -= loot;
+      ladrao.dinheiro += loot;
+      ladrao.crimesTotal = (ladrao.crimesTotal ?? 0) + 1;
+      ladrao.ultimaAcao = `Furtou ${emp.nome}`;
+      crimes++;
+      roubosEmpresas++;
+      roubado += loot;
+      if (aleatorio() < pegar) {
+        const devolve = Math.min(loot, Math.max(0, ladrao.dinheiro));
+        ladrao.dinheiro -= devolve;
+        emp.caixa += devolve;
+        ladrao.presoAteDia = estado.dia + rigor.dias;
+        ladrao.protestoAteDia = 0;
+        ladrao.ultimaAcao = `Preso por furto em ${emp.nome} (${rigor.dias} dias)`;
+        pegos++;
+      }
+    }
+  }
+
   // Estatísticas (janela de 30 dias)
   const crimesDia = [...(estado.crimeStats?.crimesDia ?? []), crimes].slice(-30);
   const crimesMes = crimesDia.reduce((s, x) => s + x, 0);
   const dias = Math.max(1, crimesDia.length);
   const antes = estado.crimeStats;
+  const empresasVigiadas = pol === 0 ? estado.empresas.filter((e) => e.ativa && e.vigilanciaAtiva).length : 0;
+  const casasVigiadas = pol === 0 ? (estado.casas ?? []).filter((h) => !h.publica && h.vigilanciaAtiva).length : 0;
   estado.crimeStats = {
     crimesDia,
     crimesMes,
@@ -140,6 +197,10 @@ export function atualizarCrime(estado: EstadoSimulacao, vivos: Cidadao[], pibMes
     roubadoMes: Number((((antes?.roubadoMes ?? 0) * 29) / 30 + roubado).toFixed(1)),
     custoMes: Number((((antes?.custoMes ?? 0) * 29) / 30 + pago).toFixed(1)),
     eficacia: Number(ef.toFixed(2)),
+    roubosEmpresasMes: Number((((antes?.roubosEmpresasMes ?? 0) * 29) / 30 + roubosEmpresas).toFixed(1)),
+    roubosEvitadosMes: Number((((antes?.roubosEvitadosMes ?? 0) * 29) / 30 + roubosEvitados).toFixed(1)),
+    empresasVigiadas,
+    casasVigiadas,
   };
   estado.totalCrimes = (estado.totalCrimes ?? 0) + crimes;
   estado.totalPrisoes = (estado.totalPrisoes ?? 0) + pegos;

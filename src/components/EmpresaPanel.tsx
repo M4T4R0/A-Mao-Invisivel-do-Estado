@@ -165,6 +165,19 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             }
           />
         )}
+        {!ehBanco && !ehSeguradora && !empresa.estatal && empresa.setor !== 'vigilancia' && (
+          <Linha
+            rotulo="Contrato de ronda"
+            valor={
+              empresa.vigilanciaAtiva
+                ? `Ativo (${dinheiro(empresa.vigilanciaTaxaMes ?? 0)}/mês)`
+                : (estado?.policiaPct ?? 0) > 0
+                  ? 'Dispensado (polícia)'
+                  : 'Sem contrato'
+            }
+            cor={empresa.vigilanciaAtiva ? 'text-amber-300' : 'text-slate-500'}
+          />
+        )}
       </Bloco>
 
       {ehBanco && estado ? (
@@ -228,6 +241,7 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
             cor="text-emerald-300"
           />
           <Linha rotulo="Sinistros · desemprego" valor={estado.seguradora.sinistrosDesemprego} />
+          <Linha rotulo="Sinistros · saúde (Clínica)" valor={estado.seguradora.sinistrosSaude ?? 0} />
           <Linha rotulo="Sinistros · residencial" valor={estado.seguradora.sinistrosResidenciais} />
           <Linha rotulo="Sinistros · auxílio-família" valor={estado.seguradora.sinistrosVida} />
           <Linha rotulo="Prêmios (último mês)" valor={dinheiro(estado.seguradora.premiosMes)} />
@@ -300,6 +314,20 @@ export const EmpresaPanel: React.FC<EmpresaPanelProps> = ({ empresa, cidadaos, e
           )}
           {ehAgenda && empresa.ocupacaoServico !== undefined && (
             <Linha rotulo="Ocupação" valor={`${Math.round(empresa.ocupacaoServico * 100)}%`} />
+          )}
+          {empresa.setor === 'vigilancia' && estado && (
+            <>
+              <Linha
+                rotulo="Contratos de ronda (emp.)"
+                valor={estado.empresas.filter((e) => e.ativa && e.vigilanciaAtiva).length}
+                cor="text-amber-300"
+              />
+              <Linha
+                rotulo="Vigilância de rua (casas)"
+                valor={(estado.casas ?? []).filter((h) => !h.publica && h.vigilanciaAtiva).length}
+                cor="text-sky-300"
+              />
+            </>
           )}
           {empresa.estoqueBens > 0 && <Linha rotulo="Estoque de bens" valor={empresa.estoqueBens.toFixed(0)} />}
           <Linha rotulo={ehAgenda ? 'Custo por atendimento' : 'Custo por unidade'} valor={`$${empresa.custoUnitario.toFixed(2)}`} />

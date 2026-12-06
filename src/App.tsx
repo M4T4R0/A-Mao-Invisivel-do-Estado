@@ -46,6 +46,8 @@ import {
   sortearMapaSeed,
   calcularPibMes,
   seguradoraAtivaDe,
+  alterarCrimeSeguranca,
+  estadoTemPrefeitura,
 } from './engine/simulation';
 import { CitizenPanel, SocietyCanvas } from './components/SocietyCanvas';
 import { EmpresaPanel } from './components/EmpresaPanel';
@@ -408,7 +410,7 @@ export default function App() {
 
   const handleChangeCrime = useCallback(
     (campos: { crimeSeguranca?: boolean; policiaPct?: number; rigorPenal?: RigorPenal }) => {
-      setEstado((prev) => ({ ...prev, ...campos }));
+      setEstado((prev) => alterarCrimeSeguranca(prev, campos));
     },
     []
   );
@@ -641,6 +643,8 @@ export default function App() {
           investimentoEducacaoPct={estado.investimentoEducacaoPct}
           tamanhoClassePoliticaPct={estado.tamanhoClassePoliticaPct}
           metaFuncionalismoPct={estado.metaFuncionalismoPct}
+          policiaPct={estado.policiaPct ?? 0}
+          temPrefeitura={estadoTemPrefeitura(estado)}
           selectedId={selectedId}
           onSelectCidadao={setSelectedId}
           modoAdicionar={preparando ? null : modoAdicionar}

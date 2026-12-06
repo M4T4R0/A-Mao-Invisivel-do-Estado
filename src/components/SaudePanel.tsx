@@ -30,7 +30,7 @@ export const SaudePanel: React.FC<Props> = ({ estado, onChange }) => {
       </div>
       <div className="text-[11px] text-slate-500">
         {ligada
-          ? 'Cada pessoa tem uma saúde que cai com fome, falta de moradia e velhice. Aparecem doenças comuns e surtos contagiosos: o doente trabalha menos e pode morrer. O investimento em saúde (acima, nos serviços públicos) abre vagas de tratamento grátis; sem vaga, quem tem dinheiro paga o tratamento e quem não tem fica sem.'
+          ? 'Cada pessoa tem uma saúde que cai com fome, falta de moradia e velhice. O investimento em saúde (acima) abre vagas gratuitas no Hospital Público; sem vaga, os doentes recorrem à Clínica Médica privada (paga pela Seguradora para segurados, ou do próprio bolso acima do valor do seguro).'
           : 'Desligado: ninguém adoece e o investimento em saúde só estica a expectativa de vida, como antes.'}
       </div>
       {ligada && (
@@ -45,7 +45,10 @@ export const SaudePanel: React.FC<Props> = ({ estado, onChange }) => {
             <span>Surto ativo: <b className={s?.surto ? 'text-rose-300' : 'text-slate-100'}>{s?.surto ?? 'nenhum'}</b></span>
             <span>Casos no total: <b className="text-slate-100">{estado.totalCasosDoenca ?? 0}</b></span>
             <span>Mortes por doença: <b className="text-slate-100">{estado.mortesPorDoenca ?? 0}</b></span>
-            <span>Tratados pelo Estado: <b className="text-slate-100">{s?.tratadosPublico ?? 0}</b></span>
+            <span>Hospital Público: <b className="text-slate-100">{s?.tratadosPublico ?? 0}</b></span>
+            <span>Clínica (seguro): <b className="text-teal-300">{s?.tratadosClinicaSegurado ?? 0}</b></span>
+            <span>Clínica (particular): <b className="text-amber-300">{s?.tratadosClinicaParticular ?? 0}</b></span>
+            <span>Pago seguradora (mês): <b className="text-teal-300">${Math.round(s?.pagoSeguradoraSaudeMes ?? 0)}</b></span>
             <span>Pago do bolso (mês): <b className="text-slate-100">${Math.round(s?.gastoPrivadoMes ?? 0)}</b></span>
           </div>
         </>

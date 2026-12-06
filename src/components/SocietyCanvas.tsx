@@ -65,6 +65,8 @@ interface SocietyCanvasProps {
   investimentoEducacaoPct: number;
   tamanhoClassePoliticaPct: number;
   metaFuncionalismoPct: number;
+  policiaPct?: number;
+  temPrefeitura?: boolean;
   selectedId: number | null;
   onSelectCidadao: (id: number | null) => void;
   /** Profissão sendo colocada no mapa (modo "adicionar mob") ou null */
@@ -1108,6 +1110,42 @@ function drawPixelCompany(
     ctx.fillRect(x + 7, y - 18, 1, 3 + gancho);
     ctx.fillStyle = conts[3];
     ctx.fillRect(x + 5, y - 15 + gancho, 5, 3);
+  } else if (emp.setor === 'clinica') {
+    // Clínica Médica privada: prédio branco limpo com telhado verde-água e cruz vermelha
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(x - 13, y - 9, 26, 16);
+    ctx.fillStyle = '#0D9488';
+    ctx.fillRect(x - 14, y - 13, 28, 4);
+    ctx.fillStyle = '#0F766E';
+    ctx.fillRect(x - 10, y - 16, 20, 3);
+    // Cruz médica no topo/fachada
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(x - 1, y - 8, 3, 7);
+    ctx.fillRect(x - 3, y - 6, 7, 3);
+    // Janelas e porta
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(x - 10, y - 5, 4, 4);
+    ctx.fillRect(x + 6, y - 5, 4, 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x - 2, y + 1, 5, 6);
+  } else if (emp.setor === 'vigilancia') {
+    // Vigilância Privada: guarita/central escura com faixa âmbar, escudo e giroflex discreto
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x - 12, y - 9, 24, 16);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(x - 13, y - 13, 26, 4);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(x - 12, y - 9, 24, 2);
+    // Escudo de segurança na fachada
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x - 3, y - 6, 6, 5);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x - 1, y - 5, 2, 3);
+    // Luz de ronda no telhado
+    ctx.fillStyle = Math.floor(time / 280) % 2 === 0 ? '#38BDF8' : '#F59E0B';
+    ctx.fillRect(x - 1, y - 15, 3, 2);
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(x - 2, y + 1, 5, 6);
   } else if (emp.setor === 'servicos') {
     // Prestadora: sobrado com placa e poste de barbearia
     ctx.fillStyle = '#E2E8F0';
@@ -1589,7 +1627,8 @@ function drawCivicBuildings(
   saudePct: number,
   eduPct: number,
   time: number,
-  locais: LocaisCivicos
+  locais: LocaisCivicos,
+  policiaPct = 0
 ) {
   // 1. Palácio / Prefeitura (North of plaza)
   if (showPalace) {
@@ -1619,8 +1658,8 @@ function drawCivicBuildings(
     ctx.fillRect(px - 3, py - 1, 6, 9);
   }
 
-  // 2. Posto de Saúde / Hospital (West of plaza)
-  if (saudePct >= 15) {
+  // 2. Posto de Saúde / Hospital Público (West of plaza)
+  if (saudePct > 0) {
     const hx = Math.floor(width * locais.saude.x);
     const hy = Math.floor(height * locais.saude.y);
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
@@ -1655,6 +1694,32 @@ function drawCivicBuildings(
     ctx.fillRect(ex + 4, ey - 5, 4, 3);
     ctx.fillStyle = '#451A03';
     ctx.fillRect(ex - 2, ey + 1, 4, 5);
+  }
+
+  // 4. Delegacia Pública
+  if (policiaPct > 0) {
+    const dx = Math.floor(width * locais.delegacia.x);
+    const dy = Math.floor(height * locais.delegacia.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(dx - 14, dy + 6, 28, 4);
+    // Fachada azul-marinho e cinza
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(dx - 12, dy - 8, 24, 14);
+    ctx.fillStyle = '#1E3A8A';
+    ctx.fillRect(dx - 13, dy - 12, 26, 4);
+    ctx.fillStyle = '#1D4ED8';
+    ctx.fillRect(dx - 12, dy - 8, 24, 2);
+    // Distintivo dourado e sirene azul/vermelha
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(dx - 2, dy - 5, 4, 4);
+    ctx.fillStyle = Math.floor(time / 240) % 2 === 0 ? '#2563EB' : '#EF4444';
+    ctx.fillRect(dx - 1, dy - 14, 3, 2);
+    // Janelas com grade e porta
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(dx - 9, dy - 4, 4, 4);
+    ctx.fillRect(dx + 5, dy - 4, 4, 4);
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(dx - 2, dy + 1, 5, 5);
   }
 }
 
@@ -2072,6 +2137,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   investimentoEducacaoPct,
   tamanhoClassePoliticaPct,
   metaFuncionalismoPct,
+  policiaPct = 0,
+  temPrefeitura,
   selectedId,
   onSelectCidadao,
   modoAdicionar,
@@ -2326,6 +2393,12 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
   });
   politicaMetaRef.current = { pol: tamanhoClassePoliticaPct, serv: metaFuncionalismoPct };
 
+  const policiaRef = useRef<number>(policiaPct);
+  policiaRef.current = policiaPct;
+
+  const temPrefeituraRef = useRef<boolean | undefined>(temPrefeitura);
+  temPrefeituraRef.current = temPrefeitura;
+
   const seedRef = useRef<number>(mapaSeed);
   seedRef.current = mapaSeed;
 
@@ -2500,9 +2573,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       // (as avenidas em cruz no centro saíram: o Estado pavimenta as trilhas que os mobs formaram)
 
       const temOficiais =
-        politicaMetaRef.current.pol > 0 ||
-        politicaMetaRef.current.serv > 0 ||
-        vivos.some((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público');
+        temPrefeituraRef.current ??
+        (politicaMetaRef.current.pol > 0 ||
+          politicaMetaRef.current.serv > 0 ||
+          vivos.some((c) => c.cargo === 'Político' || c.cargo === 'Servidor Público'));
       drawCivicBuildings(
         ctx,
         width,
@@ -2511,7 +2585,8 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
         saudeRef.current,
         eduRef.current,
         time,
-        locaisCivicos(gradeRef.current)
+        locaisCivicos(gradeRef.current),
+        policiaRef.current
       );
 
       // 1. Casas (cada uma com dono e moradores) e lavouras, de trás para a frente
@@ -2523,29 +2598,31 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
           const pos = paraTerra(mapaTerra, h.x, h.y);
           const hx = pos.x * width;
           const hy = pos.y * height;
-          const dono = h.donoId !== null ? porIdC.get(h.donoId) : undefined;
-          const ref = dono ?? porIdC.get(h.moradoresIds[0]);
-          if (!h.predio && dono && dono.profissao === 'fazendeiro' && dono.empresaId === null && dono.idadeDias >= 16 * 365) {
-            drawLavoura(ctx, hx + 11, hy - 7, 20, 12, dono.graos / 30);
-          }
-          if (h.predio) drawPixelPredio(ctx, hx, hy, h.moradoresIds.length / Math.max(1, h.capacidade), time);
-          else drawPixelHouse(ctx, hx, hy, h.nivel, ref?.tier ?? 'Classe Trabalhadora', ref?.profissao ?? 'artesao', time);
-          const alugaSe = !h.predio && h.paraAlugar && h.moradoresIds.length === 0;
-          if (h.aVenda || alugaSe) {
-            // Placa de "vende-se" (amarela) ou "aluga-se" (verde)
-            ctx.fillStyle = '#78350F';
-            ctx.fillRect(Math.floor(hx) + 9, Math.floor(hy) - 6, 1, 9);
-            ctx.fillStyle = alugaSe ? '#4ADE80' : '#FDE047';
-            ctx.fillRect(Math.floor(hx) + 6, Math.floor(hy) - 9, 7, 4);
-            ctx.fillStyle = '#7C2D12';
-            ctx.fillRect(Math.floor(hx) + 8, Math.floor(hy) - 8, 3, 1);
+          if (!h.publica) {
+            const dono = h.donoId !== null ? porIdC.get(h.donoId) : undefined;
+            const ref = dono ?? porIdC.get(h.moradoresIds[0]);
+            if (!h.predio && dono && dono.profissao === 'fazendeiro' && dono.empresaId === null && dono.idadeDias >= 16 * 365) {
+              drawLavoura(ctx, hx + 11, hy - 7, 20, 12, dono.graos / 30);
+            }
+            if (h.predio) drawPixelPredio(ctx, hx, hy, h.moradoresIds.length / Math.max(1, h.capacidade), time);
+            else drawPixelHouse(ctx, hx, hy, h.nivel, ref?.tier ?? 'Classe Trabalhadora', ref?.profissao ?? 'artesao', time);
+            const alugaSe = !h.predio && h.paraAlugar && h.moradoresIds.length === 0;
+            if (h.aVenda || alugaSe) {
+              // Placa de "vende-se" (amarela) ou "aluga-se" (verde)
+              ctx.fillStyle = '#78350F';
+              ctx.fillRect(Math.floor(hx) + 9, Math.floor(hy) - 6, 1, 9);
+              ctx.fillStyle = alugaSe ? '#4ADE80' : '#FDE047';
+              ctx.fillRect(Math.floor(hx) + 6, Math.floor(hy) - 9, 7, 4);
+              ctx.fillStyle = '#7C2D12';
+              ctx.fillRect(Math.floor(hx) + 8, Math.floor(hy) - 8, 3, 1);
+            }
           }
           if (casaSelRef.current === h.id || casaHoverRef.current === h.id) {
             ctx.save();
             ctx.strokeStyle = casaSelRef.current === h.id ? 'rgba(125,211,252,0.95)' : 'rgba(255,255,255,0.55)';
             ctx.lineWidth = 1.5;
             ctx.setLineDash([3, 2]);
-            const m = h.predio ? 15 : 12;
+            const m = h.publica ? 18 : h.predio ? 15 : 12;
             ctx.strokeRect(Math.floor(hx) - m, Math.floor(hy) - m - 4, m * 2, m * 2 + 6);
             ctx.restore();
           }
@@ -3383,8 +3460,10 @@ export const SocietyCanvas: React.FC<SocietyCanvasProps> = ({
       const pos = paraTerra(cacheT.mapaTerra, h.x, h.y);
       const dx = wx - pos.x * mundoRef.current.w;
       const dy = wy - pos.y * mundoRef.current.h;
-      const mx = h.predio ? 13 : 11;
-      if (dx >= -mx && dx <= mx && dy >= (h.predio ? -27 : -15) && dy <= 8) {
+      const mx = h.publica ? 18 : h.predio ? 13 : 11;
+      const minY = h.publica ? -22 : h.predio ? -27 : -15;
+      const maxY = h.publica ? 10 : 8;
+      if (dx >= -mx && dx <= mx && dy >= minY && dy <= maxY) {
         const d = Math.hypot(dx, dy + 6);
         if (d < melhorD) {
           melhorD = d;

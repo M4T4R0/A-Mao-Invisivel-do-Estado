@@ -643,6 +643,8 @@ export interface LocaisCivicos {
   banco: { x: number; y: number };
   /** Sede da seguradora privada: ao lado da praça e do banco. */
   seguradora: { x: number; y: number };
+  /** Delegacia de polícia do Estado. */
+  delegacia: { x: number; y: number };
 }
 
 export function locaisCivicos(g: GradeMundo): LocaisCivicos {
@@ -652,5 +654,6 @@ export function locaisCivicos(g: GradeMundo): LocaisCivicos {
     escola: ajustarAoTerreno(g, 0.62, 0.44),
     banco: ajustarAoTerreno(g, 0.5, 0.53),
     seguradora: ajustarAoTerreno(g, 0.41, 0.54),
+    delegacia: ajustarAoTerreno(g, 0.59, 0.54),
   };
 }
